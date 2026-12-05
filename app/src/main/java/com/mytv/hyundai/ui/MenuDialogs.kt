@@ -10,6 +10,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -21,6 +22,8 @@ import com.mytv.hyundai.data.LogoLoader
 import com.mytv.hyundai.data.UpdateManager
 import com.mytv.hyundai.model.AppUpdateInfo
 import com.mytv.hyundai.model.Channel
+import com.mytv.hyundai.remote.QrCodeGenerator
+import com.mytv.hyundai.remote.WebRemoteServer
 import java.util.Locale
 import java.util.concurrent.ExecutorService
 
@@ -280,6 +283,66 @@ object MenuDialogs {
         )
         dialog.show()
         btnNow.post { btnNow.requestFocus() }
+        return dialog
+    }
+
+    fun showQrRemoteDialog(
+        activity: Activity,
+        isEnabled: Boolean,
+        onToggleEnabled: (Boolean) -> Unit
+    ): Dialog {
+        val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
+        val root = LayoutInflater.from(activity).inflate(R.layout.dialog_qr_remote, null)
+        val ivQr: ImageView = root.findViewById(R.id.ivQrCode)
+        val tvUrl: TextView = root.findViewById(R.id.tvQrUrl)
+        val btnToggle: TextView = root.findViewById(R.id.btnQrToggle)
+        val btnClose: TextView = root.findViewById(R.id.btnQrClose)
+
+        var enabled = isEnabled
+
+        fun renderState() {
+            val ip = WebRemoteServer.getLocalIpAddress()
+            if (!enabled) {
+                ivQr.visibility = View.GONE
+                tvUrl.text = activity.getString(R.string.qr_server_off)
+                tvUrl.setTextColor(ContextCompat.getColor(activity, R.color.text_muted))
+                btnToggle.text = activity.getString(R.string.qr_toggle_on)
+            } else if (ip == null) {
+                ivQr.visibility = View.GONE
+                tvUrl.text = activity.getString(R.string.qr_no_network)
+                tvUrl.setTextColor(ContextCompat.getColor(activity, R.color.error_red))
+                btnToggle.text = activity.getString(R.string.qr_toggle_off)
+            } else {
+                val url = "http://$ip:${WebRemoteServer.DEFAULT_PORT}"
+                val bmp = QrCodeGenerator.generate(url, 280)
+                if (bmp != null) {
+                    ivQr.setImageBitmap(bmp)
+                    ivQr.visibility = View.VISIBLE
+                } else {
+                    ivQr.visibility = View.GONE
+                }
+                tvUrl.text = url
+                tvUrl.setTextColor(ContextCompat.getColor(activity, R.color.accent_blue))
+                btnToggle.text = activity.getString(R.string.qr_toggle_off)
+            }
+        }
+
+        renderState()
+
+        btnToggle.setOnClickListener {
+            enabled = !enabled
+            onToggleEnabled(enabled)
+            renderState()
+        }
+        btnClose.setOnClickListener { dialog.dismiss() }
+
+        dialog.setContentView(root)
+        dialog.window?.setLayout(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        dialog.show()
+        btnClose.post { btnClose.requestFocus() }
         return dialog
     }
 }

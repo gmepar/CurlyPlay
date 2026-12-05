@@ -1,6 +1,6 @@
 {
-  "versionCode": 3,
-  "versionName": "2.0.0",
+  "versionCode": 4,
+  "versionName": "2.1.0",
   "apkUrl": "https://github.com/gmepar/my_personal_tv/releases/download/latest/app-debug.apk",
-  "notes": "CurlyPlay 2.0: ახალი ლოგო, პარამეტრები, EPG, M3U, ძებნა და განახლება"
+  "notes": "CurlyPlay 2.1: გადახვევა/არქივი, Wi-Fi პულტი QR-ით, ხმის გაძლიერება, ღამის დაბნელება, აუდიო რეჟიმი, Stats და 47 არხი 8 კატეგორიაში"
 }

@@ -1,0 +1,115 @@
+name: Channel Playlist Health Check
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+jobs:
+  health-check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Check all streams in channels.json
+        run: |
+          python3 - <<'EOF'
+          import json
+          import os
+          import ssl
+          import urllib.error
+          import urllib.request
+          from concurrent.futures import ThreadPoolExecutor
+
+          TIMEOUT = 8
+          UA = "CurlyPlay/2.1 (Android TV)"
+          ctx = ssl.create_default_context()
+
+          def check_url(url, user_agent=None, referer=None):
+              headers = {"User-Agent": user_agent or UA, "Icy-MetaData": "0"}
+              if referer:
+                  headers["Referer"] = referer
+              try:
+                  req = urllib.request.Request(url, headers=headers)
+                  with urllib.request.urlopen(req, timeout=TIMEOUT, context=ctx) as resp:
+                      code = resp.getcode()
+                      ct = (resp.headers.get("Content-Type") or "").lower()
+                      data = resp.read(2048)
+                      if code != 200:
+                          return False, f"HTTP {code}"
+                      text = data.decode("utf-8", errors="ignore")
+                      is_hls = "#EXTM3U" in text
+                      is_ts = (
+                          len(data) >= 564
+                          and data[0] == 0x47
+                          and data[188] == 0x47
+                          and data[376] == 0x47
+                      )
+                      is_audio = (
+                          any(k in ct for k in ("audio/", "mpeg", "aac", "ogg"))
+                          or b"ICY" in data[:16]
+                          or data[:3] == b"ID3"
+                          or data[:4] == b"OggS"
+                          or (len(data) >= 256 and data[0] == 0xFF)
+                      )
+                      if is_hls:
+                          return True, "HTTP 200 (HLS)"
+                      if is_ts:
+                          return True, "HTTP 200 (MPEG-TS)"
+                      if is_audio:
+                          return True, f"HTTP 200 (Radio/{ct.split(';')[0] or 'audio'})"
+                      return False, f"HTTP 200 (Unrecognized: {ct.split(';')[0]})"
+              except urllib.error.HTTPError as e:
+                  return False, f"HTTP {e.code}"
+              except Exception as e:
+                  return False, f"Error ({type(e).__name__})"
+
+          with open("channels.json", "r", encoding="utf-8") as f:
+              raw = json.load(f)
+
+          channels = raw if isinstance(raw, list) else raw.get("channels", [])
+          tasks = []
+          for idx, ch in enumerate(channels, start=1):
+              ua = ch.get("userAgent")
+              ref = ch.get("referer")
+              tasks.append((idx, ch["name"], ch.get("category", ""), "Primary", ch["url"], ua, ref))
+              for b_idx, b_url in enumerate(ch.get("backupUrls", []) or [], start=1):
+                  tasks.append((idx, ch["name"], ch.get("category", ""), f"Backup #{b_idx}", b_url, ua, ref))
+
+          def run_one(t):
+              idx, name, cat, role, url, ua, ref = t
+              ok, detail = check_url(url, ua, ref)
+              return (idx, name, cat, role, ok, detail)
+
+          with ThreadPoolExecutor(max_workers=12) as pool:
+              results = list(pool.map(run_one, tasks))
+
+          online = sum(1 for r in results if r[4])
+          offline = len(results) - online
+
+          lines = [
+              "## CurlyPlay Channel Health Check",
+              "",
+              f"- **Total Streams Checked:** {len(results)} ({len(channels)} channels)",
+              f"- **Online:** {online}",
+              f"- **Offline:** {offline}",
+              "",
+              "| # | Channel | Category | Stream | Status | Detail |",
+              "|---:|---|---|---|---|---|",
+          ]
+          for idx, name, cat, role, ok, detail in results:
+              badge = "🟢 Online" if ok else "🔴 Offline"
+              safe_name = name.replace("|", "\\|")
+              safe_cat = cat.replace("|", "\\|")
+              lines.append(f"| {idx} | {safe_name} | {safe_cat} | {role} | {badge} | {detail} |")
+
+          summary_md = "\n".join(lines) + "\n"
+          print(summary_md)
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as sf:
+                  sf.write(summary_md)
+          EOF

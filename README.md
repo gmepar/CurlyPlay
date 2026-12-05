@@ -1,6 +1,6 @@
-# CurlyPlay (`com.mytv.hyundai`) — v2.0.0
+# CurlyPlay (`com.mytv.hyundai`) — v2.1.0
 
-Lightweight, minimalist Android TV IPTV player built in Kotlin + XML Views and tuned for low-RAM (1–1.5 GB) 4K TVs such as the **Hyundai 50HY8800SMUHD** running AOSP Android 9.0.
+Lightweight, minimalist Android TV IPTV & Radio player built in Kotlin + XML Views and tuned for low-RAM (1–1.5 GB) 4K TVs such as the **Hyundai 50HY8800SMUHD** running AOSP Android 9.0.
 
 ## Direct APK Download & In-App Updates
 
@@ -8,34 +8,32 @@ Every push to `main` automatically builds a persistently signed APK (`app/curlyp
 
 `https://github.com/gmepar/my_personal_tv/releases/download/latest/app-debug.apk`
 
-CurlyPlay also checks `version.json` on launch and from **`⚙ პარამეტრები → განახლების შემოწმება`** to download and install updates directly on the TV.
+CurlyPlay checks `version.json` on launch and from **`⚙ პარამეტრები → განახლების შემოწმება`** to download and install updates directly on the TV.
 
-## Highlights in v2.0.0
-- Custom **CurlyPlay** vector app icon (adaptive + legacy fallback) and 320×180 TV banner.
-- **Persistent PKCS12 signing** for seamless in-place upgrades.
-- **Aspect Ratio** (`Fit`, `Fill`, `Zoom`, `16:9`), **Video Quality** (`Auto`, `1080p`, `720p`, `480p`, `360p`), **Audio & Subtitle Track Selector**, **Buffer Mode** (`სწრაფი გადართვა` / `მაქსიმალური სტაბილურობა`), and **Backup URL failover**.
-- Enhanced info banner with live clock (`HH:mm`), stream resolution & audio badges, and **low-RAM streaming XMLTV EPG** (`.xml` / `.xml.gz`).
-- **Recent Channels** (`ბოლოს ნანახი`), memory-safe **LogoLoader** (4 MB LRU + disk cache, max 64×64px), **Channel Search** (`🔍 ძებნა`), **Hide/Restore Channels**, **Direct M3U Playlists**, and optional **Launch on Boot**.
+## Highlights in v2.1.0
+- **Timeshift DVR & Catch-up Archive**: Pause/resume live TV, `-1 წთ`, `-10 წმ`, `+10 წმ`, red `● LIVE`, plus M3U/JSON catch-up archive playback from the channel EPG program guide.
+- **Phone Wi-Fi Web Remote with QR Code**: Embedded pure-Java HTTP server on port `8787` with offline ZXing QR code in Settings (`📱 ტელეფონიდან მართვა (Wi-Fi)`) — control channels, volume, audio-only mode, search, and add custom channels or M3U playlists directly from your phone keyboard.
+- **Audio Boost, Night Dimmer & Ambient Audio-Only Mode**: `LoudnessEnhancer` (`0/+3/+6/+9 dB`), full-screen Night Dimmer (`0%/20%/40%/60%`), and anti-burn-in pure-black Audio-Only mode (`🌙 ეკრანის ჩაქრობა (მხოლოდ ხმა)`).
+- **Hide Categories & Stats for Nerds**: Toggle category visibility and live 1s stream diagnostics (resolution, FPS, codecs, bitrates, buffer ahead, host).
+- **47 Verified Live Channels Across 8 Categories**: `ქართული`, `სიახლეები`, `სპორტი`, `დოკუმენტური`, `კინო და სერიალები`, `მუსიკა`, `ანიმაცია`, and `რადიო` (HLS, live MPEG-TS, and MP3/AAC/Icecast online radio).
+- **Weekly Automated Health Check**: `.github/workflows/health-check.yml` tests every primary & backup stream weekly and posts a Markdown status summary.
 
 ## TV Remote Controls
 
-### Drawer Closed (Playback)
-- **UP / CH+ / PAGE UP**: Next channel in current list
-- **DOWN / CH- / PAGE DOWN**: Previous channel in current list
-- **OK / ENTER / LEFT**: Open 2-pane channel drawer focused on current channel
-- **RIGHT**: Instant recall (swap to previously watched channel)
-- **0–9**: Direct channel number entry (up to 3 digits, switches after 1.5s)
+### Playback (Drawer Closed)
+- **UP / CH+ / PAGE UP**: Next channel
+- **DOWN / CH- / PAGE DOWN**: Previous channel
+- **OK / ENTER / LEFT**: Open 2-pane channel drawer
+- **RIGHT**: Instant recall (previously watched channel)
+- **0–9**: Direct channel number entry (1–3 digits, jumps after 1.5s)
+- **PLAY/PAUSE / REW / FF**: Open Timeshift / DVR overlay bar
 - **MENU / SETTINGS**: Open Settings menu
-- **INFO**: Show channel & EPG banner
+- **INFO**: Show channel, stream badges & EPG banner
 - **BACK**: Double-press within 2 seconds to exit
 
 ### Drawer Open
-- **LEFT / RIGHT**: Switch focus between Categories and Channels columns
-- **Short OK / ENTER on channel**: Play channel and close drawer
-- **Long OK / ENTER on channel**: Open quick action menu (Favorite / Hide channel)
-- **Actions**: `🔍 ძებნა`, `↻ განახლება`, `⚙ პარამეტრები`
+- **LEFT / RIGHT**: Move focus between Categories and Channels
+- **Short OK / ENTER**: Play channel and close drawer
+- **Long OK / ENTER**: Channel context menu (Favorite, EPG/Archive, Hide channel)
+- **Bottom Actions**: `🔍 ძებნა`, `↻ განახლება`, `⚙ პარამეტრები`
 - **BACK**: Close drawer
-
-## Dynamic Playlist (`channels.json`)
-
-Supports both legacy JSON arrays (`[...]`) and the enhanced v2 object format (`{ "epgUrls": [...], "m3uUrls": [...], "channels": [...] }`). Each channel supports `name`, `category`, `url`, plus optional `userAgent`, `referer`, `logo`, `epgId`, and `backupUrls`.

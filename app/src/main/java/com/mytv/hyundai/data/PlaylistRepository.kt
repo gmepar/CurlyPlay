@@ -24,7 +24,8 @@ class PlaylistRepository {
 
     fun fetchPlaylistBundle(
         primaryJsonUrl: String,
-        userM3uUrls: List<String>
+        userM3uUrls: List<String>,
+        customChannels: List<Channel> = emptyList()
     ): FetchResult {
         val mergedChannels = ArrayList<Channel>()
         val seenUrls = HashSet<String>()
@@ -71,6 +72,12 @@ class PlaylistRepository {
             }
         }
 
+        for (custom in customChannels) {
+            if (seenUrls.add(custom.url)) {
+                mergedChannels.add(custom)
+            }
+        }
+
         return FetchResult(
             channels = mergedChannels,
             epgUrls = epgUrls.toList(),
@@ -90,7 +97,7 @@ class PlaylistRepository {
                 instanceFollowRedirects = true
                 setRequestProperty("Cache-Control", "no-cache, no-store")
                 setRequestProperty("Pragma", "no-cache")
-                setRequestProperty("User-Agent", "CurlyPlay/2.0 (Android TV)")
+                setRequestProperty("User-Agent", "CurlyPlay/2.1 (Android TV)")
             }
 
             if (connection.responseCode !in 200..299) {
@@ -148,6 +155,10 @@ class PlaylistRepository {
             val referer = obj.optNullableString("referer")
             val logo = obj.optNullableString("logo")
             val epgId = obj.optNullableString("epgId")
+            val catchupType = obj.optNullableString("catchupType") ?: obj.optNullableString("catchup")
+            val catchupSource = obj.optNullableString("catchupSource")
+            val catchupDays = obj.optInt("catchupDays", 0).coerceAtLeast(0)
+
             val backupUrls = ArrayList<String>()
             obj.optJSONArray("backupUrls")?.let { backups ->
                 for (j in 0 until backups.length()) {
@@ -165,7 +176,10 @@ class PlaylistRepository {
                     referer = referer,
                     logo = logo,
                     epgId = epgId,
-                    backupUrls = backupUrls
+                    backupUrls = backupUrls,
+                    catchupType = catchupType,
+                    catchupSource = catchupSource,
+                    catchupDays = catchupDays
                 )
             )
         }
@@ -181,6 +195,9 @@ class PlaylistRepository {
         var pendingEpgId: String? = null
         var pendingUserAgent: String? = null
         var pendingReferer: String? = null
+        var pendingCatchupType: String? = null
+        var pendingCatchupSource: String? = null
+        var pendingCatchupDays = 0
 
         val lines = rawM3u.lineSequence()
         for (rawLine in lines) {
@@ -192,6 +209,9 @@ class PlaylistRepository {
                     pendingCategory = extractM3uAttribute(line, "group-title")
                     pendingLogo = extractM3uAttribute(line, "tvg-logo")
                     pendingEpgId = extractM3uAttribute(line, "tvg-id")
+                    pendingCatchupType = extractM3uAttribute(line, "catchup")
+                    pendingCatchupSource = extractM3uAttribute(line, "catchup-source")
+                    pendingCatchupDays = extractM3uAttribute(line, "catchup-days")?.toIntOrNull()?.coerceAtLeast(0) ?: 0
                     val commaIdx = line.lastIndexOf(',')
                     pendingName = if (commaIdx >= 0 && commaIdx + 1 < line.length) {
                         line.substring(commaIdx + 1).trim()
@@ -253,7 +273,10 @@ class PlaylistRepository {
                                 userAgent = ua,
                                 referer = ref,
                                 logo = pendingLogo?.takeIf { it.isNotBlank() },
-                                epgId = pendingEpgId?.takeIf { it.isNotBlank() }
+                                epgId = pendingEpgId?.takeIf { it.isNotBlank() },
+                                catchupType = pendingCatchupType,
+                                catchupSource = pendingCatchupSource,
+                                catchupDays = pendingCatchupDays
                             )
                         )
                     }
@@ -264,6 +287,9 @@ class PlaylistRepository {
                     pendingEpgId = null
                     pendingUserAgent = null
                     pendingReferer = null
+                    pendingCatchupType = null
+                    pendingCatchupSource = null
+                    pendingCatchupDays = 0
                 }
             }
         }

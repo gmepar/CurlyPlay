@@ -17,7 +17,7 @@ class EpgManager {
     @Volatile
     private var programsByChannelLower: Map<String, List<EpgProgram>> = emptyMap()
 
-    fun loadEpg(epgUrls: List<String>, allowedEpgIds: Set<String>) {
+    fun loadEpg(epgUrls: List<String>, allowedEpgIds: Set<String>, maxPastHours: Int = 1) {
         if (epgUrls.isEmpty() || allowedEpgIds.isEmpty()) {
             programsByChannelLower = emptyMap()
             return
@@ -33,7 +33,8 @@ class EpgManager {
         if (allowedLower.isEmpty()) return
 
         val nowMs = System.currentTimeMillis()
-        val windowStartMs = nowMs - ONE_HOUR_MS
+        val pastHours = maxPastHours.coerceIn(1, 72)
+        val windowStartMs = nowMs - pastHours * ONE_HOUR_MS
         val windowEndMs = nowMs + SIX_HOURS_MS
 
         val collected = HashMap<String, MutableList<EpgProgram>>()
@@ -61,6 +62,11 @@ class EpgManager {
             }
             programsByChannelLower = sorted
         }
+    }
+
+    fun getProgramsForChannel(epgId: String?): List<EpgProgram> {
+        val key = epgId?.trim()?.lowercase(Locale.ROOT) ?: return emptyList()
+        return programsByChannelLower[key] ?: emptyList()
     }
 
     fun getCurrentAndNext(epgId: String?, nowMs: Long = System.currentTimeMillis()): Pair<EpgProgram?, EpgProgram?> {

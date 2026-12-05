@@ -28,23 +28,54 @@
     <string name="msg_channel_hidden">არხი დაიმალა</string>
     <string name="msg_hidden_restored">აღდგენილია %1$d დამალული არხი</string>
     <string name="msg_no_hidden_channels">დამალული არხები არ არის</string>
+    <string name="msg_live_returned">● LIVE ეთერში დაბრუნება</string>
+    <string name="msg_archive_playing">არქივი: %1$s</string>
+    <string name="msg_audio_hint">რადიო/მუსიკა — ეკრანის ჩაქრობა შესაძლებელია პარამეტრებიდან</string>
 
-    <!-- EPG -->
+    <!-- EPG & Catch-up -->
     <string name="epg_now_prefix">ახლა: %1$s</string>
     <string name="epg_next_prefix">შემდეგ: %1$s</string>
+    <string name="epg_archive_title">გადაცემების პროგრამა / არქივი</string>
+    <string name="epg_no_data">ამ არხის პროგრამა მიუწვდომელია</string>
+    <string name="epg_no_catchup">ამ არხს არქივის მხარდაჭერა არ აქვს</string>
+    <string name="epg_tag_live">● LIVE</string>
+    <string name="epg_tag_archive">↺ არქივი</string>
+
+    <!-- Timeshift / DVR Overlay -->
+    <string name="dvr_rew_60">-1 წთ</string>
+    <string name="dvr_rew_10">-10 წმ</string>
+    <string name="dvr_pause">⏸ პაუზა</string>
+    <string name="dvr_play">▶ გაშვება</string>
+    <string name="dvr_fwd_10">+10 წმ</string>
+    <string name="dvr_live">● LIVE</string>
+    <string name="dvr_live_only">მხოლოდ LIVE</string>
+    <string name="dvr_archive_badge">არქივი</string>
+
+    <!-- Ambient Audio-Only Mode -->
+    <string name="ambient_label">♪ აუდიო რეჟიმი</string>
+    <string name="ambient_exit_hint">დააჭირეთ ნებისმიერ ღილაკს დასაბრუნებლად</string>
 
     <!-- Channel Context Menu -->
     <string name="ctx_add_favorite">★ ფავორიტში დამატება</string>
     <string name="ctx_remove_favorite">★ ფავორიტიდან წაშლა</string>
+    <string name="ctx_epg_archive">📺 გადაცემების პროგრამა / არქივი</string>
     <string name="ctx_hide_channel">✕ არხის დამალვა</string>
     <string name="ctx_cancel">გაუქმება</string>
 
     <!-- Settings Menu -->
     <string name="settings_title">⚙ პარამეტრები</string>
+    <string name="settings_dvr_controls">გადახვევა / პაუზა</string>
+    <string name="settings_epg_archive">გადაცემების პროგრამა / არქივი</string>
+    <string name="settings_audio_only">🌙 ეკრანის ჩაქრობა (მხოლოდ ხმა)</string>
+    <string name="settings_web_remote">📱 ტელეფონიდან მართვა (Wi-Fi)</string>
     <string name="settings_aspect_ratio">ეკრანის მასშტაბი</string>
     <string name="settings_quality">ხარისხი</string>
     <string name="settings_audio_subtitles">აუდიო და სუბტიტრები</string>
+    <string name="settings_audio_boost">ხმის გაძლიერება</string>
+    <string name="settings_night_dimmer">ღამის დაბნელება</string>
     <string name="settings_buffer_mode">ბუფერის რეჟიმი</string>
+    <string name="settings_hide_categories">კატეგორიების დამალვა</string>
+    <string name="settings_stats">სტრიმის დიაგნოსტიკა (Stats)</string>
     <string name="settings_launch_on_boot">ტელევიზორის ჩართვაზე გაშვება</string>
     <string name="settings_manage_m3u">გარე M3U პლეილისტების მართვა</string>
     <string name="settings_restore_hidden">დამალული არხების აღდგენა</string>
@@ -60,8 +91,20 @@
     <string name="buffer_fast">სწრაფი გადართვა</string>
     <string name="buffer_stable">მაქსიმალური სტაბილურობა</string>
 
+    <string name="boost_off">გამორთული (0 dB)</string>
+    <string name="dimmer_off">გამორთული (0%)</string>
+
     <string name="state_on">ჩართულია</string>
     <string name="state_off">გამორთულია</string>
+
+    <!-- Wi-Fi Web Remote QR Dialog -->
+    <string name="qr_dialog_title">📱 ტელეფონიდან მართვა (Wi-Fi)</string>
+    <string name="qr_dialog_hint">დაასკანერეთ QR კოდი ან გახსენით ბრაუზერში იმავე Wi-Fi ქსელში:</string>
+    <string name="qr_no_network">Wi-Fi / LAN ქსელი ვერ მოიძებნა</string>
+    <string name="qr_server_off">ვებ-პულტი გამორთულია</string>
+    <string name="qr_toggle_on">ჩართვა</string>
+    <string name="qr_toggle_off">გამორთვა</string>
+    <string name="btn_close">დახურვა</string>
 
     <!-- Tracks -->
     <string name="tracks_audio_header">აუდიო ბილიკები</string>
