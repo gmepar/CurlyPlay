@@ -1,26 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="pure_black">#FF000000</color>
-    <color name="drawer_bg">#E80B0E14</color>
-    <color name="drawer_left_bg">#F0080B10</color>
-    <color name="banner_bg">#D90C1017</color>
-    <color name="dialog_bg">#F210141C</color>
-    <color name="input_bg">#FF1A202C</color>
-    <color name="number_box_bg">#E00C1017</color>
-    <color name="badge_subtle_bg">#24FFFFFF</color>
-    <color name="divider_subtle">#24FFFFFF</color>
-    <color name="border_subtle">#36FFFFFF</color>
+    <color name="drawer_bg">#ED181818</color>
+    <color name="drawer_left_bg">#F5141414</color>
+    <color name="banner_bg">#E6181818</color>
+    <color name="dialog_bg">#F51E1E1E</color>
+    <color name="input_bg">#FF141414</color>
+    <color name="number_box_bg">#E6181818</color>
+    <color name="badge_subtle_bg">#22FFFFFF</color>
+    <color name="divider_subtle">#FF2E2E2E</color>
+    <color name="border_subtle">#FF383838</color>
+    <color name="border_strong">#FF4A4A4A</color>
 
-    <color name="item_focus_bg">#30FFFFFF</color>
-    <color name="item_focus_stroke">#FF4DA6FF</color>
-    <color name="item_active_bg">#1A4DA6FF</color>
-    <color name="item_active_stroke">#664DA6FF</color>
+    <color name="item_focus_bg">#28FFFFFF</color>
+    <color name="item_focus_stroke">#FFFFFFFF</color>
+    <color name="item_active_bg">#18FFFFFF</color>
+    <color name="item_active_stroke">#FF4A4A4A</color>
 
-    <color name="accent_blue">#FF4DA6FF</color>
-    <color name="favorite_gold">#FFFFD54F</color>
+    <color name="accent_blue">#FFFFFFFF</color>
+    <color name="favorite_gold">#FFFFFFFF</color>
+    <color name="live_red">#FFFF5252</color>
     <color name="error_red">#FFFF6E6E</color>
 
     <color name="text_primary">#FFFFFFFF</color>
-    <color name="text_secondary">#FFB0BEC5</color>
-    <color name="text_muted">#FF78909C</color>
+    <color name="text_secondary">#FFA0A0A0</color>
+    <color name="text_muted">#FF707070</color>
 </resources>

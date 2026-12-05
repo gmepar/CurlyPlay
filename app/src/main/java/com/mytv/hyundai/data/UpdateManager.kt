@@ -12,12 +12,30 @@ import com.mytv.hyundai.model.AppUpdateInfo
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 
 class UpdateManager(private val context: Context) {
+
+    enum class DownloadStatus {
+        SUCCESS,
+        NETWORK_ERROR,
+        INVALID_APK
+    }
+
+    data class DownloadResult(
+        val status: DownloadStatus,
+        val file: File? = null
+    )
+
+    enum class InstallResult {
+        LAUNCHED,
+        NEEDS_PERMISSION,
+        FAILED
+    }
 
     fun checkForUpdate(): AppUpdateInfo? {
         var connection: HttpURLConnection? = null
@@ -30,7 +48,7 @@ class UpdateManager(private val context: Context) {
                 useCaches = false
                 instanceFollowRedirects = true
                 setRequestProperty("Cache-Control", "no-cache")
-                setRequestProperty("User-Agent", "CurlyPlay/2.0 (Android TV)")
+                setRequestProperty("User-Agent", "CurlyPlay/2.2 (Android TV)")
             }
             if (connection.responseCode !in 200..299) return null
 
@@ -60,7 +78,7 @@ class UpdateManager(private val context: Context) {
         }
     }
 
-    fun downloadApk(apkUrl: String, onProgress: (Int) -> Unit): File? {
+    fun downloadApk(apkUrl: String, onProgress: (Int) -> Unit): DownloadResult {
         var connection: HttpURLConnection? = null
         return try {
             val updatesDir = File(context.cacheDir, "updates")
@@ -74,10 +92,12 @@ class UpdateManager(private val context: Context) {
                 readTimeout = DOWNLOAD_READ_TIMEOUT_MS
                 useCaches = false
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "CurlyPlay/2.0 (Android TV)")
+                setRequestProperty("User-Agent", "CurlyPlay/2.2 (Android TV)")
             }
 
-            if (connection.responseCode !in 200..299) return null
+            if (connection.responseCode !in 200..299) {
+                return DownloadResult(DownloadStatus.NETWORK_ERROR)
+            }
 
             val totalLength = connection.contentLengthLong
             var downloaded = 0L
@@ -103,20 +123,37 @@ class UpdateManager(private val context: Context) {
                 }
             }
 
-            if (targetFile.exists() && targetFile.length() > 0) {
-                onProgress(100)
-                targetFile
-            } else {
-                null
+            if (!targetFile.exists() || targetFile.length() < MIN_APK_BYTES || !isValidZipMagic(targetFile)) {
+                targetFile.delete()
+                return DownloadResult(DownloadStatus.INVALID_APK)
             }
+
+            onProgress(100)
+            DownloadResult(DownloadStatus.SUCCESS, targetFile)
         } catch (_: Exception) {
-            null
+            DownloadResult(DownloadStatus.NETWORK_ERROR)
         } finally {
             connection?.disconnect()
         }
     }
 
-    fun installApk(activity: Activity, apkFile: File): Boolean {
+    private fun isValidZipMagic(file: File): Boolean {
+        return try {
+            FileInputStream(file).use { fis ->
+                val header = ByteArray(2)
+                val read = fis.read(header)
+                read == 2 && header[0] == 0x50.toByte() && header[1] == 0x4B.toByte()
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun installApk(activity: Activity, apkFile: File): InstallResult {
+        if (!apkFile.exists() || !isValidZipMagic(apkFile)) {
+            return InstallResult.FAILED
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !activity.packageManager.canRequestPackageInstalls()
         ) {
@@ -127,28 +164,33 @@ class UpdateManager(private val context: Context) {
             try {
                 activity.startActivity(settingsIntent)
             } catch (_: Exception) {
-                // Ignore if firmware hides unknown-sources activity
+                return InstallResult.FAILED
             }
-            return false
+            return InstallResult.NEEDS_PERMISSION
         }
 
-        val uri = FileProvider.getUriForFile(
-            activity,
-            "${activity.packageName}.fileprovider",
-            apkFile
-        )
-        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return try {
+            val uri = FileProvider.getUriForFile(
+                activity,
+                "${activity.packageName}.fileprovider",
+                apkFile
+            )
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            activity.startActivity(installIntent)
+            InstallResult.LAUNCHED
+        } catch (_: Exception) {
+            InstallResult.FAILED
         }
-        activity.startActivity(installIntent)
-        return true
     }
 
     companion object {
         const val VERSION_URL =
             "https://raw.githubusercontent.com/gmepar/my_personal_tv/main/version.json"
+        private const val MIN_APK_BYTES = 1024L
         private const val CONNECT_TIMEOUT_MS = 8_000
         private const val READ_TIMEOUT_MS = 10_000
         private const val DOWNLOAD_READ_TIMEOUT_MS = 30_000

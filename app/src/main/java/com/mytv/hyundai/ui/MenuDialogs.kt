@@ -17,6 +17,7 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.mytv.hyundai.BuildConfig
 import com.mytv.hyundai.R
 import com.mytv.hyundai.data.LogoLoader
 import com.mytv.hyundai.data.UpdateManager
@@ -32,6 +33,7 @@ object MenuDialogs {
     data class MenuOption(
         val title: String,
         val value: String? = null,
+        val iconRes: Int = 0,
         val isHeader: Boolean = false,
         val isSelected: Boolean = false,
         val isDestructive: Boolean = false,
@@ -43,13 +45,26 @@ object MenuDialogs {
         activity: Activity,
         title: String,
         options: List<MenuOption>,
-        initialFocusIndex: Int = -1
+        initialFocusIndex: Int = -1,
+        titleIconRes: Int = 0,
+        footerText: String? = null
     ): Dialog {
         val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_list_menu, null)
+        val ivTitleIcon: ImageView = root.findViewById(R.id.ivDialogTitleIcon)
         val tvTitle: TextView = root.findViewById(R.id.tvDialogTitle)
         val container: LinearLayout = root.findViewById(R.id.menuItemsContainer)
+        val tvFooter: TextView = root.findViewById(R.id.tvDialogFooter)
+
         tvTitle.text = title
+        if (titleIconRes != 0) {
+            ivTitleIcon.setImageResource(titleIconRes)
+            ivTitleIcon.visibility = View.VISIBLE
+        }
+        if (!footerText.isNullOrBlank()) {
+            tvFooter.text = footerText
+            tvFooter.visibility = View.VISIBLE
+        }
 
         val inflater = LayoutInflater.from(activity)
         var firstFocusable: View? = null
@@ -74,14 +89,21 @@ object MenuDialogs {
                 container.addView(header)
             } else {
                 val row = inflater.inflate(R.layout.item_menu_option, container, false)
+                val ivIcon: ImageView = row.findViewById(R.id.ivOptionIcon)
                 val tvOptTitle: TextView = row.findViewById(R.id.tvOptionTitle)
                 val tvOptValue: TextView = row.findViewById(R.id.tvOptionValue)
+
+                if (opt.iconRes != 0) {
+                    ivIcon.setImageResource(opt.iconRes)
+                    ivIcon.visibility = View.VISIBLE
+                    ivIcon.alpha = if (opt.isSelected) 1.0f else 0.85f
+                }
 
                 tvOptTitle.text = opt.title
                 if (opt.isDestructive) {
                     tvOptTitle.setTextColor(ContextCompat.getColor(activity, R.color.error_red))
                 } else if (opt.isSelected) {
-                    tvOptTitle.setTextColor(ContextCompat.getColor(activity, R.color.accent_blue))
+                    tvOptTitle.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
                     tvOptTitle.setTypeface(null, Typeface.BOLD)
                 }
 
@@ -115,6 +137,25 @@ object MenuDialogs {
         (preferredFocus ?: firstFocusable)?.post {
             (preferredFocus ?: firstFocusable)?.requestFocus()
         }
+        return dialog
+    }
+
+    fun showCreditsDialog(activity: Activity): Dialog {
+        val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
+        val root = LayoutInflater.from(activity).inflate(R.layout.dialog_credits, null)
+        val tvVersion: TextView = root.findViewById(R.id.tvCreditsVersion)
+        val btnClose: TextView = root.findViewById(R.id.btnCreditsClose)
+
+        tvVersion.text = "v${BuildConfig.VERSION_NAME}"
+        btnClose.setOnClickListener { dialog.dismiss() }
+
+        dialog.setContentView(root)
+        dialog.window?.setLayout(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        dialog.show()
+        btnClose.post { btnClose.requestFocus() }
         return dialog
     }
 
@@ -228,6 +269,17 @@ object MenuDialogs {
 
         var isDownloading = false
 
+        fun resetButtons(errorText: String) {
+            btnNow.isEnabled = true
+            btnLater.isEnabled = true
+            btnNow.alpha = 1f
+            btnLater.alpha = 1f
+            tvStatus.visibility = View.VISIBLE
+            tvStatus.text = errorText
+            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.error_red))
+            btnNow.requestFocus()
+        }
+
         btnLater.setOnClickListener {
             if (!isDownloading) dialog.dismiss()
         }
@@ -242,10 +294,11 @@ object MenuDialogs {
             pbDownload.visibility = View.VISIBLE
             pbDownload.progress = 0
             tvStatus.visibility = View.VISIBLE
+            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
             tvStatus.text = activity.getString(R.string.update_downloading, 0)
 
             executor.execute {
-                val apkFile = updateManager.downloadApk(updateInfo.apkUrl) { pct ->
+                val result = updateManager.downloadApk(updateInfo.apkUrl) { pct ->
                     mainHandler.post {
                         if (!activity.isFinishing && !activity.isDestroyed) {
                             pbDownload.progress = pct
@@ -256,20 +309,35 @@ object MenuDialogs {
                 mainHandler.post {
                     if (activity.isFinishing || activity.isDestroyed) return@post
                     isDownloading = false
-                    if (apkFile != null) {
-                        dialog.dismiss()
-                        val launched = updateManager.installApk(activity, apkFile)
-                        if (!launched) {
-                            onMessage(activity.getString(R.string.update_allow_install), false)
+                    when (result.status) {
+                        UpdateManager.DownloadStatus.SUCCESS -> {
+                            val apkFile = result.file
+                            if (apkFile == null) {
+                                resetButtons(activity.getString(R.string.update_download_failed))
+                                return@post
+                            }
+                            when (updateManager.installApk(activity, apkFile)) {
+                                UpdateManager.InstallResult.LAUNCHED -> {
+                                    dialog.dismiss()
+                                }
+                                UpdateManager.InstallResult.NEEDS_PERMISSION -> {
+                                    val msg = activity.getString(R.string.update_allow_install)
+                                    resetButtons(msg)
+                                    onMessage(msg, false)
+                                }
+                                UpdateManager.InstallResult.FAILED -> {
+                                    val msg = activity.getString(R.string.update_install_blocked)
+                                    resetButtons(msg)
+                                    onMessage(msg, true)
+                                }
+                            }
                         }
-                    } else {
-                        btnNow.isEnabled = true
-                        btnLater.isEnabled = true
-                        btnNow.alpha = 1f
-                        btnLater.alpha = 1f
-                        tvStatus.text = activity.getString(R.string.update_download_failed)
-                        tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.error_red))
-                        btnNow.requestFocus()
+                        UpdateManager.DownloadStatus.INVALID_APK -> {
+                            resetButtons(activity.getString(R.string.update_invalid_apk))
+                        }
+                        UpdateManager.DownloadStatus.NETWORK_ERROR -> {
+                            resetButtons(activity.getString(R.string.update_download_failed))
+                        }
                     }
                 }
             }
@@ -322,7 +390,7 @@ object MenuDialogs {
                     ivQr.visibility = View.GONE
                 }
                 tvUrl.text = url
-                tvUrl.setTextColor(ContextCompat.getColor(activity, R.color.accent_blue))
+                tvUrl.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
                 btnToggle.text = activity.getString(R.string.qr_toggle_off)
             }
         }

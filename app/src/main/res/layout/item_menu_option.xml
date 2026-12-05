@@ -16,6 +16,16 @@
     android:paddingEnd="12dp"
     android:paddingBottom="9dp">
 
+    <ImageView
+        android:id="@+id/ivOptionIcon"
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:layout_marginEnd="10dp"
+        android:contentDescription="@null"
+        android:focusable="false"
+        android:scaleType="fitCenter"
+        android:visibility="gone" />
+
     <TextView
         android:id="@+id/tvOptionTitle"
         android:layout_width="0dp"
@@ -34,7 +44,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:maxWidth="180dp"
-        android:textColor="@color/accent_blue"
+        android:textColor="@color/text_secondary"
         android:textSize="13sp"
         android:textStyle="bold"
         android:visibility="gone" />

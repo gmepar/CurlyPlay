@@ -12,6 +12,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -83,7 +84,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bannerMetaRow: LinearLayout
     private lateinit var tvBannerNumber: TextView
     private lateinit var tvBannerName: TextView
-    private lateinit var tvBannerFavorite: TextView
+    private lateinit var ivBannerFavorite: ImageView
     private lateinit var tvBannerClock: TextView
     private lateinit var tvBannerCategory: TextView
     private lateinit var tvBannerResolution: TextView
@@ -100,11 +101,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var dvrSeekRow: LinearLayout
     private lateinit var pbDvrSeek: ProgressBar
     private lateinit var tvDvrTime: TextView
-    private lateinit var btnDvrRew60: TextView
-    private lateinit var btnDvrRew10: TextView
-    private lateinit var btnDvrPlayPause: TextView
-    private lateinit var btnDvrFwd10: TextView
-    private lateinit var btnDvrLive: TextView
+    private lateinit var btnDvrRew60: LinearLayout
+    private lateinit var btnDvrRew10: LinearLayout
+    private lateinit var btnDvrPlayPause: LinearLayout
+    private lateinit var ivDvrPlayPause: ImageView
+    private lateinit var tvDvrPlayPause: TextView
+    private lateinit var btnDvrFwd10: LinearLayout
+    private lateinit var btnDvrLive: LinearLayout
 
     private lateinit var tvNumberEntry: TextView
 
@@ -533,7 +536,7 @@ class MainActivity : AppCompatActivity() {
         bannerMetaRow = findViewById(R.id.bannerMetaRow)
         tvBannerNumber = findViewById(R.id.tvBannerNumber)
         tvBannerName = findViewById(R.id.tvBannerName)
-        tvBannerFavorite = findViewById(R.id.tvBannerFavorite)
+        ivBannerFavorite = findViewById(R.id.ivBannerFavorite)
         tvBannerClock = findViewById(R.id.tvBannerClock)
         tvBannerCategory = findViewById(R.id.tvBannerCategory)
         tvBannerResolution = findViewById(R.id.tvBannerResolution)
@@ -553,6 +556,8 @@ class MainActivity : AppCompatActivity() {
         btnDvrRew60 = findViewById(R.id.btnDvrRew60)
         btnDvrRew10 = findViewById(R.id.btnDvrRew10)
         btnDvrPlayPause = findViewById(R.id.btnDvrPlayPause)
+        ivDvrPlayPause = findViewById(R.id.ivDvrPlayPause)
+        tvDvrPlayPause = findViewById(R.id.tvDvrPlayPause)
         btnDvrFwd10 = findViewById(R.id.btnDvrFwd10)
         btnDvrLive = findViewById(R.id.btnDvrLive)
 
@@ -900,7 +905,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         val isPlaying = player.playWhenReady && player.playbackState != Player.STATE_ENDED
-        btnDvrPlayPause.text = if (isPlaying) getString(R.string.dvr_pause) else getString(R.string.dvr_play)
+        tvDvrPlayPause.text = if (isPlaying) getString(R.string.dvr_pause) else getString(R.string.dvr_play)
+        ivDvrPlayPause.setImageResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
 
         val seekable = player.isCurrentMediaItemSeekable
         val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
@@ -919,11 +925,11 @@ class MainActivity : AppCompatActivity() {
                 val behindMs = (duration - position).coerceAtLeast(0L)
                 if (behindMs <= 5_000L) {
                     tvDvrStatus.text = getString(R.string.dvr_live)
-                    tvDvrStatus.setTextColor(ContextCompat.getColor(this, R.color.error_red))
+                    tvDvrStatus.setTextColor(ContextCompat.getColor(this, R.color.live_red))
                     tvDvrTime.text = "LIVE"
                 } else {
                     tvDvrStatus.text = "-${formatDurationMs(behindMs)}"
-                    tvDvrStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_blue))
+                    tvDvrStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
                     tvDvrTime.text = "-${formatDurationMs(behindMs)} / LIVE"
                 }
             }
@@ -1513,19 +1519,23 @@ class MainActivity : AppCompatActivity() {
             options = listOf(
                 MenuDialogs.MenuOption(
                     title = favLabel,
+                    iconRes = if (isFav) R.drawable.ic_star_filled else R.drawable.ic_star_outline,
                     onClick = { toggleChannelFavorite(channel, position) }
                 ),
                 MenuDialogs.MenuOption(
                     title = getString(R.string.ctx_epg_archive),
+                    iconRes = R.drawable.ic_archive,
                     onClick = { openEpgArchiveDialog(channel) }
                 ),
                 MenuDialogs.MenuOption(
                     title = getString(R.string.ctx_hide_channel),
+                    iconRes = R.drawable.ic_eye_off,
                     isDestructive = true,
                     onClick = { hideChannelFromDrawer(channel, position) }
                 ),
                 MenuDialogs.MenuOption(
                     title = getString(R.string.ctx_cancel),
+                    iconRes = R.drawable.ic_close,
                     onClick = {}
                 )
             )
@@ -1622,7 +1632,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (currentChannel?.url == channel.url && channelBanner.visibility == View.VISIBLE) {
-            tvBannerFavorite.visibility = if (nowFavorite) View.VISIBLE else View.GONE
+            ivBannerFavorite.visibility = if (nowFavorite) View.VISIBLE else View.GONE
         }
 
         showBannerMessage(
@@ -1704,62 +1714,76 @@ class MainActivity : AppCompatActivity() {
         MenuDialogs.showListMenu(
             activity = this,
             title = getString(R.string.settings_title),
+            titleIconRes = R.drawable.ic_settings,
+            footerText = getString(R.string.settings_footer_credit, BuildConfig.VERSION_NAME),
             options = listOf(
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_dvr_controls),
+                    iconRes = R.drawable.ic_play,
                     onClick = { showDvrOverlay(focusPlayPause = true) }
                 ),
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_epg_archive),
+                    iconRes = R.drawable.ic_archive,
                     onClick = { openEpgArchiveDialog(currentChannel) }
                 ),
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_audio_only),
+                    iconRes = R.drawable.ic_moon,
                     onClick = { enterAmbientMode() }
                 ),
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_web_remote),
                     value = webRemoteLabel,
+                    iconRes = R.drawable.ic_phone,
                     onClick = { openQrRemoteDialog() }
                 ),
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_aspect_ratio),
                     value = aspectLabel,
+                    iconRes = R.drawable.ic_aspect,
                     onClick = { openAspectRatioDialog() }
                 ),
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_quality),
                     value = qualityLabel,
+                    iconRes = R.drawable.ic_quality,
                     onClick = { openVideoQualityDialog() }
                 ),
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_audio_subtitles),
                     value = currentAudioBadge,
+                    iconRes = R.drawable.ic_subtitles,
                     onClick = { openTracksDialog() }
                 ),
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_audio_boost),
                     value = boostLabel,
+                    iconRes = R.drawable.ic_volume,
                     onClick = { openAudioBoostDialog() }
                 ),
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_night_dimmer),
                     value = dimmerLabel,
+                    iconRes = R.drawable.ic_moon,
                     onClick = { openNightDimmerDialog() }
                 ),
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_buffer_mode),
                     value = bufferLabel,
+                    iconRes = R.drawable.ic_buffer,
                     onClick = { openBufferModeDialog() }
                 ),
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_hide_categories),
                     value = if (hiddenCatCount > 0) hiddenCatCount.toString() else null,
+                    iconRes = R.drawable.ic_eye_off,
                     onClick = { openHideCategoriesDialog() }
                 ),
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_stats),
                     value = statsLabel,
+                    iconRes = R.drawable.ic_stats,
                     onClick = {
                         val next = !preferencesManager.isStatsEnabled()
                         preferencesManager.setStatsEnabled(next)
@@ -1770,6 +1794,7 @@ class MainActivity : AppCompatActivity() {
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_launch_on_boot),
                     value = bootLabel,
+                    iconRes = R.drawable.ic_power,
                     onClick = {
                         val next = !preferencesManager.isLaunchOnBootEnabled()
                         preferencesManager.setLaunchOnBootEnabled(next)
@@ -1779,11 +1804,13 @@ class MainActivity : AppCompatActivity() {
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_manage_m3u),
                     value = if (m3uCount > 0) m3uCount.toString() else null,
+                    iconRes = R.drawable.ic_playlist,
                     onClick = { openM3uManagerDialog() }
                 ),
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_restore_hidden),
                     value = if (hiddenCount > 0) hiddenCount.toString() else null,
+                    iconRes = R.drawable.ic_refresh,
                     onClick = {
                         val restored = preferencesManager.restoreAllHiddenChannels()
                         if (restored > 0) {
@@ -1806,7 +1833,13 @@ class MainActivity : AppCompatActivity() {
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_check_update),
                     value = "v${BuildConfig.VERSION_NAME}",
+                    iconRes = R.drawable.ic_update,
                     onClick = { checkAppUpdate(manual = true) }
+                ),
+                MenuDialogs.MenuOption(
+                    title = getString(R.string.settings_credits),
+                    iconRes = R.drawable.ic_info,
+                    onClick = { MenuDialogs.showCreditsDialog(this) }
                 )
             ),
             initialFocusIndex = initialFocusIndex
@@ -1893,8 +1926,9 @@ class MainActivity : AppCompatActivity() {
         val options = catList.mapIndexed { idx, catName ->
             val isHidden = hidden.contains(catName)
             MenuDialogs.MenuOption(
-                title = if (isHidden) "☐ $catName" else "☑ $catName",
+                title = catName,
                 value = if (isHidden) getString(R.string.state_off) else getString(R.string.state_on),
+                iconRes = if (isHidden) R.drawable.ic_eye_off else R.drawable.ic_check,
                 isSelected = !isHidden,
                 onClick = {
                     preferencesManager.toggleHiddenCategory(catName)
@@ -2121,6 +2155,7 @@ class MainActivity : AppCompatActivity() {
         options.add(
             MenuDialogs.MenuOption(
                 title = getString(R.string.m3u_add_button),
+                iconRes = R.drawable.ic_playlist,
                 isSelected = true,
                 onClick = {
                     MenuDialogs.showM3uInputDialog(this) { url ->
@@ -2150,7 +2185,8 @@ class MainActivity : AppCompatActivity() {
         for (url in savedUrls) {
             options.add(
                 MenuDialogs.MenuOption(
-                    title = "✕ $url",
+                    title = url,
+                    iconRes = R.drawable.ic_close,
                     isDestructive = true,
                     onClick = {
                         preferencesManager.removeCustomM3uUrl(url)
@@ -2659,7 +2695,7 @@ class MainActivity : AppCompatActivity() {
         tvBannerNumber.text = number.toString()
         tvBannerName.text = channel.name
         tvBannerCategory.text = channel.category
-        tvBannerFavorite.visibility =
+        ivBannerFavorite.visibility =
             if (preferencesManager.isFavorite(channel.url)) View.VISIBLE else View.GONE
 
         refreshLiveBannerMetadata()
@@ -2747,7 +2783,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PLAYLIST_URL =
             "https://raw.githubusercontent.com/gmepar/my_personal_tv/main/channels.json"
-        private const val DEFAULT_USER_AGENT = "CurlyPlay/2.1 (Android TV; ExoPlayer)"
+        private const val DEFAULT_USER_AGENT = "CurlyPlay/2.2 (Android TV; ExoPlayer)"
 
         private const val HTTP_CONNECT_TIMEOUT_MS = 10_000
         private const val HTTP_READ_TIMEOUT_MS = 15_000

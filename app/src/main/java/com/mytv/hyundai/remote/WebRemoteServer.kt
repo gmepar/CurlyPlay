@@ -264,7 +264,7 @@ class WebRemoteServer(
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>CurlyPlay პულტი</title>
 <style>
-:root{--bg:#0b0e14;--card:#141a24;--border:#263042;--accent:#4da6ff;--text:#fff;--muted:#9aa8b8;--red:#ff5c5c}
+:root{--bg:#121212;--card:#1e1e1e;--border:#383838;--accent:#ffffff;--text:#fff;--muted:#a0a0a0;--red:#ff5252}
 *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
 body{background:var(--bg);color:var(--text);padding:14px;max-width:560px;margin:0 auto}
 .hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
@@ -306,13 +306,13 @@ summary{font-size:14px;font-weight:600;cursor:pointer;color:var(--accent)}
   <button onclick="cmd('play_pause')" class="btn-accent">Play / Pause</button>
   <button onclick="cmd('ch_up')">CH+</button>
   <button onclick="cmd('recall')">Recall</button>
-  <button onclick="cmd('live')" class="btn-live">● LIVE</button>
-  <button onclick="cmd('audio_only')">🌙 მხოლოდ ხმა</button>
+  <button onclick="cmd('live')" class="btn-live">LIVE</button>
+  <button onclick="cmd('audio_only')">მხოლოდ ხმა</button>
   <button onclick="cmd('vol_down')">Vol-</button>
   <button onclick="cmd('mute')">Mute</button>
   <button onclick="cmd('vol_up')">Vol+</button>
 </div>
-<input id="search" placeholder="🔍 არხის ძებნა..." oninput="renderChannels()">
+<input id="search" placeholder="არხის ძებნა..." oninput="renderChannels()">
 <div class="tabs" id="catTabs"></div>
 <div class="list" id="chList"></div>
 

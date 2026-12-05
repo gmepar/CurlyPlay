@@ -2,13 +2,13 @@
 <resources>
     <string name="app_name">CurlyPlay</string>
 
-    <!-- Categories & Drawer Actions -->
+    <!-- Categories & Drawer Actions (zero emojis; paired with vector icons) -->
     <string name="category_all">ყველა</string>
     <string name="category_favorites">ფავორიტები</string>
     <string name="category_recent">ბოლოს ნანახი</string>
-    <string name="action_search">🔍 ძებნა</string>
-    <string name="action_refresh">↻ განახლება</string>
-    <string name="action_settings">⚙ პარამეტრები</string>
+    <string name="action_search">ძებნა</string>
+    <string name="action_refresh">განახლება</string>
+    <string name="action_settings">პარამეტრები</string>
 
     <!-- Empty & Hints -->
     <string name="empty_favorites">ფავორიტები ცარიელია</string>
@@ -23,12 +23,12 @@
     <string name="msg_refresh_failed">განახლება ვერ მოხერხდა (ოფლაინ რეჟიმი)</string>
     <string name="msg_playback_error">არხის გაშვება ვერ მოხერხდა</string>
     <string name="msg_channel_not_found">არხი #%1$d არ მოიძებნა</string>
-    <string name="msg_favorite_added">★ დაემატა ფავორიტებში</string>
+    <string name="msg_favorite_added">დაემატა ფავორიტებში</string>
     <string name="msg_favorite_removed">ამოშლილია ფავორიტებიდან</string>
     <string name="msg_channel_hidden">არხი დაიმალა</string>
     <string name="msg_hidden_restored">აღდგენილია %1$d დამალული არხი</string>
     <string name="msg_no_hidden_channels">დამალული არხები არ არის</string>
-    <string name="msg_live_returned">● LIVE ეთერში დაბრუნება</string>
+    <string name="msg_live_returned">LIVE ეთერში დაბრუნება</string>
     <string name="msg_archive_playing">არქივი: %1$s</string>
     <string name="msg_audio_hint">რადიო/მუსიკა — ეკრანის ჩაქრობა შესაძლებელია პარამეტრებიდან</string>
 
@@ -38,36 +38,35 @@
     <string name="epg_archive_title">გადაცემების პროგრამა / არქივი</string>
     <string name="epg_no_data">ამ არხის პროგრამა მიუწვდომელია</string>
     <string name="epg_no_catchup">ამ არხს არქივის მხარდაჭერა არ აქვს</string>
-    <string name="epg_tag_live">● LIVE</string>
-    <string name="epg_tag_archive">↺ არქივი</string>
+    <string name="epg_tag_live">LIVE</string>
+    <string name="epg_tag_archive">არქივი</string>
 
     <!-- Timeshift / DVR Overlay -->
     <string name="dvr_rew_60">-1 წთ</string>
     <string name="dvr_rew_10">-10 წმ</string>
-    <string name="dvr_pause">⏸ პაუზა</string>
-    <string name="dvr_play">▶ გაშვება</string>
+    <string name="dvr_pause">პაუზა</string>
+    <string name="dvr_play">გაშვება</string>
     <string name="dvr_fwd_10">+10 წმ</string>
-    <string name="dvr_live">● LIVE</string>
+    <string name="dvr_live">LIVE</string>
     <string name="dvr_live_only">მხოლოდ LIVE</string>
     <string name="dvr_archive_badge">არქივი</string>
 
     <!-- Ambient Audio-Only Mode -->
-    <string name="ambient_label">♪ აუდიო რეჟიმი</string>
-    <string name="ambient_exit_hint">დააჭირეთ ნებისმიერ ღილაკს დასაბრუნებლად</string>
+    <string name="ambient_label">აუდიო რეჟიმი</string>
 
     <!-- Channel Context Menu -->
-    <string name="ctx_add_favorite">★ ფავორიტში დამატება</string>
-    <string name="ctx_remove_favorite">★ ფავორიტიდან წაშლა</string>
-    <string name="ctx_epg_archive">📺 გადაცემების პროგრამა / არქივი</string>
-    <string name="ctx_hide_channel">✕ არხის დამალვა</string>
+    <string name="ctx_add_favorite">ფავორიტში დამატება</string>
+    <string name="ctx_remove_favorite">ფავორიტიდან წაშლა</string>
+    <string name="ctx_epg_archive">გადაცემების პროგრამა / არქივი</string>
+    <string name="ctx_hide_channel">არხის დამალვა</string>
     <string name="ctx_cancel">გაუქმება</string>
 
     <!-- Settings Menu -->
-    <string name="settings_title">⚙ პარამეტრები</string>
+    <string name="settings_title">პარამეტრები</string>
     <string name="settings_dvr_controls">გადახვევა / პაუზა</string>
     <string name="settings_epg_archive">გადაცემების პროგრამა / არქივი</string>
-    <string name="settings_audio_only">🌙 ეკრანის ჩაქრობა (მხოლოდ ხმა)</string>
-    <string name="settings_web_remote">📱 ტელეფონიდან მართვა (Wi-Fi)</string>
+    <string name="settings_audio_only">ეკრანის ჩაქრობა (მხოლოდ ხმა)</string>
+    <string name="settings_web_remote">ტელეფონიდან მართვა (Wi-Fi)</string>
     <string name="settings_aspect_ratio">ეკრანის მასშტაბი</string>
     <string name="settings_quality">ხარისხი</string>
     <string name="settings_audio_subtitles">აუდიო და სუბტიტრები</string>
@@ -80,6 +79,11 @@
     <string name="settings_manage_m3u">გარე M3U პლეილისტების მართვა</string>
     <string name="settings_restore_hidden">დამალული არხების აღდგენა</string>
     <string name="settings_check_update">განახლების შემოწმება</string>
+    <string name="settings_credits">შესახებ / კრედიტები</string>
+    <string name="settings_footer_credit">CurlyPlay v%1$s  ·  გიგი მეფარიშვილი</string>
+
+    <!-- Credits Dialog -->
+    <string name="credits_author">აპლიკაცია შექმნილია გიგი მეფარიშვილის მიერ</string>
 
     <!-- Option Values -->
     <string name="aspect_fit">Fit</string>
@@ -98,7 +102,7 @@
     <string name="state_off">გამორთულია</string>
 
     <!-- Wi-Fi Web Remote QR Dialog -->
-    <string name="qr_dialog_title">📱 ტელეფონიდან მართვა (Wi-Fi)</string>
+    <string name="qr_dialog_title">ტელეფონიდან მართვა (Wi-Fi)</string>
     <string name="qr_dialog_hint">დაასკანერეთ QR კოდი ან გახსენით ბრაუზერში იმავე Wi-Fi ქსელში:</string>
     <string name="qr_no_network">Wi-Fi / LAN ქსელი ვერ მოიძებნა</string>
     <string name="qr_server_off">ვებ-პულტი გამორთულია</string>
@@ -113,13 +117,13 @@
     <string name="tracks_none">დამატებითი ბილიკები არ არის</string>
 
     <!-- Search -->
-    <string name="search_title">🔍 არხის ძებნა</string>
+    <string name="search_title">არხის ძებნა</string>
     <string name="search_hint">შეიყვანეთ არხის ან კატეგორიის სახელი…</string>
     <string name="search_no_results">შედეგი ვერ მოიძებნა</string>
 
     <!-- M3U Manager -->
     <string name="m3u_manager_title">გარე M3U პლეილისტები</string>
-    <string name="m3u_add_button">+ M3U მისამართის დამატება</string>
+    <string name="m3u_add_button">M3U მისამართის დამატება</string>
     <string name="m3u_input_title">ახალი M3U პლეილისტი</string>
     <string name="m3u_input_hint">https://example.com/playlist.m3u</string>
     <string name="m3u_add_confirm">დამატება</string>
@@ -135,5 +139,7 @@
     <string name="update_up_to_date">თქვენ უკვე გაქვთ უახლესი ვერსია (%1$s)</string>
     <string name="update_downloading">იტვირთება… %1$d%%</string>
     <string name="update_download_failed">განახლების ჩამოტვირთვა ვერ მოხერხდა</string>
-    <string name="update_allow_install">დაუშვით აპლიკაციის დაინსტალირება და სცადეთ ხელახლა</string>
+    <string name="update_invalid_apk">ჩამოტვირთული APK ფაილი დაზიანებულია — სცადეთ ხელახლა</string>
+    <string name="update_allow_install">დაუშვით უცნობი წყაროებიდან ინსტალაცია და დააჭირეთ განახლებას ხელახლა</string>
+    <string name="update_install_blocked">სისტემურმა ინსტალერმა დაბლოკა გაშვება — გთხოვთ განაახლოთ ხელით</string>
 </resources>

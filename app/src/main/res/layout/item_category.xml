@@ -11,15 +11,24 @@
     android:gravity="center_vertical"
     android:minHeight="44dp"
     android:orientation="horizontal"
-    android:paddingStart="12dp"
+    android:paddingStart="10dp"
     android:paddingTop="9dp"
     android:paddingEnd="12dp"
     android:paddingBottom="9dp">
+
+    <ImageView
+        android:id="@+id/ivCategoryIcon"
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:contentDescription="@null"
+        android:focusable="false"
+        android:scaleType="fitCenter" />
 
     <TextView
         android:id="@+id/tvCategoryTitle"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
         android:layout_weight="1"
         android:ellipsize="end"
         android:maxLines="1"

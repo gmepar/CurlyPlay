@@ -10,15 +10,30 @@
     android:paddingEnd="24dp"
     android:paddingBottom="20dp">
 
-    <TextView
-        android:layout_width="match_parent"
+    <LinearLayout
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:focusable="false"
-        android:gravity="center"
-        android:text="@string/qr_dialog_title"
-        android:textColor="@color/text_primary"
-        android:textSize="18sp"
-        android:textStyle="bold" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginEnd="10dp"
+            android:contentDescription="@null"
+            android:focusable="false"
+            android:src="@drawable/ic_phone" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:focusable="false"
+            android:text="@string/qr_dialog_title"
+            android:textColor="@color/text_primary"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
     <TextView
         android:layout_width="match_parent"
@@ -48,7 +63,7 @@
         android:layout_marginTop="12dp"
         android:focusable="false"
         android:gravity="center"
-        android:textColor="@color/accent_blue"
+        android:textColor="@color/text_primary"
         android:textSize="16sp"
         android:textStyle="bold"
         android:typeface="monospace" />
@@ -72,7 +87,7 @@
             android:paddingStart="16dp"
             android:paddingEnd="16dp"
             android:text="@string/qr_toggle_off"
-            android:textColor="@color/accent_blue"
+            android:textColor="@color/text_primary"
             android:textSize="14sp"
             android:textStyle="bold" />
 
@@ -89,7 +104,7 @@
             android:paddingStart="16dp"
             android:paddingEnd="16dp"
             android:text="@string/btn_close"
-            android:textColor="@color/text_primary"
+            android:textColor="@color/text_secondary"
             android:textSize="14sp"
             android:textStyle="bold" />
     </LinearLayout>

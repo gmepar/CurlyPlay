@@ -74,7 +74,7 @@ class ChannelAdapter(
         private val ivLogo: ImageView = itemView.findViewById(R.id.ivChannelLogo)
         private val tvNumber: TextView = itemView.findViewById(R.id.tvChannelNumber)
         private val tvName: TextView = itemView.findViewById(R.id.tvChannelName)
-        private val tvFavorite: TextView = itemView.findViewById(R.id.tvChannelFavorite)
+        private val ivFavorite: ImageView = itemView.findViewById(R.id.ivChannelFavorite)
 
         init {
             itemView.setOnClickListener {
@@ -111,7 +111,7 @@ class ChannelAdapter(
             val isPlaying = channel.url == playingUrl
             val isFav = favoriteUrls.contains(channel.url)
             itemView.isSelected = isPlaying
-            tvFavorite.visibility = if (isFav) View.VISIBLE else View.GONE
+            ivFavorite.visibility = if (isFav) View.VISIBLE else View.GONE
             applyTextStyle(channel, itemView.hasFocus())
         }
 
@@ -120,7 +120,7 @@ class ChannelAdapter(
             val isPlaying = channel.url == playingUrl
 
             val numberColor = when {
-                isPlaying || hasFocus -> R.color.accent_blue
+                isPlaying || hasFocus -> R.color.text_primary
                 else -> R.color.text_muted
             }
             val nameColor = when {

@@ -4,6 +4,7 @@ import android.graphics.Typeface
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
@@ -59,7 +60,21 @@ class CategoryAdapter(
     private fun isAction(type: CategoryType): Boolean =
         type == CategoryType.SEARCH || type == CategoryType.REFRESH || type == CategoryType.SETTINGS
 
+    private fun iconForItem(item: CategoryItem): Int = when (item.type) {
+        CategoryType.ALL -> R.drawable.ic_tv
+        CategoryType.FAVORITES -> R.drawable.ic_star_outline
+        CategoryType.RECENT -> R.drawable.ic_clock
+        CategoryType.SEARCH -> R.drawable.ic_search
+        CategoryType.REFRESH -> R.drawable.ic_refresh
+        CategoryType.SETTINGS -> R.drawable.ic_settings
+        CategoryType.CATEGORY -> when (item.title) {
+            "რადიო", "მუსიკა" -> R.drawable.ic_music
+            else -> R.drawable.ic_tv
+        }
+    }
+
     inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        private val ivIcon: ImageView = itemView.findViewById(R.id.ivCategoryIcon)
         private val tvTitle: TextView = itemView.findViewById(R.id.tvCategoryTitle)
 
         init {
@@ -82,6 +97,7 @@ class CategoryAdapter(
         }
 
         fun bind(item: CategoryItem, position: Int) {
+            ivIcon.setImageResource(iconForItem(item))
             tvTitle.text = item.title
 
             val isFirstAction = isAction(item.type) &&
@@ -111,9 +127,7 @@ class CategoryAdapter(
             val action = isAction(item.type)
             val isActive = !action && item.key == activeCategoryKey
             val colorRes = when {
-                hasFocus -> R.color.text_primary
-                action -> R.color.accent_blue
-                isActive -> R.color.text_primary
+                hasFocus || isActive || action -> R.color.text_primary
                 else -> R.color.text_secondary
             }
             tvTitle.setTextColor(ContextCompat.getColor(ctx, colorRes))
@@ -121,6 +135,7 @@ class CategoryAdapter(
                 null,
                 if (hasFocus || isActive || action) Typeface.BOLD else Typeface.NORMAL
             )
+            ivIcon.alpha = if (hasFocus || isActive || action) 1.0f else 0.65f
         }
     }
 
