@@ -3062,7 +3062,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val PLAYLIST_URL =
-            "https://raw.githubusercontent.com/gmepar/my_personal_tv/main/channels.json"
+            "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/channels.json"
         private const val DEFAULT_USER_AGENT = "CurlyPlay/2.3 (Android TV; ExoPlayer)"
 
         private const val HTTP_CONNECT_TIMEOUT_MS = 6_000

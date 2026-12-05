@@ -6,8 +6,8 @@ Lightweight, secure, minimalist Android TV IPTV & Radio player built in Kotlin +
 
 Every push to `main` builds a minified, privately signed Release APK (`gradle assembleRelease`) via GitHub Actions and atomically publishes both the APK and its SHA-256 verified update manifest:
 
-- **Direct Signed Release APK:** `https://github.com/gmepar/my_personal_tv/releases/download/latest/CurlyPlay-release.apk`
-- **SHA-256 Update Manifest:** `https://github.com/gmepar/my_personal_tv/releases/download/latest/update-manifest.json`
+- **Direct Signed Release APK:** `https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk`
+- **SHA-256 Update Manifest:** `https://github.com/gmepar/CurlyPlay/releases/download/latest/update-manifest.json`
 
 ### Required GitHub Actions Secrets
 Configure these 4 secrets in **Repository Settings → Secrets and variables → Actions** (never commit keystores to Git):

@@ -72,7 +72,7 @@ jobs:
           manifest = {
               "versionCode": int(ver["versionCode"]),
               "versionName": str(ver["versionName"]),
-              "apkUrl": "https://github.com/gmepar/my_personal_tv/releases/download/latest/CurlyPlay-release.apk",
+              "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
               "sha256": sha256,
               "notes": str(ver.get("notes", "")),
           }
@@ -90,8 +90,8 @@ jobs:
           body: |
             Automated signed release build of **CurlyPlay** (`com.mytv.hyundai`) for Android TV (Android 7.0+ / Hyundai 50HY8800SMUHD Android 9.0).
 
-            - Direct APK: https://github.com/gmepar/my_personal_tv/releases/download/latest/CurlyPlay-release.apk
-            - Verified Update Manifest (SHA-256): https://github.com/gmepar/my_personal_tv/releases/download/latest/update-manifest.json
+            - Direct APK: https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk
+            - Verified Update Manifest (SHA-256): https://github.com/gmepar/CurlyPlay/releases/download/latest/update-manifest.json
           make_latest: true
           files: |
             ${{ runner.temp }}/CurlyPlay-release.apk

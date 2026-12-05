@@ -272,9 +272,9 @@ class UpdateManager(private val context: Context) {
     }
 
     companion object {
-        private const val ALLOWED_PREFIX = "https://github.com/gmepar/my_personal_tv/"
+        private const val ALLOWED_PREFIX = "https://github.com/gmepar/CurlyPlay/"
         const val MANIFEST_URL =
-            "https://github.com/gmepar/my_personal_tv/releases/download/latest/update-manifest.json"
+            "https://github.com/gmepar/CurlyPlay/releases/download/latest/update-manifest.json"
         private const val MIN_APK_BYTES = 1024L
         private const val MAX_APK_BYTES = 64L * 1024L * 1024L
         private const val MAX_MANIFEST_CHARS = 32 * 1024
