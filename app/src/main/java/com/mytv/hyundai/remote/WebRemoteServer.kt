@@ -1,6 +1,5 @@
 package com.mytv.hyundai.remote
 
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -9,7 +8,11 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.URI
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -27,7 +30,26 @@ class WebRemoteServer(
         fun onAddCustomM3u(url: String): Boolean
     }
 
+    val sessionToken: String
+    val sessionPin: String
+
+    init {
+        val rng = SecureRandom()
+        val tokenBytes = ByteArray(16)
+        rng.nextBytes(tokenBytes)
+        val sb = StringBuilder(32)
+        for (b in tokenBytes) {
+            sb.append(String.format(Locale.US, "%02x", b))
+        }
+        sessionToken = sb.toString()
+        sessionPin = String.format(Locale.US, "%04d", rng.nextInt(10_000))
+    }
+
+    private data class RateWindow(var windowStartMs: Long, var count: Int)
+
+    private val rateLimits = ConcurrentHashMap<String, RateWindow>()
     private val running = AtomicBoolean(false)
+
     @Volatile
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
@@ -72,6 +94,28 @@ class WebRemoteServer(
         workerPool?.shutdownNow()
         workerPool = null
         acceptThread = null
+        rateLimits.clear()
+    }
+
+    private fun checkRateLimit(remoteIp: String): Boolean {
+        val now = System.currentTimeMillis()
+        val entry = rateLimits.getOrPut(remoteIp) { RateWindow(now, 0) }
+        synchronized(entry) {
+            if (now - entry.windowStartMs > RATE_WINDOW_MS) {
+                entry.windowStartMs = now
+                entry.count = 1
+                return true
+            }
+            entry.count++
+            return entry.count <= RATE_MAX_REQUESTS
+        }
+    }
+
+    private fun isAuthorized(providedToken: String?): Boolean {
+        if (providedToken.isNullOrBlank()) return false
+        val trimmed = providedToken.trim().toByteArray(Charsets.UTF_8)
+        return MessageDigest.isEqual(trimmed, sessionToken.toByteArray(Charsets.UTF_8)) ||
+            MessageDigest.isEqual(trimmed, sessionPin.toByteArray(Charsets.UTF_8))
     }
 
     private fun handleClient(socket: Socket) {
@@ -79,14 +123,24 @@ class WebRemoteServer(
             socket.soTimeout = 5_000
             val input = BufferedInputStream(socket.getInputStream())
             val output = BufferedOutputStream(socket.getOutputStream())
+            val clientIp = socket.inetAddress?.hostAddress ?: "unknown"
+
+            if (!checkRateLimit(clientIp)) {
+                writeResponse(output, 429, "application/json; charset=utf-8", """{"ok":false,"error":"rate_limit"}""".toByteArray(Charsets.UTF_8))
+                output.flush()
+                return
+            }
 
             val requestLine = readLine(input) ?: return
             val parts = requestLine.split(" ")
             if (parts.size < 2) return
             val method = parts[0].uppercase(Locale.ROOT)
-            val rawPath = parts[1].substringBefore("?")
+            val fullTarget = parts[1]
+            val rawPath = fullTarget.substringBefore("?")
+            val queryString = fullTarget.substringAfter("?", "")
 
             var contentLength = 0
+            var authTokenHeader: String? = null
             while (true) {
                 val headerLine = readLine(input) ?: break
                 if (headerLine.isEmpty()) break
@@ -94,11 +148,28 @@ class WebRemoteServer(
                 if (colon > 0) {
                     val key = headerLine.substring(0, colon).trim().lowercase(Locale.ROOT)
                     val value = headerLine.substring(colon + 1).trim()
-                    if (key == "content-length") {
-                        contentLength = value.toIntOrNull()?.coerceIn(0, MAX_BODY_BYTES) ?: 0
+                    when (key) {
+                        "content-length" -> {
+                            val parsedLen = value.toIntOrNull() ?: -1
+                            if (parsedLen < 0 || parsedLen > MAX_BODY_BYTES) {
+                                writeResponse(output, 413, "application/json; charset=utf-8", """{"ok":false,"error":"payload_too_large"}""".toByteArray(Charsets.UTF_8))
+                                output.flush()
+                                return
+                            }
+                            contentLength = parsedLen
+                        }
+                        "x-auth-token" -> authTokenHeader = value
+                        "authorization" -> {
+                            if (value.startsWith("Bearer ", ignoreCase = true)) {
+                                authTokenHeader = value.substring(7).trim()
+                            }
+                        }
                     }
                 }
             }
+
+            val queryToken = extractQueryParam(queryString, "token")
+            val candidateAuth = authTokenHeader ?: queryToken
 
             val bodyString = if (contentLength > 0) {
                 val buf = ByteArray(contentLength)
@@ -113,13 +184,28 @@ class WebRemoteServer(
                 ""
             }
 
+            if (method == "OPTIONS") {
+                writeResponse(output, 204, "text/plain", ByteArray(0))
+                output.flush()
+                return
+            }
+
+            if (method == "GET" && (rawPath == "/" || rawPath == "/index.html")) {
+                writeResponse(output, 200, "text/html; charset=utf-8", WEB_UI_HTML.toByteArray(Charsets.UTF_8))
+                output.flush()
+                return
+            }
+
+            // All /api/* endpoints strictly require valid session token or 4-digit PIN
+            if (rawPath.startsWith("/api/")) {
+                if (!isAuthorized(candidateAuth)) {
+                    writeResponse(output, 401, "application/json; charset=utf-8", """{"ok":false,"error":"unauthorized"}""".toByteArray(Charsets.UTF_8))
+                    output.flush()
+                    return
+                }
+            }
+
             when {
-                method == "OPTIONS" -> {
-                    writeResponse(output, 204, "text/plain", ByteArray(0))
-                }
-                method == "GET" && (rawPath == "/" || rawPath == "/index.html") -> {
-                    writeResponse(output, 200, "text/html; charset=utf-8", WEB_UI_HTML.toByteArray(Charsets.UTF_8))
-                }
                 method == "GET" && rawPath == "/api/state" -> {
                     val json = controller.buildStateJson().toString()
                     writeResponse(output, 200, "application/json; charset=utf-8", json.toByteArray(Charsets.UTF_8))
@@ -127,30 +213,34 @@ class WebRemoteServer(
                 method == "POST" && rawPath == "/api/cmd" -> {
                     val req = parseJsonObject(bodyString)
                     val action = req.optString("action", "").trim()
-                    if (action.isNotEmpty()) {
+                    if (action in ALLOWED_COMMANDS) {
                         controller.onRemoteCommand(action)
+                        writeJsonOk(output, true)
+                    } else {
+                        writeJsonOk(output, false)
                     }
-                    writeJsonOk(output, true)
                 }
                 method == "POST" && rawPath == "/api/play" -> {
                     val req = parseJsonObject(bodyString)
                     val url = req.optString("url", "").trim()
-                    val ok = url.isNotEmpty() && controller.onPlayChannelByUrl(url)
+                    val ok = isSafeExternalStreamUrl(url) && controller.onPlayChannelByUrl(url)
                     writeJsonOk(output, ok)
                 }
                 method == "POST" && rawPath == "/api/channel/add" -> {
                     val req = parseJsonObject(bodyString)
-                    val name = req.optString("name", "").trim()
-                    val category = req.optString("category", "").trim().ifEmpty { "ქართული" }
+                    val name = sanitizeText(req.optString("name", ""), 80)
+                    val category = sanitizeText(req.optString("category", ""), 40).ifEmpty { "ქართული" }
                     val url = req.optString("url", "").trim()
-                    val referer = req.optString("referer", "").trim().ifEmpty { null }
-                    val ok = controller.onAddCustomChannel(name, category, url, referer)
+                    val refererRaw = req.optString("referer", "").trim()
+                    val referer = if (refererRaw.isNotEmpty() && isSafeExternalStreamUrl(refererRaw)) refererRaw else null
+                    val ok = name.isNotEmpty() && isSafeExternalStreamUrl(url) &&
+                        controller.onAddCustomChannel(name, category, url, referer)
                     writeJsonOk(output, ok)
                 }
                 method == "POST" && rawPath == "/api/m3u/add" -> {
                     val req = parseJsonObject(bodyString)
                     val url = req.optString("url", "").trim()
-                    val ok = controller.onAddCustomM3u(url)
+                    val ok = isSafeExternalStreamUrl(url) && controller.onAddCustomM3u(url)
                     writeJsonOk(output, ok)
                 }
                 else -> {
@@ -167,6 +257,17 @@ class WebRemoteServer(
                 // Ignore
             }
         }
+    }
+
+    private fun extractQueryParam(query: String, name: String): String? {
+        if (query.isBlank()) return null
+        for (pair in query.split('&')) {
+            val eq = pair.indexOf('=')
+            if (eq > 0 && pair.substring(0, eq) == name) {
+                return pair.substring(eq + 1).trim().ifEmpty { null }
+            }
+        }
+        return null
     }
 
     private fun parseJsonObject(raw: String): JSONObject {
@@ -192,14 +293,17 @@ class WebRemoteServer(
             200 -> "OK"
             204 -> "No Content"
             400 -> "Bad Request"
+            401 -> "Unauthorized"
+            413 -> "Payload Too Large"
+            429 -> "Too Many Requests"
             else -> "Not Found"
         }
         val headers = buildString {
             append("HTTP/1.1 ").append(status).append(' ').append(reason).append("\r\n")
             append("Content-Type: ").append(contentType).append("\r\n")
             append("Content-Length: ").append(body.size).append("\r\n")
-            append("Access-Control-Allow-Origin: *\r\n")
-            append("Access-Control-Allow-Headers: Content-Type\r\n")
+            append("X-Content-Type-Options: nosniff\r\n")
+            append("X-Frame-Options: DENY\r\n")
             append("Cache-Control: no-store\r\n")
             append("Connection: close\r\n\r\n")
         }
@@ -212,7 +316,7 @@ class WebRemoteServer(
     private fun readLine(input: BufferedInputStream): String? {
         val out = ByteArrayOutputStream()
         var count = 0
-        while (count < 4096) {
+        while (count < 2048) {
             val b = input.read()
             if (b == -1) {
                 return if (out.size() == 0) null else out.toString("UTF-8")
@@ -228,7 +332,52 @@ class WebRemoteServer(
 
     companion object {
         const val DEFAULT_PORT = 8787
-        private const val MAX_BODY_BYTES = 64 * 1024
+        private const val MAX_BODY_BYTES = 8 * 1024
+        private const val RATE_WINDOW_MS = 10_000L
+        private const val RATE_MAX_REQUESTS = 40
+
+        private val ALLOWED_COMMANDS = setOf(
+            "ch_up", "ch_down", "play_pause", "live", "recall",
+            "audio_only", "vol_up", "vol_down", "mute"
+        )
+
+        fun sanitizeText(raw: String, maxLen: Int): String {
+            val cleaned = buildString(raw.length) {
+                for (ch in raw.trim()) {
+                    if (ch >= ' ' && ch != '<' && ch != '>' && ch != '"' && ch != '\'') {
+                        append(ch)
+                    }
+                }
+            }
+            return if (cleaned.length > maxLen) cleaned.substring(0, maxLen) else cleaned
+        }
+
+        fun isSafeExternalStreamUrl(rawUrl: String): Boolean {
+            val trimmed = rawUrl.trim()
+            if (trimmed.isEmpty() || trimmed.length > 2048) return false
+            val lower = trimmed.lowercase(Locale.ROOT)
+            if (lower.startsWith("file:") || lower.startsWith("content:") ||
+                lower.startsWith("javascript:") || lower.startsWith("data:")
+            ) {
+                return false
+            }
+            return try {
+                val uri = URI(trimmed)
+                val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
+                if (scheme != "http" && scheme != "https") return false
+                val host = uri.host?.lowercase(Locale.ROOT)?.trim('[', ']') ?: return false
+                if (host.isEmpty()) return false
+                if (host == "localhost" || host.endsWith(".localhost") || host == "::1" || host == "0.0.0.0") {
+                    return false
+                }
+                if (host.startsWith("127.") || host.startsWith("169.254.")) {
+                    return false
+                }
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
 
         fun getLocalIpAddress(): String? {
             var fallback: String? = null
@@ -272,30 +421,40 @@ body{background:var(--bg);color:var(--text);padding:14px;max-width:560px;margin:
 .now{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:12px}
 .now-lbl{font-size:11px;color:var(--muted);text-transform:uppercase}
 .now-name{font-size:17px;font-weight:700;margin-top:2px}
-.now-cat{font-size:12px;color:var(--accent);margin-top:2px}
+.now-cat{font-size:12px;color:var(--muted);margin-top:2px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
 button{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:12px 8px;font-size:14px;font-weight:600;cursor:pointer;touch-action:manipulation}
-button:active{background:#233046;border-color:var(--accent)}
+button:active{background:#2d2d2d;border-color:var(--accent)}
 .btn-live{color:var(--red)}
 .btn-accent{border-color:var(--accent);color:var(--accent)}
 .tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:8px}
 .tab{white-space:nowrap;padding:7px 12px;border-radius:18px;font-size:13px;background:var(--card);border:1px solid var(--border);color:var(--muted)}
-.tab.active{background:var(--accent);color:#06101e;border-color:var(--accent)}
+.tab.active{background:var(--accent);color:#121212;border-color:var(--accent)}
 input{width:100%;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:11px 12px;font-size:14px;margin-bottom:8px;outline:none}
 input:focus{border-color:var(--accent)}
 .list{display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow-y:auto;margin-bottom:14px}
 .ch{display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 12px;text-align:left}
-.ch.playing{border-color:var(--accent);background:#162438}
+.ch.playing{border-color:var(--accent);background:#282828}
 .ch-name{font-size:14px;font-weight:600}
 .ch-cat{font-size:11px;color:var(--muted)}
 details{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:10px}
 summary{font-size:14px;font-weight:600;cursor:pointer;color:var(--accent)}
 .form{margin-top:10px}
-.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#1c2738;border:1px solid var(--accent);color:#fff;padding:9px 16px;border-radius:20px;font-size:13px;display:none}
+.pin-box{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px;text-align:center;margin-top:40px;display:none}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#262626;border:1px solid var(--accent);color:#fff;padding:9px 16px;border-radius:20px;font-size:13px;display:none}
 </style>
 </head>
 <body>
 <div class="hdr"><div class="brand">CurlyPlay</div><div style="font-size:12px;color:var(--muted)">Wi-Fi პულტი</div></div>
+
+<div class="pin-box" id="pinBox">
+  <div style="font-size:16px;font-weight:700;margin-bottom:8px">შეიყვანეთ 4-ნიშნა PIN</div>
+  <div style="font-size:12px;color:var(--muted);margin-bottom:14px">PIN ნაჩვენებია TV-ის პარამეტრებში (Wi-Fi პულტი)</div>
+  <input id="pinInput" type="tel" maxlength="4" placeholder="0000" style="text-align:center;font-size:22px;letter-spacing:6px">
+  <button class="btn-accent" style="width:100%" onclick="submitPin()">შესვლა</button>
+</div>
+
+<div id="appBox" style="display:none">
 <div class="now">
   <div class="now-lbl">ახლა უყურებთ</div>
   <div class="now-name" id="nowName">—</div>
@@ -334,35 +493,54 @@ summary{font-size:14px;font-weight:600;cursor:pointer;color:var(--accent)}
     <button class="btn-accent" style="width:100%" onclick="addM3u()">M3U დამატება</button>
   </div>
 </details>
+</div>
 
 <div class="toast" id="toast"></div>
 <script>
+const params=new URLSearchParams(location.search);
+let authToken=params.get('token')||sessionStorage.getItem('cp_token')||'';
+if(params.get('token')){sessionStorage.setItem('cp_token',authToken);history.replaceState({},'',location.pathname);}
 let state={channels:[],categories:[],currentUrl:''};
 let selectedCat='ALL';
 function showToast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2200);}
+function showPin(){document.getElementById('pinBox').style.display='block';document.getElementById('appBox').style.display='none';}
+function showApp(){document.getElementById('pinBox').style.display='none';document.getElementById('appBox').style.display='block';}
 async function api(path,body){
-  const opt=body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{};
-  const r=await fetch(path,opt);
+  const headers={'X-Auth-Token':authToken};
+  if(body)headers['Content-Type']='application/json';
+  const r=await fetch(path,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined});
+  if(r.status===401){showPin();throw new Error('auth');}
   return r.json();
 }
-async function cmd(action){await api('/api/cmd',{action});setTimeout(loadState,300);}
-async function playUrl(url){await api('/api/play',{url});showToast('არხი გადაირთო');setTimeout(loadState,300);}
+async function submitPin(){
+  const pin=document.getElementById('pinInput').value.trim();
+  if(!pin)return;
+  authToken=pin;
+  try{await loadState();sessionStorage.setItem('cp_token',authToken);showApp();}
+  catch(e){showToast('არასწორი PIN');}
+}
+async function cmd(action){try{await api('/api/cmd',{action});setTimeout(loadState,300);}catch(e){}}
+async function playUrl(url){try{await api('/api/play',{url});showToast('არხი გადაირთო');setTimeout(loadState,300);}catch(e){}}
 async function addChannel(){
   const name=document.getElementById('cName').value.trim();
   const category=document.getElementById('cCat').value.trim()||'ქართული';
   const url=document.getElementById('cUrl').value.trim();
   const referer=document.getElementById('cRef').value.trim();
   if(!name||!url){showToast('შეავსეთ სახელი და URL');return;}
-  const r=await api('/api/channel/add',{name,category,url,referer});
-  if(r.ok){document.getElementById('cName').value='';document.getElementById('cUrl').value='';document.getElementById('cRef').value='';showToast('არხი დაემატა');loadState();}
-  else showToast('შეცდომა დამატებისას');
+  try{
+    const r=await api('/api/channel/add',{name,category,url,referer});
+    if(r.ok){document.getElementById('cName').value='';document.getElementById('cUrl').value='';document.getElementById('cRef').value='';showToast('არხი დაემატა');loadState();}
+    else showToast('არასწორი URL ან მონაცემები');
+  }catch(e){}
 }
 async function addM3u(){
   const url=document.getElementById('m3uUrl').value.trim();
   if(!url){showToast('შეიყვანეთ M3U URL');return;}
-  const r=await api('/api/m3u/add',{url});
-  if(r.ok){document.getElementById('m3uUrl').value='';showToast('M3U დაემატა — იტვირთება');setTimeout(loadState,1500);}
-  else showToast('არასწორი URL');
+  try{
+    const r=await api('/api/m3u/add',{url});
+    if(r.ok){document.getElementById('m3uUrl').value='';showToast('M3U დაემატა — იტვირთება');setTimeout(loadState,1500);}
+    else showToast('არასწორი URL');
+  }catch(e){}
 }
 function renderTabs(){
   const el=document.getElementById('catTabs');
@@ -388,24 +566,24 @@ function renderChannels(){
   list.forEach(c=>{
     const d=document.createElement('button');
     d.className='ch'+(c.url===state.currentUrl?' playing':'');
-    d.innerHTML='<div><div class="ch-name"></div><div class="ch-cat"></div></div>';
-    d.querySelector('.ch-name').textContent=c.name;
-    d.querySelector('.ch-cat').textContent=c.category;
+    const wrap=document.createElement('div');
+    const nm=document.createElement('div');nm.className='ch-name';nm.textContent=c.name;
+    const ct=document.createElement('div');ct.className='ch-cat';ct.textContent=c.category;
+    wrap.appendChild(nm);wrap.appendChild(ct);d.appendChild(wrap);
     d.onclick=()=>playUrl(c.url);
     el.appendChild(d);
   });
 }
 async function loadState(){
-  try{
-    const s=await api('/api/state');
-    state=s;
-    document.getElementById('nowName').textContent=s.currentName||'—';
-    document.getElementById('nowCat').textContent=s.currentCategory||'';
-    renderTabs();renderChannels();
-  }catch(e){}
+  const s=await api('/api/state');
+  state=s;
+  showApp();
+  document.getElementById('nowName').textContent=s.currentName||'—';
+  document.getElementById('nowCat').textContent=s.currentCategory||'';
+  renderTabs();renderChannels();
 }
-loadState();
-setInterval(loadState,3500);
+if(authToken){loadState().catch(()=>showPin());}else{showPin();}
+setInterval(()=>{if(authToken&&document.getElementById('appBox').style.display==='block')loadState().catch(()=>{});},3500);
 </script>
 </body>
 </html>

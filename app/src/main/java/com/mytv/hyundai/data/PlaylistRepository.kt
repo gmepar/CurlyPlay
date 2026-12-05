@@ -105,7 +105,17 @@ class PlaylistRepository {
             }
 
             BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8)).use { reader ->
-                reader.readText()
+                val sb = StringBuilder()
+                val buf = CharArray(4096)
+                var total = 0
+                while (true) {
+                    val n = reader.read(buf)
+                    if (n <= 0) break
+                    total += n
+                    if (total > MAX_PLAYLIST_CHARS) return null
+                    sb.append(buf, 0, n)
+                }
+                sb.toString()
             }
         } catch (_: Exception) {
             null
@@ -318,8 +328,9 @@ class PlaylistRepository {
     }
 
     companion object {
-        private const val CONNECT_TIMEOUT_MS = 8_000
-        private const val READ_TIMEOUT_MS = 10_000
+        private const val CONNECT_TIMEOUT_MS = 6_000
+        private const val READ_TIMEOUT_MS = 8_000
+        private const val MAX_PLAYLIST_CHARS = 4 * 1024 * 1024
         private const val DEFAULT_CATEGORY = "ქართული"
         private const val DEFAULT_M3U_CATEGORY = "M3U"
         const val FALLBACK_PRIMARY_URL = "https://tv.cdn.xsg.ge/gpb-1tv/index.m3u8"

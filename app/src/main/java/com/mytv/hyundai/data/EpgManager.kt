@@ -4,6 +4,8 @@ import android.util.Xml
 import com.mytv.hyundai.model.EpgProgram
 import org.xmlpull.v1.XmlPullParser
 import java.io.BufferedInputStream
+import java.io.FilterInputStream
+import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -129,7 +131,8 @@ class EpgManager {
                 buffered
             }
 
-            inputStream.use { stream ->
+            val boundedStream = LimitedInputStream(inputStream, MAX_EPG_STREAM_BYTES)
+            boundedStream.use { stream ->
                 parseXmltvStream(stream, allowedLower, windowStartMs, windowEndMs, sink)
             }
         } finally {
@@ -145,7 +148,21 @@ class EpgManager {
         sink: MutableMap<String, MutableList<EpgProgram>>
     ) {
         val parser = Xml.newPullParser()
-        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+        try {
+            parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+        } catch (_: Exception) { }
+        try {
+            parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+        } catch (_: Exception) { }
+        try {
+            parser.setFeature("http://xml.org/sax/features/external-general-entities", false)
+        } catch (_: Exception) { }
+        try {
+            parser.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+        } catch (_: Exception) { }
+        try {
+            parser.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        } catch (_: Exception) { }
         parser.setInput(inputStream, "UTF-8")
 
         var inRelevantProgramme = false
@@ -234,10 +251,36 @@ class EpgManager {
         }
     }
 
+    private class LimitedInputStream(
+        input: InputStream,
+        private val maxBytes: Long
+    ) : FilterInputStream(input) {
+        private var bytesRead: Long = 0L
+
+        override fun read(): Int {
+            val b = super.read()
+            if (b != -1) {
+                bytesRead++
+                if (bytesRead > maxBytes) throw IOException("EPG stream size limit exceeded")
+            }
+            return b
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            val n = super.read(b, off, len)
+            if (n > 0) {
+                bytesRead += n
+                if (bytesRead > maxBytes) throw IOException("EPG stream size limit exceeded")
+            }
+            return n
+        }
+    }
+
     companion object {
-        private const val CONNECT_TIMEOUT_MS = 10_000
-        private const val READ_TIMEOUT_MS = 20_000
+        private const val CONNECT_TIMEOUT_MS = 6_000
+        private const val READ_TIMEOUT_MS = 15_000
         private const val STREAM_BUFFER_BYTES = 16 * 1024
+        private const val MAX_EPG_STREAM_BYTES = 25L * 1024L * 1024L
         private const val ONE_HOUR_MS = 60L * 60L * 1000L
         private const val SIX_HOURS_MS = 6L * 60L * 60L * 1000L
     }

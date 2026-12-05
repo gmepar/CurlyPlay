@@ -20,5 +20,7 @@ Thumbs.db
 # Keystores & APKs
 *.jks
 *.keystore
+*.p12
+*.pfx
 *.apk
 *.aab

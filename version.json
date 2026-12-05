@@ -1,6 +1,6 @@
 {
-  "versionCode": 5,
-  "versionName": "2.2.0",
-  "apkUrl": "https://github.com/gmepar/my_personal_tv/releases/download/latest/app-debug.apk",
-  "notes": "CurlyPlay 2.2: გამოსწორებული TV ლანჩერის ლოგო/სახელი, ერთიანი მინიმალისტური აიკონები, კრედიტები, გაძლიერებული განახლება და 104 ცოცხალი არხი 9 კატეგორიაში"
+  "versionCode": 6,
+  "versionName": "2.3.0",
+  "apkUrl": "https://github.com/gmepar/my_personal_tv/releases/download/latest/CurlyPlay-release.apk",
+  "notes": "CurlyPlay 2.3: მაქსიმალური უსაფრთხოება (SHA-256 განახლება, PIN/Token Wi-Fi პულტი, დაცული Release ხელმოწერა), გაჭედვის საწინააღმდეგო ძრავი და ახალი 60fps Motion ინტრო + ხმა"
 }

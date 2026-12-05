@@ -298,7 +298,7 @@ object MenuDialogs {
             tvStatus.text = activity.getString(R.string.update_downloading, 0)
 
             executor.execute {
-                val result = updateManager.downloadApk(updateInfo.apkUrl) { pct ->
+                val result = updateManager.downloadApk(updateInfo.apkUrl, updateInfo.sha256) { pct ->
                     mainHandler.post {
                         if (!activity.isFinishing && !activity.isDestroyed) {
                             pbDownload.progress = pct
@@ -332,6 +332,16 @@ object MenuDialogs {
                                 }
                             }
                         }
+                        UpdateManager.DownloadStatus.CHECKSUM_MISMATCH -> {
+                            val msg = activity.getString(R.string.update_checksum_mismatch)
+                            resetButtons(msg)
+                            onMessage(msg, true)
+                        }
+                        UpdateManager.DownloadStatus.INVALID_URL -> {
+                            val msg = activity.getString(R.string.update_invalid_url)
+                            resetButtons(msg)
+                            onMessage(msg, true)
+                        }
                         UpdateManager.DownloadStatus.INVALID_APK -> {
                             resetButtons(activity.getString(R.string.update_invalid_apk))
                         }
@@ -357,12 +367,15 @@ object MenuDialogs {
     fun showQrRemoteDialog(
         activity: Activity,
         isEnabled: Boolean,
+        sessionToken: String?,
+        sessionPin: String?,
         onToggleEnabled: (Boolean) -> Unit
     ): Dialog {
         val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_qr_remote, null)
         val ivQr: ImageView = root.findViewById(R.id.ivQrCode)
         val tvUrl: TextView = root.findViewById(R.id.tvQrUrl)
+        val tvPin: TextView = root.findViewById(R.id.tvQrPin)
         val btnToggle: TextView = root.findViewById(R.id.btnQrToggle)
         val btnClose: TextView = root.findViewById(R.id.btnQrClose)
 
@@ -372,25 +385,38 @@ object MenuDialogs {
             val ip = WebRemoteServer.getLocalIpAddress()
             if (!enabled) {
                 ivQr.visibility = View.GONE
+                tvPin.visibility = View.GONE
                 tvUrl.text = activity.getString(R.string.qr_server_off)
                 tvUrl.setTextColor(ContextCompat.getColor(activity, R.color.text_muted))
                 btnToggle.text = activity.getString(R.string.qr_toggle_on)
             } else if (ip == null) {
                 ivQr.visibility = View.GONE
+                tvPin.visibility = View.GONE
                 tvUrl.text = activity.getString(R.string.qr_no_network)
                 tvUrl.setTextColor(ContextCompat.getColor(activity, R.color.error_red))
                 btnToggle.text = activity.getString(R.string.qr_toggle_off)
             } else {
-                val url = "http://$ip:${WebRemoteServer.DEFAULT_PORT}"
-                val bmp = QrCodeGenerator.generate(url, 280)
+                val displayUrl = "http://$ip:${WebRemoteServer.DEFAULT_PORT}"
+                val qrPayload = if (!sessionToken.isNullOrBlank()) {
+                    "$displayUrl/?token=$sessionToken"
+                } else {
+                    displayUrl
+                }
+                val bmp = QrCodeGenerator.generate(qrPayload, 280)
                 if (bmp != null) {
                     ivQr.setImageBitmap(bmp)
                     ivQr.visibility = View.VISIBLE
                 } else {
                     ivQr.visibility = View.GONE
                 }
-                tvUrl.text = url
+                tvUrl.text = displayUrl
                 tvUrl.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
+                if (!sessionPin.isNullOrBlank()) {
+                    tvPin.text = activity.getString(R.string.qr_pin_label, sessionPin)
+                    tvPin.visibility = View.VISIBLE
+                } else {
+                    tvPin.visibility = View.GONE
+                }
                 btnToggle.text = activity.getString(R.string.qr_toggle_off)
             }
         }

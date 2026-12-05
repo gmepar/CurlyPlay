@@ -1,19 +1,31 @@
-# CurlyPlay (`com.mytv.hyundai`) — v2.2.0
+# CurlyPlay (`com.mytv.hyundai`) — v2.3.0
 
-Lightweight, minimalist Android TV IPTV & Radio player built in Kotlin + XML Views and tuned for low-RAM (1–1.5 GB) 4K TVs such as the **Hyundai 50HY8800SMUHD** running AOSP Android 9.0.
+Lightweight, secure, minimalist Android TV IPTV & Radio player built in Kotlin + XML Views and tuned for low-RAM (1–1.5 GB) 4K TVs such as the **Hyundai 50HY8800SMUHD** running AOSP Android 9.0.
 
-## Direct APK Download & In-App Updates
+## Signed Release APK & Verified In-App Updates
 
-Every push to `main` automatically builds a persistently signed APK (`app/curlyplay-signing.p12`) via GitHub Actions:
+Every push to `main` builds a minified, privately signed Release APK (`gradle assembleRelease`) via GitHub Actions and atomically publishes both the APK and its SHA-256 verified update manifest:
 
-`https://github.com/gmepar/my_personal_tv/releases/download/latest/app-debug.apk`
+- **Direct Signed Release APK:** `https://github.com/gmepar/my_personal_tv/releases/download/latest/CurlyPlay-release.apk`
+- **SHA-256 Update Manifest:** `https://github.com/gmepar/my_personal_tv/releases/download/latest/update-manifest.json`
 
-CurlyPlay checks `version.json` on launch and from **`პარამეტრები → განახლების შემოწმება`** to validate (`PK` magic check), download, and install updates directly on the TV.
+### Required GitHub Actions Secrets
+Configure these 4 secrets in **Repository Settings → Secrets and variables → Actions** (never commit keystores to Git):
+- `KEYSTORE_BASE64`
+- `KEYSTORE_PASSWORD`
+- `KEY_ALIAS`
+- `KEY_PASSWORD`
 
-## Highlights in v2.2.0
-- **AOSP Android 9 TV Launcher Polish**: High-resolution raster PNG launcher icons (`mdpi` through `xxxhdpi`, square & round) + `320×180` `drawable-xhdpi/tv_banner.png` alongside adaptive `mipmap-anydpi-v26` icons and explicit `CurlyPlay` labels across the manifest.
-- **Unified Minimalist Line-Art Iconography**: Replaced all system emojis with custom 24dp pure-white rounded-stroke vector icons harmonized with the charcoal `#181818`/`#1E1E1E` CurlyPlay logo palette and crisp white D-pad focus rings.
-- **Credits / About Dialog**: Dedicated `შესახებ / კრედიტები` screen in Settings (`აპლიკაცია შექმნილია გიგი მეფარიშვილის მიერ`).
-- **Hardened In-App Updater**: Validates downloaded APK integrity (`PK` header) and surfaces clear Georgian error/permission guidance directly inside the update dialog.
-- **Expanded Live-Verified Channel Library (9 Categories)**: `ქართული`, `დოკუმენტური`, `კინო და სერიალები`, `სიახლეები`, `სპორტი`, `გასართობი`, `მუსიკა`, `ანიმაცია`, and `რადიო`.
-- **Full Comfort Suite**: Timeshift DVR & Catch-up Archive, Phone Wi-Fi Web Remote + offline QR code (`:8787`), Audio Boost (`LoudnessEnhancer`), Night Dimmer, Ambient Audio-Only Mode, Hide Channels/Categories, Stats for Nerds, Streaming XMLTV EPG, Direct M3U Playlists, and Weekly Automated Health Check.
+## Highlights in v2.3.0
+- **Security & Privacy Hardening**:
+  - Private signed `release` builds (`isDebuggable = false`, R8 minification + resource shrinking) with zero keystores in Git.
+  - Strict HTTPS + SHA-256 checksum verification (`MessageDigest.isEqual`) on every in-app update before launching the installer.
+  - `allowBackup="false"`, `network_security_config.xml` enforcing HTTPS on all GitHub domains while keeping legacy HTTP IPTV streams working, system CAs only.
+  - Authenticated Wi-Fi Web Remote (`:8787`) with per-session cryptographic token (embedded in QR code) + 4-digit PIN, rate limiting, 8 KB body cap, XSS sanitization, and SSRF URL filtering.
+  - XXE-safe streaming XMLTV EPG parser with strict 25 MB size cap.
+- **Anti-Freeze & Ultra-Smooth Playback Engine**:
+  - `AdaptiveTrackSelection` (`15s / 5s / 15s / 0.70`), RAM-capped `DefaultLoadControl` (16 MB Fast / 28 MB Stable, `prioritizeTimeOverSizeThresholds = false`), `DefaultRenderersFactory` hardware decoder fallback, live-edge `LiveConfiguration`, 10-second continuous buffering stall watchdog with automatic reconnect & backup URL failover, and `ConnectivityManager.NetworkCallback` Wi-Fi auto-recovery.
+- **60fps Motion Design Intro & Synthesized Sonic Logo**:
+  - Custom hardware-accelerated Canvas splash (`CurlyPlayIntroView`) sequentially drawing the dashed Play logo with `PathMeasure`, charcoal squircle snap, diagonal specular light sheen, `"CurlyPlay"` reveal, and minimalist loading bar, paired with synthesized stereo `res/raw/curlyplay_intro.wav` (non-blocking parallel boot, toggleable via `პარამეტრები → ინტრო ანიმაცია და ხმა`).
+- **All v2.2.0 Polish & 104 Live-Verified Channels Intact**:
+  - Crisp raster PNG launcher icons (`mdpi`..`xxxhdpi`) + `320×180` `tv_banner.png`, unified 24dp white line-art vector icons (zero emojis), Credits dialog (`აპლიკაცია შექმნილია გიგი მეფარიშვილის მიერ`), Timeshift DVR / Catch-up, Audio Boost, Night Dimmer, Ambient Mode, Stats for Nerds, and 104 live-verified channels across 9 Georgian categories.

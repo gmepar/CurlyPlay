@@ -31,6 +31,8 @@
     <string name="msg_live_returned">LIVE ეთერში დაბრუნება</string>
     <string name="msg_archive_playing">არქივი: %1$s</string>
     <string name="msg_audio_hint">რადიო/მუსიკა — ეკრანის ჩაქრობა შესაძლებელია პარამეტრებიდან</string>
+    <string name="msg_network_lost">ინტერნეტთან კავშირი გაწყდა…</string>
+    <string name="msg_network_restored">კავშირი აღდგა — არხი გრძელდება</string>
 
     <!-- EPG & Catch-up -->
     <string name="epg_now_prefix">ახლა: %1$s</string>
@@ -76,6 +78,7 @@
     <string name="settings_hide_categories">კატეგორიების დამალვა</string>
     <string name="settings_stats">სტრიმის დიაგნოსტიკა (Stats)</string>
     <string name="settings_launch_on_boot">ტელევიზორის ჩართვაზე გაშვება</string>
+    <string name="settings_intro">ინტრო ანიმაცია და ხმა</string>
     <string name="settings_manage_m3u">გარე M3U პლეილისტების მართვა</string>
     <string name="settings_restore_hidden">დამალული არხების აღდგენა</string>
     <string name="settings_check_update">განახლების შემოწმება</string>
@@ -103,7 +106,8 @@
 
     <!-- Wi-Fi Web Remote QR Dialog -->
     <string name="qr_dialog_title">ტელეფონიდან მართვა (Wi-Fi)</string>
-    <string name="qr_dialog_hint">დაასკანერეთ QR კოდი ან გახსენით ბრაუზერში იმავე Wi-Fi ქსელში:</string>
+    <string name="qr_dialog_hint">დაასკანერეთ QR კოდი ავტომატური შესვლისთვის ან გახსენით ბრაუზერში PIN-ით:</string>
+    <string name="qr_pin_label">PIN კოდი: %1$s</string>
     <string name="qr_no_network">Wi-Fi / LAN ქსელი ვერ მოიძებნა</string>
     <string name="qr_server_off">ვებ-პულტი გამორთულია</string>
     <string name="qr_toggle_on">ჩართვა</string>
@@ -140,6 +144,8 @@
     <string name="update_downloading">იტვირთება… %1$d%%</string>
     <string name="update_download_failed">განახლების ჩამოტვირთვა ვერ მოხერხდა</string>
     <string name="update_invalid_apk">ჩამოტვირთული APK ფაილი დაზიანებულია — სცადეთ ხელახლა</string>
+    <string name="update_checksum_mismatch">უსაფრთხოების გაფრთხილება: APK ფაილის SHA-256 არ ემთხვევა — განახლება შეჩერებულია</string>
+    <string name="update_invalid_url">უსაფრთხოების გაფრთხილება: განახლების მისამართი არ არის სანდო</string>
     <string name="update_allow_install">დაუშვით უცნობი წყაროებიდან ინსტალაცია და დააჭირეთ განახლებას ხელახლა</string>
     <string name="update_install_blocked">სისტემურმა ინსტალერმა დაბლოკა გაშვება — გთხოვთ განაახლოთ ხელით</string>
 </resources>

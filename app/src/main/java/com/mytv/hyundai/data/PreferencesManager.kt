@@ -130,6 +130,12 @@ class PreferencesManager(context: Context) {
         prefs.edit().putBoolean(KEY_WEB_REMOTE_ENABLED, enabled).apply()
     }
 
+    fun isIntroEnabled(): Boolean = prefs.getBoolean(KEY_INTRO_ENABLED, true)
+
+    fun setIntroEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_INTRO_ENABLED, enabled).apply()
+    }
+
     fun isLaunchOnBootEnabled(): Boolean = prefs.getBoolean(KEY_LAUNCH_ON_BOOT, false)
 
     fun setLaunchOnBootEnabled(enabled: Boolean) {
@@ -248,6 +254,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_NIGHT_DIMMER_PERCENT = "night_dimmer_percent"
         private const val KEY_STATS_ENABLED = "stats_enabled"
         private const val KEY_WEB_REMOTE_ENABLED = "web_remote_enabled"
+        private const val KEY_INTRO_ENABLED = "intro_enabled"
         private const val KEY_LAUNCH_ON_BOOT = "launch_on_boot"
         private const val KEY_CUSTOM_M3U_URLS = "custom_m3u_urls"
         private const val KEY_CUSTOM_CHANNELS = "custom_channels"

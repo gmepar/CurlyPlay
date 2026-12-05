@@ -1,3 +1,24 @@
-# Preserve Media3 ExoPlayer classes referenced via reflection if release minification is used
+# Keep Media3 / ExoPlayer classes referenced via reflection
 -keep class androidx.media3.** { *; }
 -dontwarn androidx.media3.**
+
+# Keep Android entry points, custom Views, and receivers
+-keep class com.mytv.hyundai.MainActivity { *; }
+-keep class com.mytv.hyundai.BootReceiver { *; }
+-keep class com.mytv.hyundai.ui.CurlyPlayIntroView { *; }
+
+# Keep data models intact
+-keep class com.mytv.hyundai.model.** { *; }
+
+# Keep ZXing QR encoder
+-keep class com.google.zxing.** { *; }
+-dontwarn com.google.zxing.**
+
+# Keep AndroidX FileProvider & AudioFX
+-keep class androidx.core.content.FileProvider { *; }
+-keep class android.media.audiofx.LoudnessEnhancer { *; }
+
+# Keep raw startup sound resource
+-keepclassmembers class com.mytv.hyundai.R$raw {
+    public static <fields>;
+}

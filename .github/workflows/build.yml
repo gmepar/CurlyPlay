@@ -1,4 +1,4 @@
-name: Build CurlyPlay Android TV APK
+name: Build Signed CurlyPlay Release APK
 
 on:
   push:
@@ -17,6 +17,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      - name: Verify release signing secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing release signing secrets! Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD in Repository Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:
@@ -28,17 +40,63 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug
+      - name: Decode private release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/curlyplay-release.p12"
+          chmod 600 "$RUNNER_TEMP/curlyplay-release.p12"
 
-      - name: Publish APK to GitHub Release
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/curlyplay-release.p12
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease
+
+      - name: Compute SHA-256 and generate update-manifest.json
+        run: |
+          APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          APK_OUT="$RUNNER_TEMP/CurlyPlay-release.apk"
+          cp "$APK_SRC" "$APK_OUT"
+          SHA256=$(sha256sum "$APK_OUT" | awk '{print $1}')
+          echo "APK SHA-256: $SHA256"
+
+          python3 - "$SHA256" "$RUNNER_TEMP/update-manifest.json" <<'EOF'
+          import json, sys
+          sha256 = sys.argv[1]
+          out_path = sys.argv[2]
+          with open("version.json", "r", encoding="utf-8") as f:
+              ver = json.load(f)
+          manifest = {
+              "versionCode": int(ver["versionCode"]),
+              "versionName": str(ver["versionName"]),
+              "apkUrl": "https://github.com/gmepar/my_personal_tv/releases/download/latest/CurlyPlay-release.apk",
+              "sha256": sha256,
+              "notes": str(ver.get("notes", "")),
+          }
+          with open(out_path, "w", encoding="utf-8") as f:
+              json.dump(manifest, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          print(json.dumps(manifest, ensure_ascii=False, indent=2))
+          EOF
+
+      - name: Publish Release APK & update-manifest.json atomically
         uses: softprops/action-gh-release@v3
         with:
           tag_name: latest
-          name: CurlyPlay Latest Build
+          name: CurlyPlay Latest Release
           body: |
-            Automated debug APK build of **CurlyPlay** (`com.mytv.hyundai`) for Android TV (Android 7.0+ / Hyundai 50HY8800SMUHD Android 9.0).
+            Automated signed release build of **CurlyPlay** (`com.mytv.hyundai`) for Android TV (Android 7.0+ / Hyundai 50HY8800SMUHD Android 9.0).
 
-            Direct download: https://github.com/gmepar/my_personal_tv/releases/download/latest/app-debug.apk
+            - Direct APK: https://github.com/gmepar/my_personal_tv/releases/download/latest/CurlyPlay-release.apk
+            - Verified Update Manifest (SHA-256): https://github.com/gmepar/my_personal_tv/releases/download/latest/update-manifest.json
           make_latest: true
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: |
+            ${{ runner.temp }}/CurlyPlay-release.apk
+            ${{ runner.temp }}/update-manifest.json
+
+      - name: Clean up decoded keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/curlyplay-release.p12"

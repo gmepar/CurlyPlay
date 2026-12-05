@@ -726,4 +726,12 @@
         android:typeface="monospace"
         android:visibility="gone" />
 
+    <!-- Full-screen 60fps Hardware-Accelerated Motion Design Splash Overlay -->
+    <com.mytv.hyundai.ui.CurlyPlayIntroView
+        android:id="@+id/introOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:focusable="false"
+        android:visibility="gone" />
+
 </FrameLayout>

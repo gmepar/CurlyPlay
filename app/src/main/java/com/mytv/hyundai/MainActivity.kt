@@ -1,8 +1,15 @@
 package com.mytv.hyundai
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.content.Context
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.media.audiofx.LoudnessEnhancer
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -33,9 +40,11 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -52,6 +61,7 @@ import com.mytv.hyundai.model.Channel
 import com.mytv.hyundai.remote.WebRemoteServer
 import com.mytv.hyundai.ui.CategoryAdapter
 import com.mytv.hyundai.ui.ChannelAdapter
+import com.mytv.hyundai.ui.CurlyPlayIntroView
 import com.mytv.hyundai.ui.MenuDialogs
 import org.json.JSONArray
 import org.json.JSONObject
@@ -110,14 +120,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnDvrLive: LinearLayout
 
     private lateinit var tvNumberEntry: TextView
+    private lateinit var introOverlay: CurlyPlayIntroView
 
     private lateinit var preferencesManager: PreferencesManager
     private lateinit var logoLoader: LogoLoader
     private lateinit var updateManager: UpdateManager
     private lateinit var audioManager: AudioManager
+    private lateinit var connectivityManager: ConnectivityManager
     private val playlistRepository = PlaylistRepository()
     private val epgManager = EpgManager()
     private var webRemoteServer: WebRemoteServer? = null
+    private var introMediaPlayer: MediaPlayer? = null
+    private var networkCallbackRegistered: Boolean = false
+    private var isNetworkLost: Boolean = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val networkExecutor: ExecutorService = Executors.newSingleThreadExecutor()
@@ -152,7 +167,12 @@ class MainActivity : AppCompatActivity() {
 
     private var retryCount: Int = 0
     private var isRetryPending: Boolean = false
+    private var stallReconnectAttempted: Boolean = false
     private var hasTerminalPlaybackError: Boolean = false
+    private var isIntroVisible: Boolean = false
+    private var isIntroDismissing: Boolean = false
+    private var introCoreFinished: Boolean = false
+    private var introContentReady: Boolean = false
     private var isDrawerOpen: Boolean = false
     private var isDvrVisible: Boolean = false
     private var isAmbientMode: Boolean = false
@@ -213,22 +233,102 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val stallWatchdogRunnable = Runnable {
+        if (isFinishing || isDestroyed || wasPausedByLifecycle) return@Runnable
+        val player = exoPlayer ?: return@Runnable
+        val channel = currentChannel ?: return@Runnable
+        if (player.playbackState != Player.STATE_BUFFERING || !player.playWhenReady) return@Runnable
+
+        if (isArchiveMode) {
+            isArchiveMode = false
+            archiveTitle = null
+            prepareAndPlay(channel, 0)
+            return@Runnable
+        }
+
+        if (!stallReconnectAttempted) {
+            stallReconnectAttempted = true
+            prepareAndPlay(channel, currentStreamUrlIndex)
+        } else {
+            stallReconnectAttempted = false
+            val urls = channel.allStreamUrls()
+            if (currentStreamUrlIndex + 1 < urls.size) {
+                currentStreamUrlIndex++
+                retryCount = 0
+                prepareAndPlay(channel, currentStreamUrlIndex)
+            } else {
+                handlePlaybackFailure()
+            }
+        }
+    }
+
+    private val introHardCapRunnable = Runnable {
+        dismissIntroOverlay(force = true)
+    }
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onLost(network: Network) {
+            isNetworkLost = true
+            mainHandler.post {
+                if (!isFinishing && !isDestroyed && !isIntroVisible) {
+                    showBannerMessage(
+                        message = getString(R.string.msg_network_lost),
+                        isError = true,
+                        autoHideMs = 3_500L
+                    )
+                }
+            }
+        }
+
+        override fun onAvailable(network: Network) {
+            if (!isNetworkLost) return
+            isNetworkLost = false
+            mainHandler.post {
+                if (isFinishing || isDestroyed || wasPausedByLifecycle) return@post
+                if (!isIntroVisible) {
+                    showBannerMessage(
+                        message = getString(R.string.msg_network_restored),
+                        isError = false,
+                        autoHideMs = 3_000L
+                    )
+                }
+                if (rawAllChannels.size <= 1) {
+                    loadPlaylist(isManualRefresh = false)
+                } else {
+                    currentChannel?.let { ch ->
+                        retryCount = 0
+                        stallReconnectAttempted = false
+                        hasTerminalPlaybackError = false
+                        prepareAndPlay(ch, currentStreamUrlIndex)
+                    }
+                }
+            }
+        }
+    }
+
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
             when (playbackState) {
                 Player.STATE_BUFFERING -> {
-                    bufferingProgress.visibility = View.VISIBLE
+                    if (!isIntroVisible) {
+                        bufferingProgress.visibility = View.VISIBLE
+                    }
                     updateKeepScreenOn(true)
+                    scheduleStallWatchdog()
                 }
                 Player.STATE_READY -> {
+                    cancelStallWatchdog()
                     bufferingProgress.visibility = View.GONE
                     retryCount = 0
                     isRetryPending = false
+                    stallReconnectAttempted = false
                     hasTerminalPlaybackError = false
                     updateKeepScreenOn(exoPlayer?.playWhenReady == true)
+                    markIntroContentReady()
                     if (isDvrVisible) updateDvrUi()
                 }
                 Player.STATE_ENDED -> {
+                    cancelStallWatchdog()
                     bufferingProgress.visibility = View.GONE
                     updateKeepScreenOn(false)
                     if (isArchiveMode) {
@@ -236,12 +336,17 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 Player.STATE_IDLE -> {
+                    cancelStallWatchdog()
                     if (!isRetryPending) {
                         bufferingProgress.visibility = View.GONE
                     }
                     updateKeepScreenOn(false)
                 }
             }
+        }
+
+        override fun onRenderedFirstFrame() {
+            markIntroContentReady()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -444,6 +549,7 @@ class MainActivity : AppCompatActivity() {
         logoLoader = LogoLoader(this)
         updateManager = UpdateManager(this)
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
         bindViews()
         setupDrawerLists()
@@ -453,7 +559,9 @@ class MainActivity : AppCompatActivity() {
         applyNightDimmer(preferencesManager.getNightDimmerPercent())
         applyStatsVisibility(preferencesManager.isStatsEnabled())
         initializePlayer()
+        registerNetworkRecoveryCallback()
         syncWebRemoteServer()
+        startIntroIfEnabled()
 
         loadPlaylist(isManualRefresh = false)
         checkAppUpdate(manual = false)
@@ -486,8 +594,10 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
         wasPausedByLifecycle = true
         mainHandler.removeCallbacks(retryPlaybackRunnable)
+        mainHandler.removeCallbacks(stallWatchdogRunnable)
         mainHandler.removeCallbacks(statsTickRunnable)
         mainHandler.removeCallbacks(dvrProgressTickRunnable)
+        releaseIntroSound()
         isRetryPending = false
         exoPlayer?.let { player ->
             player.playWhenReady = false
@@ -498,6 +608,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
+        unregisterNetworkRecoveryCallback()
+        releaseIntroSound()
+        introOverlay.stopAnimations()
         webRemoteServer?.stop()
         webRemoteServer = null
         releaseAudioBoost()
@@ -562,6 +675,7 @@ class MainActivity : AppCompatActivity() {
         btnDvrLive = findViewById(R.id.btnDvrLive)
 
         tvNumberEntry = findViewById(R.id.tvNumberEntry)
+        introOverlay = findViewById(R.id.introOverlay)
     }
 
     private fun setupDrawerLists() {
@@ -659,12 +773,14 @@ class MainActivity : AppCompatActivity() {
     private fun initializePlayer() {
         releasePlayer()
 
-        val selector = DefaultTrackSelector(this)
+        val adaptiveFactory = AdaptiveTrackSelection.Factory(15_000, 5_000, 15_000, 0.70f)
+        val selector = DefaultTrackSelector(this, adaptiveFactory)
         trackSelector = selector
         applyVideoQualityConstraint(preferencesManager.getMaxVideoHeight())
 
         val loadControl = buildLoadControl(preferencesManager.getBufferMode())
-        val player = ExoPlayer.Builder(this)
+        val renderersFactory = DefaultRenderersFactory(this).setEnableDecoderFallback(true)
+        val player = ExoPlayer.Builder(this, renderersFactory)
             .setTrackSelector(selector)
             .setLoadControl(loadControl)
             .build()
@@ -680,6 +796,133 @@ class MainActivity : AppCompatActivity() {
         }
 
         applyAspectRatioMode(preferencesManager.getAspectRatioMode())
+    }
+
+    private fun scheduleStallWatchdog() {
+        mainHandler.removeCallbacks(stallWatchdogRunnable)
+        if (exoPlayer?.playWhenReady == true && !wasPausedByLifecycle) {
+            mainHandler.postDelayed(stallWatchdogRunnable, STALL_WATCHDOG_MS)
+        }
+    }
+
+    private fun cancelStallWatchdog() {
+        mainHandler.removeCallbacks(stallWatchdogRunnable)
+    }
+
+    private fun registerNetworkRecoveryCallback() {
+        if (networkCallbackRegistered) return
+        try {
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            connectivityManager.registerNetworkCallback(request, networkCallback)
+            networkCallbackRegistered = true
+        } catch (_: Exception) {
+            networkCallbackRegistered = false
+        }
+    }
+
+    private fun unregisterNetworkRecoveryCallback() {
+        if (!networkCallbackRegistered) return
+        try {
+            connectivityManager.unregisterNetworkCallback(networkCallback)
+        } catch (_: Exception) {
+            // Ignore if already unregistered
+        }
+        networkCallbackRegistered = false
+    }
+
+    private fun startIntroIfEnabled() {
+        if (!preferencesManager.isIntroEnabled()) {
+            isIntroVisible = false
+            introOverlay.visibility = View.GONE
+            return
+        }
+        isIntroVisible = true
+        isIntroDismissing = false
+        introCoreFinished = false
+        introContentReady = false
+        introOverlay.alpha = 1f
+        introOverlay.scaleX = 1f
+        introOverlay.scaleY = 1f
+        introOverlay.visibility = View.VISIBLE
+        bufferingProgress.visibility = View.GONE
+
+        introOverlay.startAnimation {
+            introCoreFinished = true
+            maybeDismissIntro()
+        }
+
+        try {
+            releaseIntroSound()
+            val mp = MediaPlayer.create(this, R.raw.curlyplay_intro)
+            if (mp != null) {
+                introMediaPlayer = mp
+                mp.setOnCompletionListener { releaseIntroSound() }
+                mp.setOnErrorListener { _, _, _ ->
+                    releaseIntroSound()
+                    true
+                }
+                mp.start()
+            }
+        } catch (_: Exception) {
+            releaseIntroSound()
+        }
+
+        mainHandler.removeCallbacks(introHardCapRunnable)
+        mainHandler.postDelayed(introHardCapRunnable, INTRO_HARD_CAP_MS)
+    }
+
+    private fun markIntroContentReady() {
+        if (!isIntroVisible) return
+        introContentReady = true
+        maybeDismissIntro()
+    }
+
+    private fun maybeDismissIntro() {
+        if (!isIntroVisible || isIntroDismissing) return
+        if (introCoreFinished && introContentReady) {
+            dismissIntroOverlay(force = false)
+        }
+    }
+
+    private fun dismissIntroOverlay(force: Boolean) {
+        if (!isIntroVisible || isIntroDismissing) return
+        if (!force && (!introCoreFinished || !introContentReady)) return
+        isIntroDismissing = true
+        mainHandler.removeCallbacks(introHardCapRunnable)
+        introOverlay.animate()
+            .alpha(0f)
+            .scaleX(1.06f)
+            .scaleY(1.06f)
+            .setDuration(350L)
+            .setListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    introOverlay.stopAnimations()
+                    introOverlay.visibility = View.GONE
+                    introOverlay.alpha = 1f
+                    introOverlay.scaleX = 1f
+                    introOverlay.scaleY = 1f
+                    isIntroVisible = false
+                    isIntroDismissing = false
+                    if (currentChannel != null && !isDrawerOpen && !isAmbientMode) {
+                        showChannelInfoBanner(errorMessage = null, autoHideMs = BANNER_HIDE_DELAY_MS)
+                    }
+                }
+            })
+            .start()
+    }
+
+    private fun releaseIntroSound() {
+        try {
+            introMediaPlayer?.let { mp ->
+                if (mp.isPlaying) mp.stop()
+                mp.release()
+            }
+        } catch (_: Exception) {
+            // Safe cleanup
+        }
+        introMediaPlayer = null
     }
 
     private fun releasePlayer() {
@@ -1031,12 +1274,14 @@ class MainActivity : AppCompatActivity() {
         return if (bufferMode == PreferencesManager.BUFFER_STABLE) {
             DefaultLoadControl.Builder()
                 .setBufferDurationsMs(15_000, 30_000, 2_500, 4_500)
-                .setPrioritizeTimeOverSizeThresholds(true)
+                .setTargetBufferBytes(28 * 1024 * 1024)
+                .setPrioritizeTimeOverSizeThresholds(false)
                 .build()
         } else {
             DefaultLoadControl.Builder()
                 .setBufferDurationsMs(8_000, 16_000, 1_200, 2_500)
-                .setPrioritizeTimeOverSizeThresholds(true)
+                .setTargetBufferBytes(16 * 1024 * 1024)
+                .setPrioritizeTimeOverSizeThresholds(false)
                 .build()
         }
     }
@@ -1086,7 +1331,7 @@ class MainActivity : AppCompatActivity() {
                 isError = false,
                 autoHideMs = BANNER_HIDE_DELAY_MS
             )
-        } else {
+        } else if (!isIntroVisible) {
             bufferingProgress.visibility = View.VISIBLE
         }
 
@@ -1187,6 +1432,7 @@ class MainActivity : AppCompatActivity() {
         val list = visibleChannels.ifEmpty { rawAllChannels }
         if (list.isEmpty()) {
             bufferingProgress.visibility = View.GONE
+            markIntroContentReady()
             return
         }
         val lastUrl = preferencesManager.getLastChannelUrl()
@@ -1332,6 +1578,7 @@ class MainActivity : AppCompatActivity() {
 
         currentChannel = channel
         currentStreamUrlIndex = 0
+        stallReconnectAttempted = false
         isArchiveMode = false
         archiveTitle = null
         currentResolutionBadge = null
@@ -1351,7 +1598,7 @@ class MainActivity : AppCompatActivity() {
 
         prepareAndPlay(channel, 0)
 
-        if (showBanner && !isAmbientMode) {
+        if (showBanner && !isAmbientMode && !isIntroVisible) {
             val isAudioCategory = channel.category == "რადიო" || channel.category == "მუსიკა"
             if (isAudioCategory) {
                 showBannerMessage(
@@ -1395,7 +1642,10 @@ class MainActivity : AppCompatActivity() {
     private fun prepareUrl(channel: Channel, streamUrl: String) {
         val player = exoPlayer ?: return
         activeStreamUrl = streamUrl
-        bufferingProgress.visibility = View.VISIBLE
+        cancelStallWatchdog()
+        if (!isIntroVisible) {
+            bufferingProgress.visibility = View.VISIBLE
+        }
         updateKeepScreenOn(true)
 
         try {
@@ -1413,10 +1663,23 @@ class MainActivity : AppCompatActivity() {
                 }
 
             val uri = Uri.parse(streamUrl)
-            val mediaItem = MediaItem.fromUri(uri)
             val pathLower = uri.path?.lowercase(Locale.ROOT).orEmpty()
             val isHls = pathLower.endsWith(".m3u8") ||
                 streamUrl.contains(".m3u8", ignoreCase = true)
+
+            val mediaItemBuilder = MediaItem.Builder().setUri(uri)
+            if (isHls && !isArchiveMode) {
+                mediaItemBuilder.setLiveConfiguration(
+                    MediaItem.LiveConfiguration.Builder()
+                        .setTargetOffsetMs(4_500L)
+                        .setMinOffsetMs(2_000L)
+                        .setMaxOffsetMs(12_000L)
+                        .setMinPlaybackSpeed(0.97f)
+                        .setMaxPlaybackSpeed(1.04f)
+                        .build()
+                )
+            }
+            val mediaItem = mediaItemBuilder.build()
 
             val mediaSource = if (isHls) {
                 HlsMediaSource.Factory(httpDataSourceFactory)
@@ -1431,6 +1694,7 @@ class MainActivity : AppCompatActivity() {
             player.setMediaSource(mediaSource)
             player.prepare()
             player.playWhenReady = true
+            scheduleStallWatchdog()
         } catch (_: Exception) {
             handlePlaybackFailure()
         }
@@ -1479,6 +1743,7 @@ class MainActivity : AppCompatActivity() {
         hasTerminalPlaybackError = true
         bufferingProgress.visibility = View.GONE
         updateKeepScreenOn(false)
+        markIntroContentReady()
         showChannelInfoBanner(
             errorMessage = getString(R.string.msg_playback_error),
             autoHideMs = null
@@ -1707,6 +1972,11 @@ class MainActivity : AppCompatActivity() {
         } else {
             getString(R.string.state_off)
         }
+        val introLabel = if (preferencesManager.isIntroEnabled()) {
+            getString(R.string.state_on)
+        } else {
+            getString(R.string.state_off)
+        }
         val hiddenCatCount = preferencesManager.getHiddenCategories().size
         val m3uCount = preferencesManager.getCustomM3uUrls().size
         val hiddenCount = preferencesManager.getHiddenChannelUrls().size
@@ -1802,6 +2072,16 @@ class MainActivity : AppCompatActivity() {
                     }
                 ),
                 MenuDialogs.MenuOption(
+                    title = getString(R.string.settings_intro),
+                    value = introLabel,
+                    iconRes = R.drawable.ic_play,
+                    onClick = {
+                        val next = !preferencesManager.isIntroEnabled()
+                        preferencesManager.setIntroEnabled(next)
+                        openSettingsDialog(initialFocusIndex = 13)
+                    }
+                ),
+                MenuDialogs.MenuOption(
                     title = getString(R.string.settings_manage_m3u),
                     value = if (m3uCount > 0) m3uCount.toString() else null,
                     iconRes = R.drawable.ic_playlist,
@@ -1850,6 +2130,8 @@ class MainActivity : AppCompatActivity() {
         MenuDialogs.showQrRemoteDialog(
             activity = this,
             isEnabled = preferencesManager.isWebRemoteEnabled(),
+            sessionToken = webRemoteServer?.sessionToken,
+            sessionPin = webRemoteServer?.sessionPin,
             onToggleEnabled = { enabled ->
                 preferencesManager.setWebRemoteEnabled(enabled)
                 syncWebRemoteServer()
@@ -2159,9 +2441,7 @@ class MainActivity : AppCompatActivity() {
                 isSelected = true,
                 onClick = {
                     MenuDialogs.showM3uInputDialog(this) { url ->
-                        if (url.startsWith("http://", ignoreCase = true) ||
-                            url.startsWith("https://", ignoreCase = true)
-                        ) {
+                        if (WebRemoteServer.isSafeExternalStreamUrl(url)) {
                             if (preferencesManager.addCustomM3uUrl(url)) {
                                 showBannerMessage(
                                     message = getString(R.string.m3u_added_msg),
@@ -2783,13 +3063,15 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PLAYLIST_URL =
             "https://raw.githubusercontent.com/gmepar/my_personal_tv/main/channels.json"
-        private const val DEFAULT_USER_AGENT = "CurlyPlay/2.2 (Android TV; ExoPlayer)"
+        private const val DEFAULT_USER_AGENT = "CurlyPlay/2.3 (Android TV; ExoPlayer)"
 
-        private const val HTTP_CONNECT_TIMEOUT_MS = 10_000
-        private const val HTTP_READ_TIMEOUT_MS = 15_000
+        private const val HTTP_CONNECT_TIMEOUT_MS = 6_000
+        private const val HTTP_READ_TIMEOUT_MS = 8_000
 
         private const val MAX_RETRIES = 3
         private const val RETRY_DELAY_MS = 3_000L
+        private const val STALL_WATCHDOG_MS = 10_000L
+        private const val INTRO_HARD_CAP_MS = 3_800L
         private const val BANNER_HIDE_DELAY_MS = 4_000L
         private const val DVR_HIDE_DELAY_MS = 5_000L
         private const val AMBIENT_SHIFT_INTERVAL_MS = 60_000L
