@@ -28,7 +28,7 @@ class PlaylistRepository {
                 setRequestProperty("Cache-Control", "no-cache, no-store")
                 setRequestProperty("Pragma", "no-cache")
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "MyTV/1.0 (Android TV)")
+                setRequestProperty("User-Agent", "CurlyPlay/1.0 (Android TV)")
             }
 
             if (connection.responseCode !in 200..299) {

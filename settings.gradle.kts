@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "MyTV"
+rootProject.name = "CurlyPlay"
 include(":app")

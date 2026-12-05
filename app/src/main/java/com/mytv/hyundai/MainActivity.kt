@@ -1022,7 +1022,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PLAYLIST_URL =
             "https://raw.githubusercontent.com/gmepar/my_personal_tv/main/channels.json"
-        private const val DEFAULT_USER_AGENT = "MyTV/1.0 (Android TV; ExoPlayer)"
+        private const val DEFAULT_USER_AGENT = "CurlyPlay/1.0 (Android TV; ExoPlayer)"
 
         private const val MIN_BUFFER_MS = 10_000
         private const val MAX_BUFFER_MS = 20_000

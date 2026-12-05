@@ -1,4 +1,4 @@
-# MyTV (`com.mytv.hyundai`)
+# CurlyPlay (`com.mytv.hyundai`)
 
 Lightweight, minimalist Android TV IPTV player built in Kotlin + XML Views and tuned for low-RAM (1–1.5 GB) 4K TVs such as the **Hyundai 50HY8800SMUHD** running AOSP Android 9.0.
 

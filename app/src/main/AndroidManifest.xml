@@ -17,13 +17,14 @@
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="false"
-        android:theme="@style/Theme.MyTV"
+        android:theme="@style/Theme.CurlyPlay"
         android:usesCleartextTraffic="true">
 
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
             android:exported="true"
+            android:label="@string/app_name"
             android:launchMode="singleTask"
             android:screenOrientation="landscape">
             <intent-filter>

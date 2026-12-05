@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MyTV</string>
+    <string name="app_name">CurlyPlay</string>
     <string name="category_all">ყველა</string>
     <string name="category_favorites">ფავორიტები</string>
     <string name="action_refresh">↻ განახლება</string>
