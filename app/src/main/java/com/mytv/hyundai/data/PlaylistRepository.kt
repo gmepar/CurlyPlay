@@ -12,10 +12,73 @@ class PlaylistRepository {
 
     data class FetchResult(
         val channels: List<Channel>,
+        val epgUrls: List<String>,
         val fromNetwork: Boolean
     )
 
-    fun fetchPlaylist(requestUrl: String): FetchResult {
+    private data class ParsedJsonPlaylist(
+        val channels: List<Channel>,
+        val epgUrls: List<String>,
+        val m3uUrls: List<String>
+    )
+
+    fun fetchPlaylistBundle(
+        primaryJsonUrl: String,
+        userM3uUrls: List<String>
+    ): FetchResult {
+        val mergedChannels = ArrayList<Channel>()
+        val seenUrls = HashSet<String>()
+        val epgUrls = LinkedHashSet<String>()
+        val allM3uUrls = LinkedHashSet<String>()
+        var anyNetworkSuccess = false
+
+        val primaryBody = fetchText(primaryJsonUrl)
+        if (primaryBody != null) {
+            try {
+                val parsed = parseChannelsJson(primaryBody)
+                if (parsed.channels.isNotEmpty() || parsed.m3uUrls.isNotEmpty()) {
+                    anyNetworkSuccess = true
+                }
+                for (ch in parsed.channels) {
+                    if (seenUrls.add(ch.url)) {
+                        mergedChannels.add(ch)
+                    }
+                }
+                epgUrls.addAll(parsed.epgUrls)
+                allM3uUrls.addAll(parsed.m3uUrls)
+            } catch (_: Exception) {
+                // Fall through cleanly
+            }
+        }
+
+        for (userUrl in userM3uUrls) {
+            val trimmed = userUrl.trim()
+            if (trimmed.isNotEmpty()) {
+                allM3uUrls.add(trimmed)
+            }
+        }
+
+        for (m3uUrl in allM3uUrls) {
+            val m3uBody = fetchText(m3uUrl) ?: continue
+            val m3uChannels = parseM3u(m3uBody)
+            if (m3uChannels.isNotEmpty()) {
+                anyNetworkSuccess = true
+                for (ch in m3uChannels) {
+                    if (seenUrls.add(ch.url)) {
+                        mergedChannels.add(ch)
+                    }
+                }
+            }
+        }
+
+        return FetchResult(
+            channels = mergedChannels,
+            epgUrls = epgUrls.toList(),
+            fromNetwork = anyNetworkSuccess && mergedChannels.isNotEmpty()
+        )
+    }
+
+    private fun fetchText(requestUrl: String): String? {
         var connection: HttpURLConnection? = null
         return try {
             val url = URL(requestUrl)
@@ -27,45 +90,55 @@ class PlaylistRepository {
                 instanceFollowRedirects = true
                 setRequestProperty("Cache-Control", "no-cache, no-store")
                 setRequestProperty("Pragma", "no-cache")
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "CurlyPlay/1.0 (Android TV)")
+                setRequestProperty("User-Agent", "CurlyPlay/2.0 (Android TV)")
             }
 
             if (connection.responseCode !in 200..299) {
-                return FetchResult(emptyList(), fromNetwork = false)
+                return null
             }
 
-            val body = BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8)).use { reader ->
+            BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8)).use { reader ->
                 reader.readText()
             }
-
-            val parsed = parseChannelsJson(body)
-            if (parsed.isNotEmpty()) {
-                FetchResult(parsed, fromNetwork = true)
-            } else {
-                FetchResult(emptyList(), fromNetwork = false)
-            }
         } catch (_: Exception) {
-            FetchResult(emptyList(), fromNetwork = false)
+            null
         } finally {
             connection?.disconnect()
         }
     }
 
-    fun parseChannelsJson(rawJson: String): List<Channel> {
+    private fun parseChannelsJson(rawJson: String): ParsedJsonPlaylist {
         val trimmed = rawJson.trim()
-        if (trimmed.isEmpty()) return emptyList()
-
-        val array = if (trimmed.startsWith("[")) {
-            JSONArray(trimmed)
-        } else {
-            val root = JSONObject(trimmed)
-            root.optJSONArray("channels") ?: return emptyList()
+        if (trimmed.isEmpty()) {
+            return ParsedJsonPlaylist(emptyList(), emptyList(), emptyList())
         }
 
-        val result = ArrayList<Channel>(array.length())
-        for (i in 0 until array.length()) {
-            val obj = array.optJSONObject(i) ?: continue
+        val epgUrls = ArrayList<String>()
+        val m3uUrls = ArrayList<String>()
+        val channelsArray: JSONArray
+
+        if (trimmed.startsWith("[")) {
+            channelsArray = JSONArray(trimmed)
+        } else {
+            val root = JSONObject(trimmed)
+            root.optJSONArray("epgUrls")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val u = arr.optString(i, "").trim()
+                    if (u.isNotEmpty()) epgUrls.add(u)
+                }
+            }
+            root.optJSONArray("m3uUrls")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val u = arr.optString(i, "").trim()
+                    if (u.isNotEmpty()) m3uUrls.add(u)
+                }
+            }
+            channelsArray = root.optJSONArray("channels") ?: JSONArray()
+        }
+
+        val channels = ArrayList<Channel>(channelsArray.length())
+        for (i in 0 until channelsArray.length()) {
+            val obj = channelsArray.optJSONObject(i) ?: continue
             val name = obj.optString("name", "").trim()
             val url = obj.optString("url", "").trim()
             if (name.isEmpty() || url.isEmpty()) continue
@@ -73,25 +146,142 @@ class PlaylistRepository {
             val category = obj.optString("category", "").trim().ifEmpty { DEFAULT_CATEGORY }
             val userAgent = obj.optNullableString("userAgent")
             val referer = obj.optNullableString("referer")
+            val logo = obj.optNullableString("logo")
+            val epgId = obj.optNullableString("epgId")
+            val backupUrls = ArrayList<String>()
+            obj.optJSONArray("backupUrls")?.let { backups ->
+                for (j in 0 until backups.length()) {
+                    val b = backups.optString(j, "").trim()
+                    if (b.isNotEmpty()) backupUrls.add(b)
+                }
+            }
 
-            result.add(
+            channels.add(
                 Channel(
                     name = name,
                     category = category,
                     url = url,
                     userAgent = userAgent,
-                    referer = referer
+                    referer = referer,
+                    logo = logo,
+                    epgId = epgId,
+                    backupUrls = backupUrls
                 )
             )
         }
-        return result
+
+        return ParsedJsonPlaylist(channels, epgUrls, m3uUrls)
+    }
+
+    fun parseM3u(rawM3u: String): List<Channel> {
+        val channels = ArrayList<Channel>()
+        var pendingName: String? = null
+        var pendingCategory: String? = null
+        var pendingLogo: String? = null
+        var pendingEpgId: String? = null
+        var pendingUserAgent: String? = null
+        var pendingReferer: String? = null
+
+        val lines = rawM3u.lineSequence()
+        for (rawLine in lines) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+
+            when {
+                line.startsWith("#EXTINF", ignoreCase = true) -> {
+                    pendingCategory = extractM3uAttribute(line, "group-title")
+                    pendingLogo = extractM3uAttribute(line, "tvg-logo")
+                    pendingEpgId = extractM3uAttribute(line, "tvg-id")
+                    val commaIdx = line.lastIndexOf(',')
+                    pendingName = if (commaIdx >= 0 && commaIdx + 1 < line.length) {
+                        line.substring(commaIdx + 1).trim()
+                    } else {
+                        null
+                    }
+                }
+                line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> {
+                    val opt = line.substringAfter(":", "").trim()
+                    val eqIdx = opt.indexOf('=')
+                    if (eqIdx > 0) {
+                        val key = opt.substring(0, eqIdx).trim().lowercase()
+                        val value = opt.substring(eqIdx + 1).trim()
+                        if (value.isNotEmpty()) {
+                            when (key) {
+                                "http-user-agent" -> pendingUserAgent = value
+                                "http-referrer", "http-referer" -> pendingReferer = value
+                            }
+                        }
+                    }
+                }
+                line.startsWith("#") -> {
+                    // Other directive/comment
+                }
+                else -> {
+                    var streamUrl = line
+                    var ua = pendingUserAgent
+                    var ref = pendingReferer
+
+                    val pipeIdx = line.indexOf('|')
+                    if (pipeIdx > 0) {
+                        streamUrl = line.substring(0, pipeIdx).trim()
+                        val params = line.substring(pipeIdx + 1).split('&')
+                        for (param in params) {
+                            val eq = param.indexOf('=')
+                            if (eq > 0) {
+                                val k = param.substring(0, eq).trim().lowercase()
+                                val v = param.substring(eq + 1).trim()
+                                if (v.isNotEmpty()) {
+                                    when (k) {
+                                        "user-agent" -> ua = v
+                                        "referer", "referrer" -> ref = v
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (streamUrl.startsWith("http://", ignoreCase = true) ||
+                        streamUrl.startsWith("https://", ignoreCase = true)
+                    ) {
+                        val name = pendingName?.takeIf { it.isNotBlank() } ?: streamUrl
+                        val category = pendingCategory?.takeIf { it.isNotBlank() } ?: DEFAULT_M3U_CATEGORY
+                        channels.add(
+                            Channel(
+                                name = name,
+                                category = category,
+                                url = streamUrl,
+                                userAgent = ua,
+                                referer = ref,
+                                logo = pendingLogo?.takeIf { it.isNotBlank() },
+                                epgId = pendingEpgId?.takeIf { it.isNotBlank() }
+                            )
+                        )
+                    }
+
+                    pendingName = null
+                    pendingCategory = null
+                    pendingLogo = null
+                    pendingEpgId = null
+                    pendingUserAgent = null
+                    pendingReferer = null
+                }
+            }
+        }
+        return channels
+    }
+
+    private fun extractM3uAttribute(extinfLine: String, attrName: String): String? {
+        val pattern = Regex("""(?i)\b${Regex.escape(attrName)}\s*=\s*"([^"]*)"""")
+        val match = pattern.find(extinfLine) ?: return null
+        return match.groupValues[1].trim().ifEmpty { null }
     }
 
     fun getFallbackChannels(): List<Channel> = listOf(
         Channel(
-            name = "Big Buck Bunny (Fallback)",
+            name = "პირველი არხი (Fallback)",
             category = DEFAULT_CATEGORY,
-            url = FALLBACK_STREAM_URL
+            url = FALLBACK_PRIMARY_URL,
+            backupUrls = listOf(FALLBACK_TEST_URL)
         )
     )
 
@@ -105,6 +295,8 @@ class PlaylistRepository {
         private const val CONNECT_TIMEOUT_MS = 8_000
         private const val READ_TIMEOUT_MS = 10_000
         private const val DEFAULT_CATEGORY = "ქართული"
-        const val FALLBACK_STREAM_URL = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+        private const val DEFAULT_M3U_CATEGORY = "M3U"
+        const val FALLBACK_PRIMARY_URL = "https://tv.cdn.xsg.ge/gpb-1tv/index.m3u8"
+        const val FALLBACK_TEST_URL = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
     }
 }

@@ -1,12 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CurlyPlay</string>
+
+    <!-- Categories & Drawer Actions -->
     <string name="category_all">ყველა</string>
     <string name="category_favorites">ფავორიტები</string>
+    <string name="category_recent">ბოლოს ნანახი</string>
+    <string name="action_search">🔍 ძებნა</string>
     <string name="action_refresh">↻ განახლება</string>
+    <string name="action_settings">⚙ პარამეტრები</string>
+
+    <!-- Empty & Hints -->
     <string name="empty_favorites">ფავორიტები ცარიელია</string>
+    <string name="empty_recent">ბოლოს ნანახი ცარიელია</string>
     <string name="empty_channels">არხები არ მოიძებნა</string>
-    <string name="hint_drawer_controls">OK: ყურება  ·  გრძელი OK: ★ ფავორიტი</string>
+    <string name="hint_drawer_controls">OK: ყურება  ·  გრძელი OK: მენიუ</string>
+
+    <!-- Banner & Status Messages -->
     <string name="msg_press_back_again">გასასვლელად კიდევ დააჭირეთ Back-ს</string>
     <string name="msg_refreshing">სია იტვირთება…</string>
     <string name="msg_refresh_success">სია განახლდა (%1$d არხი)</string>
@@ -15,4 +25,72 @@
     <string name="msg_channel_not_found">არხი #%1$d არ მოიძებნა</string>
     <string name="msg_favorite_added">★ დაემატა ფავორიტებში</string>
     <string name="msg_favorite_removed">ამოშლილია ფავორიტებიდან</string>
+    <string name="msg_channel_hidden">არხი დაიმალა</string>
+    <string name="msg_hidden_restored">აღდგენილია %1$d დამალული არხი</string>
+    <string name="msg_no_hidden_channels">დამალული არხები არ არის</string>
+
+    <!-- EPG -->
+    <string name="epg_now_prefix">ახლა: %1$s</string>
+    <string name="epg_next_prefix">შემდეგ: %1$s</string>
+
+    <!-- Channel Context Menu -->
+    <string name="ctx_add_favorite">★ ფავორიტში დამატება</string>
+    <string name="ctx_remove_favorite">★ ფავორიტიდან წაშლა</string>
+    <string name="ctx_hide_channel">✕ არხის დამალვა</string>
+    <string name="ctx_cancel">გაუქმება</string>
+
+    <!-- Settings Menu -->
+    <string name="settings_title">⚙ პარამეტრები</string>
+    <string name="settings_aspect_ratio">ეკრანის მასშტაბი</string>
+    <string name="settings_quality">ხარისხი</string>
+    <string name="settings_audio_subtitles">აუდიო და სუბტიტრები</string>
+    <string name="settings_buffer_mode">ბუფერის რეჟიმი</string>
+    <string name="settings_launch_on_boot">ტელევიზორის ჩართვაზე გაშვება</string>
+    <string name="settings_manage_m3u">გარე M3U პლეილისტების მართვა</string>
+    <string name="settings_restore_hidden">დამალული არხების აღდგენა</string>
+    <string name="settings_check_update">განახლების შემოწმება</string>
+
+    <!-- Option Values -->
+    <string name="aspect_fit">Fit</string>
+    <string name="aspect_fill">Fill</string>
+    <string name="aspect_zoom">Zoom</string>
+    <string name="aspect_16_9">16:9</string>
+
+    <string name="quality_auto">Auto</string>
+    <string name="buffer_fast">სწრაფი გადართვა</string>
+    <string name="buffer_stable">მაქსიმალური სტაბილურობა</string>
+
+    <string name="state_on">ჩართულია</string>
+    <string name="state_off">გამორთულია</string>
+
+    <!-- Tracks -->
+    <string name="tracks_audio_header">აუდიო ბილიკები</string>
+    <string name="tracks_subtitle_header">სუბტიტრები</string>
+    <string name="subtitles_off">გამორთული</string>
+    <string name="tracks_none">დამატებითი ბილიკები არ არის</string>
+
+    <!-- Search -->
+    <string name="search_title">🔍 არხის ძებნა</string>
+    <string name="search_hint">შეიყვანეთ არხის ან კატეგორიის სახელი…</string>
+    <string name="search_no_results">შედეგი ვერ მოიძებნა</string>
+
+    <!-- M3U Manager -->
+    <string name="m3u_manager_title">გარე M3U პლეილისტები</string>
+    <string name="m3u_add_button">+ M3U მისამართის დამატება</string>
+    <string name="m3u_input_title">ახალი M3U პლეილისტი</string>
+    <string name="m3u_input_hint">https://example.com/playlist.m3u</string>
+    <string name="m3u_add_confirm">დამატება</string>
+    <string name="m3u_added_msg">M3U დაემატა — სია ახლდება…</string>
+    <string name="m3u_removed_msg">M3U წაიშალა — სია ახლდება…</string>
+    <string name="m3u_invalid_url">შეიყვანეთ სწორი http/https მისამართი</string>
+
+    <!-- Update -->
+    <string name="update_title">განახლება %1$s</string>
+    <string name="update_button_now">განახლება</string>
+    <string name="update_button_later">მოგვიანებით</string>
+    <string name="update_checking">განახლების შემოწმება…</string>
+    <string name="update_up_to_date">თქვენ უკვე გაქვთ უახლესი ვერსია (%1$s)</string>
+    <string name="update_downloading">იტვირთება… %1$d%%</string>
+    <string name="update_download_failed">განახლების ჩამოტვირთვა ვერ მოხერხდა</string>
+    <string name="update_allow_install">დაუშვით აპლიკაციის დაინსტალირება და სცადეთ ხელახლა</string>
 </resources>

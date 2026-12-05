@@ -43,18 +43,21 @@ class CategoryAdapter(
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        holder.bind(items[position])
+        holder.bind(items[position], position)
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: MutableList<Any>) {
         if (payloads.isNotEmpty()) {
             holder.updateVisualState(items[position])
         } else {
-            holder.bind(items[position])
+            holder.bind(items[position], position)
         }
     }
 
     override fun getItemCount(): Int = items.size
+
+    private fun isAction(type: CategoryType): Boolean =
+        type == CategoryType.SEARCH || type == CategoryType.REFRESH || type == CategoryType.SETTINGS
 
     inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val tvTitle: TextView = itemView.findViewById(R.id.tvCategoryTitle)
@@ -71,20 +74,23 @@ class CategoryAdapter(
                 if (pos != RecyclerView.NO_POSITION) {
                     val item = items[pos]
                     applyTextStyle(item, hasFocus)
-                    if (hasFocus && item.type != CategoryType.REFRESH) {
+                    if (hasFocus && !isAction(item.type)) {
                         onCategoryFocused(item)
                     }
                 }
             }
         }
 
-        fun bind(item: CategoryItem) {
+        fun bind(item: CategoryItem, position: Int) {
             tvTitle.text = item.title
+
+            val isFirstAction = isAction(item.type) &&
+                (position == 0 || !isAction(items[position - 1].type))
 
             val lp = itemView.layoutParams as? ViewGroup.MarginLayoutParams
             if (lp != null) {
                 val density = itemView.resources.displayMetrics.density
-                val topMarginDp = if (item.type == CategoryType.REFRESH) 14 else 2
+                val topMarginDp = if (isFirstAction) 14 else 2
                 val targetTop = (topMarginDp * density).toInt()
                 if (lp.topMargin != targetTop) {
                     lp.topMargin = targetTop
@@ -96,22 +102,24 @@ class CategoryAdapter(
         }
 
         fun updateVisualState(item: CategoryItem) {
-            itemView.isSelected = item.type != CategoryType.REFRESH && item.key == activeCategoryKey
+            itemView.isSelected = !isAction(item.type) && item.key == activeCategoryKey
             applyTextStyle(item, itemView.hasFocus())
         }
 
         private fun applyTextStyle(item: CategoryItem, hasFocus: Boolean) {
             val ctx = itemView.context
-            val isActive = item.type != CategoryType.REFRESH && item.key == activeCategoryKey
+            val action = isAction(item.type)
+            val isActive = !action && item.key == activeCategoryKey
             val colorRes = when {
-                item.type == CategoryType.REFRESH -> R.color.accent_blue
-                hasFocus || isActive -> R.color.text_primary
+                hasFocus -> R.color.text_primary
+                action -> R.color.accent_blue
+                isActive -> R.color.text_primary
                 else -> R.color.text_secondary
             }
             tvTitle.setTextColor(ContextCompat.getColor(ctx, colorRes))
             tvTitle.setTypeface(
                 null,
-                if (hasFocus || isActive || item.type == CategoryType.REFRESH) Typeface.BOLD else Typeface.NORMAL
+                if (hasFocus || isActive || action) Typeface.BOLD else Typeface.NORMAL
             )
         }
     }

@@ -33,7 +33,7 @@
     <!-- 2-Pane Left Overlay Drawer (hidden by default) -->
     <LinearLayout
         android:id="@+id/drawerContainer"
-        android:layout_width="540dp"
+        android:layout_width="552dp"
         android:layout_height="match_parent"
         android:layout_gravity="start"
         android:background="@color/drawer_bg"
@@ -42,29 +42,45 @@
         android:orientation="horizontal"
         android:visibility="gone">
 
-        <!-- Left Column: Categories -->
+        <!-- Left Column: Categories & Actions -->
         <LinearLayout
-            android:layout_width="204dp"
+            android:layout_width="212dp"
             android:layout_height="match_parent"
             android:background="@color/drawer_left_bg"
             android:focusable="false"
             android:orientation="vertical"
             android:paddingStart="16dp"
-            android:paddingTop="24dp"
+            android:paddingTop="22dp"
             android:paddingEnd="14dp"
-            android:paddingBottom="24dp">
+            android:paddingBottom="22dp">
 
-            <TextView
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:focusable="false"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:paddingBottom="14dp"
-                android:text="@string/app_name"
-                android:textColor="@color/text_primary"
-                android:textSize="19sp"
-                android:textStyle="bold" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="14dp">
+
+                <ImageView
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:contentDescription="@string/app_name"
+                    android:focusable="false"
+                    android:src="@drawable/ic_launcher" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:focusable="false"
+                    android:text="@string/app_name"
+                    android:textColor="@color/text_primary"
+                    android:textSize="19sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rvCategories"
@@ -91,9 +107,9 @@
             android:focusable="false"
             android:orientation="vertical"
             android:paddingStart="14dp"
-            android:paddingTop="24dp"
+            android:paddingTop="22dp"
             android:paddingEnd="16dp"
-            android:paddingBottom="20dp">
+            android:paddingBottom="18dp">
 
             <TextView
                 android:id="@+id/tvCategoryHeader"
@@ -155,7 +171,7 @@
             android:focusable="false" />
     </LinearLayout>
 
-    <!-- Bottom-left Channel Info & Status Banner -->
+    <!-- Enhanced Bottom-Left Info & EPG Banner -->
     <LinearLayout
         android:id="@+id/channelBanner"
         android:layout_width="wrap_content"
@@ -166,7 +182,7 @@
         android:layout_marginBottom="28dp"
         android:background="@drawable/bg_banner"
         android:focusable="false"
-        android:minWidth="260dp"
+        android:minWidth="320dp"
         android:orientation="vertical"
         android:paddingStart="18dp"
         android:paddingTop="14dp"
@@ -176,7 +192,7 @@
 
         <LinearLayout
             android:id="@+id/bannerChannelHeader"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:focusable="false"
             android:gravity="center_vertical"
@@ -205,8 +221,8 @@
                 android:layout_marginStart="12dp"
                 android:ellipsize="end"
                 android:focusable="false"
-                android:maxWidth="360dp"
                 android:maxLines="1"
+                android:maxWidth="340dp"
                 android:textColor="@color/text_primary"
                 android:textSize="19sp"
                 android:textStyle="bold" />
@@ -221,19 +237,122 @@
                 android:textColor="@color/favorite_gold"
                 android:textSize="18sp"
                 android:visibility="gone" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1"
+                android:minWidth="16dp" />
+
+            <TextView
+                android:id="@+id/tvBannerClock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:focusable="false"
+                android:textColor="@color/text_secondary"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:typeface="monospace" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/tvBannerCategory"
+        <LinearLayout
+            android:id="@+id/bannerMetaRow"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:ellipsize="end"
+            android:layout_marginTop="5dp"
             android:focusable="false"
-            android:maxLines="1"
-            android:maxWidth="460dp"
-            android:textColor="@color/text_secondary"
-            android:textSize="13sp" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvBannerCategory"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:focusable="false"
+                android:maxLines="1"
+                android:maxWidth="240dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/tvBannerResolution"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:background="@drawable/bg_meta_badge"
+                android:focusable="false"
+                android:paddingStart="6dp"
+                android:paddingTop="1dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="1dp"
+                android:textColor="@color/text_primary"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvBannerAudio"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_meta_badge"
+                android:focusable="false"
+                android:paddingStart="6dp"
+                android:paddingTop="1dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="1dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- EPG Section (visible only when XMLTV EPG data is available) -->
+        <LinearLayout
+            android:id="@+id/epgContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:focusable="false"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvEpgNow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:focusable="false"
+                android:maxLines="1"
+                android:maxWidth="460dp"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp" />
+
+            <ProgressBar
+                android:id="@+id/pbEpgProgress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="4dp"
+                android:focusable="false"
+                android:max="100"
+                android:progress="0"
+                android:progressBackgroundTint="@color/divider_subtle"
+                android:progressTint="@color/accent_blue" />
+
+            <TextView
+                android:id="@+id/tvEpgNext"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:focusable="false"
+                android:maxLines="1"
+                android:maxWidth="460dp"
+                android:textColor="@color/text_muted"
+                android:textSize="12sp"
+                android:visibility="gone" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvBannerMessage"

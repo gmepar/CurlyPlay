@@ -4,13 +4,16 @@ import android.graphics.Typeface
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.mytv.hyundai.R
+import com.mytv.hyundai.data.LogoLoader
 import com.mytv.hyundai.model.Channel
 
 class ChannelAdapter(
+    private val logoLoader: LogoLoader,
     private val onChannelClick: (Channel, Int) -> Unit,
     private val onChannelLongClick: (Channel, Int) -> Unit
 ) : RecyclerView.Adapter<ChannelAdapter.ViewHolder>() {
@@ -68,6 +71,7 @@ class ChannelAdapter(
     override fun getItemCount(): Int = channels.size
 
     inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        private val ivLogo: ImageView = itemView.findViewById(R.id.ivChannelLogo)
         private val tvNumber: TextView = itemView.findViewById(R.id.tvChannelNumber)
         private val tvName: TextView = itemView.findViewById(R.id.tvChannelName)
         private val tvFavorite: TextView = itemView.findViewById(R.id.tvChannelFavorite)
@@ -99,6 +103,7 @@ class ChannelAdapter(
         fun bind(channel: Channel, position: Int) {
             tvNumber.text = (position + 1).toString()
             tvName.text = channel.name
+            logoLoader.load(channel.logo, ivLogo, tvNumber)
             updateState(channel)
         }
 

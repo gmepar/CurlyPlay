@@ -2,6 +2,7 @@ package com.mytv.hyundai.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import org.json.JSONArray
 
 class PreferencesManager(context: Context) {
 
@@ -37,9 +38,124 @@ class PreferencesManager(context: Context) {
         return nowFavorite
     }
 
+    fun getRecentChannelUrls(): List<String> = readOrderedStringList(KEY_RECENT_URLS)
+
+    fun recordRecentChannel(url: String) {
+        if (url.isBlank()) return
+        val list = readOrderedStringList(KEY_RECENT_URLS).toMutableList()
+        list.remove(url)
+        list.add(0, url)
+        while (list.size > MAX_RECENT_CHANNELS) {
+            list.removeAt(list.lastIndex)
+        }
+        writeOrderedStringList(KEY_RECENT_URLS, list)
+    }
+
+    fun getHiddenChannelUrls(): Set<String> {
+        val stored = prefs.getStringSet(KEY_HIDDEN_URLS, null)
+        return if (stored == null) emptySet() else HashSet(stored)
+    }
+
+    fun hideChannel(url: String) {
+        val updated = HashSet(prefs.getStringSet(KEY_HIDDEN_URLS, emptySet()) ?: emptySet())
+        updated.add(url)
+        prefs.edit().putStringSet(KEY_HIDDEN_URLS, updated).apply()
+    }
+
+    fun restoreAllHiddenChannels(): Int {
+        val count = prefs.getStringSet(KEY_HIDDEN_URLS, null)?.size ?: 0
+        prefs.edit().remove(KEY_HIDDEN_URLS).apply()
+        return count
+    }
+
+    fun getAspectRatioMode(): Int = prefs.getInt(KEY_ASPECT_RATIO_MODE, ASPECT_FIT)
+
+    fun setAspectRatioMode(mode: Int) {
+        prefs.edit().putInt(KEY_ASPECT_RATIO_MODE, mode).apply()
+    }
+
+    fun getMaxVideoHeight(): Int = prefs.getInt(KEY_MAX_VIDEO_HEIGHT, QUALITY_AUTO)
+
+    fun setMaxVideoHeight(maxHeight: Int) {
+        prefs.edit().putInt(KEY_MAX_VIDEO_HEIGHT, maxHeight).apply()
+    }
+
+    fun getBufferMode(): Int = prefs.getInt(KEY_BUFFER_MODE, BUFFER_FAST)
+
+    fun setBufferMode(mode: Int) {
+        prefs.edit().putInt(KEY_BUFFER_MODE, mode).apply()
+    }
+
+    fun isLaunchOnBootEnabled(): Boolean = prefs.getBoolean(KEY_LAUNCH_ON_BOOT, false)
+
+    fun setLaunchOnBootEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_LAUNCH_ON_BOOT, enabled).apply()
+    }
+
+    fun getCustomM3uUrls(): List<String> = readOrderedStringList(KEY_CUSTOM_M3U_URLS)
+
+    fun addCustomM3uUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        if (trimmed.isEmpty()) return false
+        val list = readOrderedStringList(KEY_CUSTOM_M3U_URLS).toMutableList()
+        if (list.contains(trimmed)) return false
+        list.add(trimmed)
+        writeOrderedStringList(KEY_CUSTOM_M3U_URLS, list)
+        return true
+    }
+
+    fun removeCustomM3uUrl(url: String) {
+        val list = readOrderedStringList(KEY_CUSTOM_M3U_URLS).toMutableList()
+        if (list.remove(url)) {
+            writeOrderedStringList(KEY_CUSTOM_M3U_URLS, list)
+        }
+    }
+
+    private fun readOrderedStringList(key: String): List<String> {
+        val raw = prefs.getString(key, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val result = ArrayList<String>(arr.length())
+            for (i in 0 until arr.length()) {
+                val item = arr.optString(i, "").trim()
+                if (item.isNotEmpty()) result.add(item)
+            }
+            result
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun writeOrderedStringList(key: String, values: List<String>) {
+        val arr = JSONArray()
+        for (v in values) {
+            arr.put(v)
+        }
+        prefs.edit().putString(key, arr.toString()).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "mytv_preferences"
         private const val KEY_LAST_CHANNEL_URL = "last_channel_url"
         private const val KEY_FAVORITE_URLS = "favorite_channel_urls"
+        private const val KEY_RECENT_URLS = "recent_channel_urls"
+        private const val KEY_HIDDEN_URLS = "hidden_channel_urls"
+        private const val KEY_ASPECT_RATIO_MODE = "aspect_ratio_mode"
+        private const val KEY_MAX_VIDEO_HEIGHT = "max_video_height"
+        private const val KEY_BUFFER_MODE = "buffer_mode"
+        private const val KEY_LAUNCH_ON_BOOT = "launch_on_boot"
+        private const val KEY_CUSTOM_M3U_URLS = "custom_m3u_urls"
+
+        const val MAX_RECENT_CHANNELS = 8
+
+        const val ASPECT_FIT = 0
+        const val ASPECT_FILL = 1
+        const val ASPECT_ZOOM = 2
+        const val ASPECT_16_9 = 3
+
+        const val QUALITY_AUTO = 0
+
+        const val BUFFER_FAST = 0
+        const val BUFFER_STABLE = 1
     }
 }

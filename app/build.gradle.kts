@@ -11,21 +11,37 @@ android {
         applicationId = "com.mytv.hyundai"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "2.0.0"
+    }
+
+    signingConfigs {
+        create("curlyplay") {
+            storeFile = file("curlyplay-signing.p12")
+            storeType = "PKCS12"
+            storePassword = "curlyplay123"
+            keyAlias = "curlyplay"
+            keyPassword = "curlyplay123"
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {
-        release {
+        getByName("debug") {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("curlyplay")
+        }
+        getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfig = signingConfigs.getByName("curlyplay")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-        }
-        debug {
-            isMinifyEnabled = false
         }
     }
 
