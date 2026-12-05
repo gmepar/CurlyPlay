@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MyTV</string>
+    <string name="category_all">ყველა</string>
+    <string name="category_favorites">ფავორიტები</string>
+    <string name="action_refresh">↻ განახლება</string>
+    <string name="empty_favorites">ფავორიტები ცარიელია</string>
+    <string name="empty_channels">არხები არ მოიძებნა</string>
+    <string name="hint_drawer_controls">OK: ყურება  ·  გრძელი OK: ★ ფავორიტი</string>
+    <string name="msg_press_back_again">გასასვლელად კიდევ დააჭირეთ Back-ს</string>
+    <string name="msg_refreshing">სია იტვირთება…</string>
+    <string name="msg_refresh_success">სია განახლდა (%1$d არხი)</string>
+    <string name="msg_refresh_failed">განახლება ვერ მოხერხდა (ოფლაინ რეჟიმი)</string>
+    <string name="msg_playback_error">არხის გაშვება ვერ მოხერხდა</string>
+    <string name="msg_channel_not_found">არხი #%1$d არ მოიძებნა</string>
+    <string name="msg_favorite_added">★ დაემატა ფავორიტებში</string>
+    <string name="msg_favorite_removed">ამოშლილია ფავორიტებიდან</string>
+</resources>

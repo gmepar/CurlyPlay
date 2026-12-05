@@ -1,0 +1,19 @@
+[
+  {
+    "name": "Mux Test HD (Big Buck Bunny)",
+    "category": "ქართული",
+    "url": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+  },
+  {
+    "name": "Tears of Steel HD",
+    "category": "უცხოური",
+    "url": "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8",
+    "userAgent": "MyTV/1.0 (Android TV)"
+  },
+  {
+    "name": "Apple HLS Test Stream",
+    "category": "სპორტი",
+    "url": "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8",
+    "referer": "https://developer.apple.com/"
+  }
+]
