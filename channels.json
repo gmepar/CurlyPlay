@@ -726,6 +726,376 @@
       "backupUrls": [
         "https://ice2.somafm.com/groovesalad-128-aac"
       ]
+    },
+    {
+      "name": "viju TV1000 Action",
+      "category": "რუსული კინო",
+      "url": "https://stream8.cinerama.uz/1225/tracks-v1a1/mono.m3u8",
+      "epgId": "vijuTV1000action.ru@SD",
+      "logo": "https://i.imgur.com/TMmyuzh.png"
+    },
+    {
+      "name": "viju TV1000 Русское",
+      "category": "რუსული კინო",
+      "url": "https://stream8.cinerama.uz/1058/tracks-v1a1/mono.m3u8",
+      "epgId": "vijuTV1000russkoe.ru@SD",
+      "logo": "https://i.imgur.com/Meak2y4.png",
+      "backupUrls": [
+        "http://213.91.179.28:8000/play/a0bx"
+      ]
+    },
+    {
+      "name": "Дом Кино",
+      "category": "რუსული კინო",
+      "url": "https://stream8.cinerama.uz/1054/tracks-v1a1/mono.m3u8",
+      "epgId": "Domkino.ru@SD",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/53/%D0%9B%D0%BE%D0%B3%D0%BE%D1%82%D0%B8%D0%BF_%D0%BA%D0%B0%D0%BD%D0%B0%D0%BB%D0%B0_%D0%94%D0%BE%D0%BC_%D0%9A%D0%B8%D0%BD%D0%BE.png/960px-%D0%9B%D0%BE%D0%B3%D0%BE%D1%82%D0%B8%D0%BF_%D0%BA%D0%B0%D0%BD%D0%B0%D0%BB%D0%B0_%D0%94%D0%BE%D0%BC_%D0%9A%D0%B8%D0%BD%D0%BE.png"
+    },
+    {
+      "name": "Кинохит",
+      "category": "რუსული კინო",
+      "url": "https://stream8.cinerama.uz/1055/tracks-v1a1/mono.m3u8",
+      "epgId": "KinoHit.ru@SD",
+      "logo": "https://i.imgur.com/Ge8vkQM.png"
+    },
+    {
+      "name": "Кинопоказ",
+      "category": "რუსული კინო",
+      "url": "https://stream8.cinerama.uz/1057/tracks-v1a1/mono.m3u8",
+      "epgId": "Kinopokaz.ru@SD",
+      "logo": "https://i.imgur.com/nNjMyAq.png"
+    },
+    {
+      "name": "Киносвидание",
+      "category": "რუსული კინო",
+      "url": "https://stream8.cinerama.uz/1203/tracks-v1a1/mono.m3u8",
+      "epgId": "Kinosvidanie.ru@SD",
+      "logo": "https://i.imgur.com/ZRaWqxj.png"
+    },
+    {
+      "name": "Наше Новое Кино",
+      "category": "რუსული კინო",
+      "url": "https://stream8.cinerama.uz/1051/tracks-v1a1/mono.m3u8",
+      "epgId": "NasheNovoeKino.ru@SD",
+      "logo": "https://i.imgur.com/IOxIsPj.png"
+    },
+    {
+      "name": "Родное Кино",
+      "category": "რუსული კინო",
+      "url": "https://stream8.cinerama.uz/1052/tracks-v1a1/mono.m3u8",
+      "epgId": "RodnoeKino.ru@SD",
+      "logo": "https://i.imgur.com/H70LxoZ.png"
+    },
+    {
+      "name": "Cinema",
+      "category": "რუსული კინო",
+      "url": "https://stream8.cinerama.uz/1227/tracks-v1a1/mono.m3u8",
+      "epgId": "Cinema.ru@SD",
+      "logo": "https://i.imgur.com/b5e9qUA.png"
+    },
+    {
+      "name": "Киномикс",
+      "category": "რუსული კინო",
+      "url": "http://93.170.254.17/Kinomiks/index.m3u8",
+      "epgId": "Kinomix.ru@SD",
+      "logo": "https://i.imgur.com/D4q2XUT.png"
+    },
+    {
+      "name": "Киноман",
+      "category": "რუსული კინო",
+      "url": "http://185.121.1.163:8083/Kinoman/index.m3u8",
+      "epgId": "Kinoman.ru@SD",
+      "logo": "https://i.imgur.com/38yMv7L.png"
+    },
+    {
+      "name": "TV XXI",
+      "category": "რუსული კინო",
+      "url": "http://178.134.1.158:8081/TVXXI/index.m3u8",
+      "epgId": "TV21.ru@SD",
+      "logo": "https://i.imgur.com/nSmSnH6.png"
+    },
+    {
+      "name": ".red HD",
+      "category": "რუსული კინო",
+      "url": "http://178.134.1.158:8081/red/index.m3u8",
+      "epgId": "red.ru@HD",
+      "logo": "https://i.imgur.com/GET9Qut.png"
+    },
+    {
+      "name": "Ретро",
+      "category": "რუსული კინო",
+      "url": "https://stream8.cinerama.uz/1047/tracks-v1a1/mono.m3u8",
+      "epgId": "Retro.ru@SD",
+      "logo": "https://xml-epgservice.cdnvideo.ru/EPGService/hs/xmldata/852f4b92-cae5-463e-aad6-cd8844c5a49/logo/69.png"
+    },
+    {
+      "name": "Star Family",
+      "category": "რუსული კინო",
+      "url": "https://dash2.antik.sk/live/test_star_family_atktv/playlist.m3u8",
+      "epgId": "StarFamily.ru@SD",
+      "logo": "https://i.imgur.com/eGuGHnZ.png"
+    },
+    {
+      "name": "FilmUADrama",
+      "category": "რუსული კინო",
+      "url": "https://dash2.antik.sk/live/test_film_drama_atktv/playlist.m3u8",
+      "epgId": "FilmUADrama.ua@SD",
+      "logo": "https://i.imgur.com/Hnwsh5d.png"
+    },
+    {
+      "name": "Дорама",
+      "category": "რუსული კინო",
+      "url": "https://stream8.cinerama.uz/1273/tracks-v1a1/mono.m3u8",
+      "epgId": "Dorama.ru@SD",
+      "logo": "https://i.imgur.com/ZH5LuXU.png"
+    },
+    {
+      "name": "Индийское Кино",
+      "category": "რუსული კინო",
+      "url": "https://stream8.cinerama.uz/1060/tracks-v1a1/mono.m3u8",
+      "epgId": "IndiyskoyeKino.ru@SD",
+      "logo": "https://i.imgur.com/LL8GyCh.png"
+    },
+    {
+      "name": "Bollywood HD",
+      "category": "რუსული კინო",
+      "url": "https://stream8.cinerama.uz/1444/tracks-v1a1/mono.m3u8",
+      "epgId": "Bollywood.ru@HD",
+      "logo": "https://i.imgur.com/YLQRnXt.png",
+      "backupUrls": [
+        "http://185.121.1.163:8083/Bollywood/index.m3u8"
+      ]
+    },
+    {
+      "name": "Смотрим 100% Классика",
+      "category": "რუსული კინო",
+      "url": "https://stream.smotrim.ru/hls2/fasttv03/playlist_3.m3u8",
+      "epgId": "Smotrim100Klassika.ru@SD",
+      "logo": "https://i.imgur.com/aASNpKq.png"
+    },
+    {
+      "name": "Смотрим 100% Горького",
+      "category": "რუსული კინო",
+      "url": "https://stream.smotrim.ru/hls2/fasttv07/playlist_3.m3u8",
+      "epgId": "Smotrim100Gorkogo.ru@SD",
+      "logo": "https://cdn.smotrim.ru/photobank/prod/large/156/126/56.jpg"
+    },
+    {
+      "name": "Смотрим 100% Любовь",
+      "category": "რუსული კინო",
+      "url": "https://stream.smotrim.ru/hls2/fasttv01/playlist_2.m3u8",
+      "epgId": "Smotrim100Lyubov.ru@SD",
+      "logo": "https://i.imgur.com/4EFh0nu.png"
+    },
+    {
+      "name": "Смотрим 100% Мужское",
+      "category": "რუსული კინო",
+      "url": "https://stream.smotrim.ru/hls2/fasttv02/playlist_3.m3u8",
+      "epgId": "Smotrim100Muzhskoe.ru@SD",
+      "logo": "https://i.imgur.com/UY3fjYU.png"
+    },
+    {
+      "name": "Смотрим Честный Детектив",
+      "category": "რუსული კინო",
+      "url": "https://live-vgtrksmotrim.cdnvideo.ru/vgtrksmotrim/smotrim-live-01.smil/playlist.m3u8",
+      "epgId": "SmotrimChestnyyDetektiv.ru@SD"
+    },
+    {
+      "name": "НТВ-Хит",
+      "category": "რუსული კინო",
+      "url": "http://178.134.1.158:8081/ntvhit/index.m3u8",
+      "epgId": "NTVHit.ru@SD",
+      "logo": "https://i.imgur.com/FfKBvz5.png"
+    },
+    {
+      "name": "viju Nature",
+      "category": "რუსული დოკუმენტური",
+      "url": "https://stream8.cinerama.uz/1228/tracks-v1a1/mono.m3u8",
+      "epgId": "vijuNature.ru@SD",
+      "logo": "https://i.imgur.com/8BPZ18l.png"
+    },
+    {
+      "name": "Живая Планета",
+      "category": "რუსული დოკუმენტური",
+      "url": "https://stream8.cinerama.uz/1250/tracks-v1a1/mono.m3u8",
+      "epgId": "ZhivayaPlaneta.ru@SD",
+      "logo": "https://i.imgur.com/onNv1tM.png"
+    },
+    {
+      "name": "Da Vinci",
+      "category": "რუსული დოკუმენტური",
+      "url": "https://stream8.cinerama.uz/1231/tracks-v1a1/mono.m3u8",
+      "epgId": "DaVinci.ru@SD",
+      "logo": "https://i.imgur.com/V8AUJP6.png"
+    },
+    {
+      "name": "Nano HD",
+      "category": "რუსული დოკუმენტური",
+      "url": "http://185.23.80.23:8080/NANO_HD/index.m3u8",
+      "epgId": "Nano.ru@HD",
+      "logo": "https://i.imgur.com/dYj3XDa.png"
+    },
+    {
+      "name": "Приключения",
+      "category": "რუსული დოკუმენტური",
+      "url": "https://stream8.cinerama.uz/1420/tracks-v1a1/mono.m3u8",
+      "epgId": "Priklyucheniya.ru@SD",
+      "logo": "https://i.imgur.com/qQ6pPPQ.png"
+    },
+    {
+      "name": "Неизвестная Россия",
+      "category": "რუსული დოკუმენტური",
+      "url": "http://185.23.80.23:8080/NeizvestnayaRossia/index.m3u8",
+      "epgId": "UnknownRussia.ru@HD",
+      "logo": "https://i.imgur.com/W7ste2f.png"
+    },
+    {
+      "name": "RTG TV",
+      "category": "რუსული დოკუმენტური",
+      "url": "http://213.91.179.28:8000/play/a0bw",
+      "epgId": "RTGint.ru@SD",
+      "logo": "https://i.imgur.com/ZpUNou4.png",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.3"
+    },
+    {
+      "name": "Большая Азия",
+      "category": "რუსული დოკუმენტური",
+      "url": "http://live-bigasia.cdnvideo.ru/bigasia/bigasia.smil/playlist.m3u8",
+      "epgId": "BigAsia.ru@SD",
+      "logo": "https://i.imgur.com/vruuPKF.png"
+    },
+    {
+      "name": "Арсенал",
+      "category": "რუსული დოკუმენტური",
+      "url": "https://stream8.cinerama.uz/1414/tracks-v1a1/mono.m3u8",
+      "epgId": "Arsenal.ru@SD",
+      "logo": "https://i.imgur.com/DBpVeb0.png"
+    },
+    {
+      "name": "Дикий",
+      "category": "რუსული დოკუმენტური",
+      "url": "https://stream3.cinerama.uz/1230/tracks-v1a1/mono.m3u8",
+      "epgId": "Dikij.ru@SD",
+      "logo": "https://i.imgur.com/VDXDiPC.png"
+    },
+    {
+      "name": "Охота и рыбалка",
+      "category": "რუსული დოკუმენტური",
+      "url": "https://stream8.cinerama.uz/1038/tracks-v1a1/mono.m3u8",
+      "epgId": "Okhotairybalka.ru@SD",
+      "logo": "https://i.imgur.com/nZwBaeW.png"
+    },
+    {
+      "name": "Охотник и рыболов",
+      "category": "რუსული დოკუმენტური",
+      "url": "https://stream8.cinerama.uz/1413/tracks-v1a1/mono.m3u8",
+      "epgId": "Ohotnikirybolov.ru@SD",
+      "logo": "https://i.imgur.com/Bj1jI7F.png"
+    },
+    {
+      "name": "Смотрим 100% Факты",
+      "category": "რუსული დოკუმენტური",
+      "url": "https://stream.smotrim.ru/hls2/fasttv06/playlist_3.m3u8",
+      "epgId": "Smotrim100Fakty.ru@SD",
+      "logo": "https://i.imgur.com/dB3cJzO.png"
+    },
+    {
+      "name": "Просвещение",
+      "category": "რუსული დოკუმენტური",
+      "url": "http://cdn-01.bonus-tv.ru/prosveschenie_edge/index.m3u8",
+      "epgId": "Prosveshchenie.ru@SD",
+      "logo": "https://i.imgur.com/uppFhhq.png"
+    },
+    {
+      "name": "Авто Плюс",
+      "category": "რუსული დოკუმენტური",
+      "url": "https://stream8.cinerama.uz/1036/tracks-v1a1/mono.m3u8",
+      "epgId": "AutoPlus.ru@SD",
+      "logo": "https://i.imgur.com/sVc8cFt.png"
+    },
+    {
+      "name": "Драйв",
+      "category": "რუსული დოკუმენტური",
+      "url": "https://stream8.cinerama.uz/1421/tracks-v1a1/mono.m3u8",
+      "epgId": "Drive.ru@SD",
+      "logo": "https://i.imgur.com/FnuwfSC.png"
+    },
+    {
+      "name": "СТС",
+      "category": "რუსული",
+      "url": "http://31.148.5.241/kanal_13/index.m3u8",
+      "epgId": "STS.ru@SD",
+      "logo": "https://i.imgur.com/ilUzAeb.png"
+    },
+    {
+      "name": "ТНТ",
+      "category": "რუსული",
+      "url": "http://31.148.5.241/kanal_19/index.m3u8",
+      "epgId": "TNT.ru@SD",
+      "logo": "https://i.imgur.com/T4A6rEI.png"
+    },
+    {
+      "name": "Пятница!",
+      "category": "რუსული",
+      "url": "http://31.148.5.241/kanal_16/index.m3u8",
+      "epgId": "Friday.ru@SD",
+      "logo": "https://i.imgur.com/UfmlXxe.png"
+    },
+    {
+      "name": "ТВ-3",
+      "category": "რუსული",
+      "url": "http://31.148.5.241/kanal_15/index.m3u8",
+      "epgId": "TV3.ru@SD",
+      "logo": "https://i.imgur.com/JLAvq8O.png"
+    },
+    {
+      "name": "Домашний",
+      "category": "რუსული",
+      "url": "http://31.148.5.241/kanal_14/index.m3u8",
+      "epgId": "Domashniy.ru@SD",
+      "logo": "https://i.imgur.com/WaLwOyt.jpeg"
+    },
+    {
+      "name": "Культура",
+      "category": "რუსული",
+      "url": "https://live.smotrim.ru/vgtrk/0/kultura-hd/index.m3u8",
+      "epgId": "RussiaK.ru@HD",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/45/Russia-Cultura.svg/960px-Russia-Cultura.svg.png",
+      "backupUrls": [
+        "http://31.148.5.241/kanal_6/index.m3u8",
+        "https://stream.smotrim.ru/hls2/russia_k_dubl1/playlist_5.m3u8"
+      ]
+    },
+    {
+      "name": "Мир",
+      "category": "რუსული",
+      "url": "https://stream8.cinerama.uz/1218/tracks-v1a1/mono.m3u8",
+      "epgId": "Mir.ru@SD",
+      "logo": "https://i.imgur.com/AqWaJT8.png",
+      "backupUrls": [
+        "http://tvcdn01.esilnet.kz/tv/mir/index.m3u8"
+      ]
+    },
+    {
+      "name": "RTVi",
+      "category": "რუსული",
+      "url": "https://amg17233-amg17233c1-wisptv-us-6409.playouts.now.amagi.tv/playlist.m3u8",
+      "epgId": "RTViUS.us@SD",
+      "logo": "https://www.einpresswire.com/image/large/960869/logo-rtvi-us.png"
+    },
+    {
+      "name": "Телекафе",
+      "category": "რუსული",
+      "url": "https://stream8.cinerama.uz/1035/tracks-v1a1/mono.m3u8",
+      "epgId": "Telecafe.ru@SD",
+      "logo": "https://i.imgur.com/1H3h1HL.png"
+    },
+    {
+      "name": "Загородная Жизнь",
+      "category": "რუსული",
+      "url": "https://stream8.cinerama.uz/1044/tracks-v1a1/mono.m3u8",
+      "epgId": "ZagorodnayaZhizn.ru@SD",
+      "logo": "https://i.imgur.com/RoYd5pz.png"
     }
   ]
 }
