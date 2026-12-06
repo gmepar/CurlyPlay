@@ -2509,7 +2509,7 @@ class MainActivity : AppCompatActivity() {
             categoryKeys.add(KEY_FAVORITES)
         }
 
-        for (item in categoryItems) {
+        for (item in categories) {
             if (item.type == CategoryType.CATEGORY) {
                 val chs = getChannelsForCategory(item.key)
                 if (chs.isNotEmpty()) {
