@@ -2,25 +2,25 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginTop="2dp"
-    android:layout_marginBottom="2dp"
+    android:layout_marginTop="3dp"
+    android:layout_marginBottom="3dp"
     android:background="@drawable/bg_drawer_item"
     android:clickable="true"
     android:focusable="true"
     android:focusableInTouchMode="false"
     android:gravity="center_vertical"
-    android:minHeight="44dp"
+    android:minHeight="48dp"
     android:orientation="horizontal"
-    android:paddingStart="12dp"
-    android:paddingTop="9dp"
-    android:paddingEnd="12dp"
-    android:paddingBottom="9dp">
+    android:paddingStart="14dp"
+    android:paddingTop="10dp"
+    android:paddingEnd="14dp"
+    android:paddingBottom="10dp">
 
     <ImageView
         android:id="@+id/ivOptionIcon"
-        android:layout_width="18dp"
-        android:layout_height="18dp"
-        android:layout_marginEnd="10dp"
+        android:layout_width="19dp"
+        android:layout_height="19dp"
+        android:layout_marginEnd="12dp"
         android:contentDescription="@null"
         android:focusable="false"
         android:scaleType="fitCenter"
@@ -32,6 +32,7 @@
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
         android:maxLines="1"
         android:textColor="@color/text_primary"
         android:textSize="15sp" />
@@ -41,12 +42,37 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="12dp"
+        android:background="@drawable/bg_meta_badge"
         android:ellipsize="end"
         android:maxLines="1"
-        android:maxWidth="180dp"
+        android:maxWidth="185dp"
+        android:paddingStart="10dp"
+        android:paddingTop="3dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="3dp"
         android:textColor="@color/text_secondary"
-        android:textSize="13sp"
+        android:textSize="12sp"
         android:textStyle="bold"
         android:visibility="gone" />
+
+    <!-- Minimalist Pill ON/OFF Toggle Indicator -->
+    <FrameLayout
+        android:id="@+id/togglePillTrack"
+        android:layout_width="42dp"
+        android:layout_height="24dp"
+        android:layout_marginStart="12dp"
+        android:background="@drawable/bg_toggle_off"
+        android:focusable="false"
+        android:padding="3dp"
+        android:visibility="gone">
+
+        <View
+            android:id="@+id/togglePillThumb"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_gravity="start|center_vertical"
+            android:background="@drawable/bg_toggle_thumb_off"
+            android:focusable="false" />
+    </FrameLayout>
 
 </LinearLayout>

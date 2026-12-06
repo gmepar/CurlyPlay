@@ -26,6 +26,7 @@ class WebRemoteServer(
         fun buildStateJson(): JSONObject
         fun onRemoteCommand(action: String)
         fun onPlayChannelByUrl(url: String): Boolean
+        fun onCastStreamUrl(url: String, title: String?): Boolean
         fun onAddCustomChannel(name: String, category: String, url: String, referer: String?): Boolean
         fun onAddCustomM3u(url: String): Boolean
     }
@@ -226,6 +227,13 @@ class WebRemoteServer(
                     val ok = isSafeExternalStreamUrl(url) && controller.onPlayChannelByUrl(url)
                     writeJsonOk(output, ok)
                 }
+                method == "POST" && rawPath == "/api/cast" -> {
+                    val req = parseJsonObject(bodyString)
+                    val url = req.optString("url", "").trim()
+                    val title = sanitizeText(req.optString("title", ""), 80).ifEmpty { null }
+                    val ok = isSafeExternalStreamUrl(url) && controller.onCastStreamUrl(url, title)
+                    writeJsonOk(output, ok)
+                }
                 method == "POST" && rawPath == "/api/channel/add" -> {
                     val req = parseJsonObject(bodyString)
                     val name = sanitizeText(req.optString("name", ""), 80)
@@ -338,7 +346,8 @@ class WebRemoteServer(
 
         private val ALLOWED_COMMANDS = setOf(
             "ch_up", "ch_down", "play_pause", "live", "recall",
-            "audio_only", "vol_up", "vol_down", "mute"
+            "audio_only", "vol_up", "vol_down", "mute",
+            "aspect", "night", "quick_bar"
         )
 
         fun sanitizeText(raw: String, maxLen: Int): String {
@@ -410,89 +419,159 @@ class WebRemoteServer(
 <html lang="ka">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0f">
 <title>CurlyPlay პულტი</title>
 <style>
-:root{--bg:#121212;--card:#1e1e1e;--border:#383838;--accent:#ffffff;--text:#fff;--muted:#a0a0a0;--red:#ff5252}
-*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
-body{background:var(--bg);color:var(--text);padding:14px;max-width:560px;margin:0 auto}
-.hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
-.brand{font-size:20px;font-weight:700;letter-spacing:.3px}
-.now{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:12px}
-.now-lbl{font-size:11px;color:var(--muted);text-transform:uppercase}
-.now-name{font-size:17px;font-weight:700;margin-top:2px}
-.now-cat{font-size:12px;color:var(--muted);margin-top:2px}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
-button{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:12px 8px;font-size:14px;font-weight:600;cursor:pointer;touch-action:manipulation}
-button:active{background:#2d2d2d;border-color:var(--accent)}
-.btn-live{color:var(--red)}
-.btn-accent{border-color:var(--accent);color:var(--accent)}
-.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:8px}
-.tab{white-space:nowrap;padding:7px 12px;border-radius:18px;font-size:13px;background:var(--card);border:1px solid var(--border);color:var(--muted)}
-.tab.active{background:var(--accent);color:#121212;border-color:var(--accent)}
-input{width:100%;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:11px 12px;font-size:14px;margin-bottom:8px;outline:none}
-input:focus{border-color:var(--accent)}
-.list{display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow-y:auto;margin-bottom:14px}
-.ch{display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 12px;text-align:left}
-.ch.playing{border-color:var(--accent);background:#282828}
-.ch-name{font-size:14px;font-weight:600}
-.ch-cat{font-size:11px;color:var(--muted)}
-details{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:10px}
-summary{font-size:14px;font-weight:600;cursor:pointer;color:var(--accent)}
-.form{margin-top:10px}
-.pin-box{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px;text-align:center;margin-top:40px;display:none}
-.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#262626;border:1px solid var(--accent);color:#fff;padding:9px 16px;border-radius:20px;font-size:13px;display:none}
+:root{--bg:#0b0b0f;--card:rgba(20,20,27,.92);--card2:rgba(30,30,40,.9);--border:rgba(255,255,255,.12);--border-strong:rgba(255,255,255,.26);--accent:#fff;--text:#fff;--sub:#a6a6b0;--muted:#6e6e78;--red:#ff5252;--red-bg:rgba(255,82,82,.16)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
+body{background:radial-gradient(circle at top,#171722 0%,#0b0b0f 58%);color:var(--text);min-height:100vh;padding:16px 14px 96px;max-width:540px;margin:0 auto}
+.hdr{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 14px}
+.brand-wrap{display:flex;align-items:center;gap:10px}
+.logo-mark{width:30px;height:30px;border-radius:9px;background:#1e1e26;border:1px solid var(--border-strong);display:flex;align-items:center;justify-content:center}
+.brand{font-size:19px;font-weight:700;letter-spacing:.2px}
+.badge{font-size:11px;font-weight:600;color:var(--sub);background:rgba(255,255,255,.08);border:1px solid var(--border);padding:4px 10px;border-radius:999px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:16px;margin-bottom:12px}
+.now-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.live-pill{display:inline-flex;align-items:center;gap:6px;background:var(--red-bg);border:1px solid rgba(255,82,82,.35);color:var(--red);font-size:10px;font-weight:700;padding:3px 9px;border-radius:999px;letter-spacing:.5px}
+.live-dot{width:6px;height:6px;border-radius:50%;background:var(--red)}
+.now-name{font-size:20px;font-weight:700;line-height:1.25;word-break:break-word}
+.now-cat{font-size:13px;color:var(--sub);margin-top:3px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.btn{background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:15px;padding:15px 10px;font-size:13px;font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;transition:transform .12s cubic-bezier(.2,.8,.2,1),background .12s,border-color .12s;touch-action:manipulation}
+.btn:active{transform:scale(.95);background:rgba(255,255,255,.16);border-color:var(--accent)}
+.btn-primary{background:#fff;color:#111115;border-color:#fff}
+.btn-primary:active{background:#e4e4ec}
+.btn-live{color:var(--red);border-color:rgba(255,82,82,.32);background:var(--red-bg)}
+.btn-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.chip{background:rgba(255,255,255,.07);border:1px solid var(--border);color:var(--text);border-radius:14px;padding:11px 8px;font-size:12px;font-weight:600;text-align:center;cursor:pointer;transition:transform .12s,background .12s}
+.chip:active{transform:scale(.96);background:rgba(255,255,255,.18);border-color:#fff}
+.section-lbl{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.7px;margin:2px 2px 10px}
+input{width:100%;background:#111118;color:var(--text);border:1px solid var(--border);border-radius:14px;padding:12px 14px;font-size:14px;margin-bottom:10px;outline:none;transition:border-color .15s}
+input:focus{border-color:#fff}
+input::placeholder{color:var(--muted)}
+.tabs{display:flex;gap:7px;overflow-x:auto;padding-bottom:10px;margin-bottom:6px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{white-space:nowrap;padding:8px 13px;border-radius:999px;font-size:12px;font-weight:600;background:rgba(255,255,255,.07);border:1px solid var(--border);color:var(--sub);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.tab.active{background:#fff;color:#111115;border-color:#fff}
+.tab-cnt{font-size:10px;opacity:.72}
+.list{display:flex;flex-direction:column;gap:8px}
+.ch{display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:12px 14px;text-align:left;color:var(--text);cursor:pointer;transition:transform .12s,border-color .12s,background .12s}
+.ch:active{transform:scale(.98);background:rgba(255,255,255,.12)}
+.ch.playing{border-color:#fff;background:rgba(255,255,255,.12)}
+.ch-name{font-size:15px;font-weight:600}
+.ch-cat{font-size:12px;color:var(--sub);margin-top:2px}
+.ch-dot{width:8px;height:8px;border-radius:50%;background:#fff;flex-shrink:0;margin-left:10px}
+.full-btn{width:100%;padding:13px 16px;border-radius:14px;font-size:14px;font-weight:700;cursor:pointer;border:1px solid var(--border);background:var(--card2);color:#fff;transition:transform .12s}
+.full-btn.primary{background:#fff;color:#111115;border-color:#fff}
+.full-btn:active{transform:scale(.97)}
+details{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:14px 16px;margin-bottom:12px}
+summary{font-size:14px;font-weight:600;cursor:pointer;color:var(--text);list-style:none;display:flex;align-items:center;justify-content:space-between}
+.form{margin-top:12px}
+.page{display:none}
+.page.active{display:block}
+.bnav{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);width:calc(100% - 28px);max-width:512px;background:rgba(18,18,24,.95);border:1px solid var(--border-strong);border-radius:999px;padding:6px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;box-shadow:0 12px 32px rgba(0,0,0,.55);z-index:20}
+.nav-btn{border:none;background:transparent;color:var(--sub);border-radius:999px;padding:10px 8px;font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;transition:background .15s,color .15s,transform .12s}
+.nav-btn.active{background:#fff;color:#111115}
+.nav-btn:active{transform:scale(.96)}
+.pin-box{background:var(--card);border:1px solid var(--border-strong);border-radius:22px;padding:24px 20px;text-align:center;margin-top:48px;display:none}
+.toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:#1c1c25;border:1px solid var(--border-strong);color:#fff;padding:10px 18px;border-radius:999px;font-size:13px;font-weight:600;display:none;z-index:40;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 </style>
 </head>
 <body>
-<div class="hdr"><div class="brand">CurlyPlay</div><div style="font-size:12px;color:var(--muted)">Wi-Fi პულტი</div></div>
+<div class="hdr">
+  <div class="brand-wrap">
+    <div class="logo-mark"><svg viewBox="0 0 24 24"><polygon points="8,5 19,12 8,19" stroke="#fff" stroke-dasharray="6 3"/></svg></div>
+    <div class="brand">CurlyPlay</div>
+  </div>
+  <div class="badge" id="hdrStatus">Wi-Fi პულტი</div>
+</div>
 
 <div class="pin-box" id="pinBox">
-  <div style="font-size:16px;font-weight:700;margin-bottom:8px">შეიყვანეთ 4-ნიშნა PIN</div>
-  <div style="font-size:12px;color:var(--muted);margin-bottom:14px">PIN ნაჩვენებია TV-ის პარამეტრებში (Wi-Fi პულტი)</div>
-  <input id="pinInput" type="tel" maxlength="4" placeholder="0000" style="text-align:center;font-size:22px;letter-spacing:6px">
-  <button class="btn-accent" style="width:100%" onclick="submitPin()">შესვლა</button>
+  <div style="font-size:18px;font-weight:700;margin-bottom:8px">შეიყვანეთ 4-ნიშნა PIN</div>
+  <div style="font-size:13px;color:var(--sub);margin-bottom:16px">PIN კოდი ნაჩვენებია TV-ის Wi-Fi პულტის ფანჯარაში</div>
+  <input id="pinInput" type="tel" maxlength="4" placeholder="0000" style="text-align:center;font-size:24px;letter-spacing:8px">
+  <button class="full-btn primary" onclick="submitPin()">შესვლა</button>
 </div>
 
 <div id="appBox" style="display:none">
-<div class="now">
-  <div class="now-lbl">ახლა უყურებთ</div>
-  <div class="now-name" id="nowName">—</div>
-  <div class="now-cat" id="nowCat"></div>
-</div>
-<div class="grid">
-  <button onclick="cmd('ch_down')">CH-</button>
-  <button onclick="cmd('play_pause')" class="btn-accent">Play / Pause</button>
-  <button onclick="cmd('ch_up')">CH+</button>
-  <button onclick="cmd('recall')">Recall</button>
-  <button onclick="cmd('live')" class="btn-live">LIVE</button>
-  <button onclick="cmd('audio_only')">მხოლოდ ხმა</button>
-  <button onclick="cmd('vol_down')">Vol-</button>
-  <button onclick="cmd('mute')">Mute</button>
-  <button onclick="cmd('vol_up')">Vol+</button>
-</div>
-<input id="search" placeholder="არხის ძებნა..." oninput="renderChannels()">
-<div class="tabs" id="catTabs"></div>
-<div class="list" id="chList"></div>
+  <!-- TAB 1: REMOTE -->
+  <div id="pageRemote" class="page active">
+    <div class="card">
+      <div class="now-top">
+        <span class="live-pill" id="liveBadge"><span class="live-dot"></span><span id="liveBadgeTxt">LIVE</span></span>
+        <span style="font-size:12px;color:var(--sub)" id="nowState">უყურებთ</span>
+      </div>
+      <div class="now-name" id="nowName">—</div>
+      <div class="now-cat" id="nowCat"></div>
+    </div>
 
-<details>
-  <summary>+ ახალი არხის დამატება</summary>
-  <div class="form">
-    <input id="cName" placeholder="არხის სახელი">
-    <input id="cCat" placeholder="კატეგორია (მაგ: ქართული)">
-    <input id="cUrl" placeholder="სტრიმის URL (http/https)">
-    <input id="cRef" placeholder="Referer (არასავალდებულო)">
-    <button class="btn-accent" style="width:100%" onclick="addChannel()">დამატება</button>
-  </div>
-</details>
+    <div class="grid">
+      <button class="btn" onclick="cmd('ch_down')">CH-</button>
+      <button class="btn btn-primary" onclick="cmd('play_pause')">Play / Pause</button>
+      <button class="btn" onclick="cmd('ch_up')">CH+</button>
+      <button class="btn" onclick="cmd('recall')">Recall</button>
+      <button class="btn btn-live" onclick="cmd('live')">LIVE</button>
+      <button class="btn" onclick="cmd('audio_only')">მხოლოდ ხმა</button>
+      <button class="btn" onclick="cmd('vol_down')">Vol-</button>
+      <button class="btn" onclick="cmd('mute')">Mute</button>
+      <button class="btn" onclick="cmd('vol_up')">Vol+</button>
+    </div>
 
-<details>
-  <summary>+ M3U პლეილისტის დამატება</summary>
-  <div class="form">
-    <input id="m3uUrl" placeholder="https://example.com/playlist.m3u">
-    <button class="btn-accent" style="width:100%" onclick="addM3u()">M3U დამატება</button>
+    <div class="card">
+      <div class="section-lbl">სწრაფი კონტროლი</div>
+      <div class="btn-row">
+        <button class="chip" onclick="cmd('aspect')">მასშტაბი</button>
+        <button class="chip" onclick="cmd('night')">ღამის რეჟიმი</button>
+        <button class="chip" onclick="cmd('quick_bar')">სწრაფი პანელი</button>
+      </div>
+    </div>
   </div>
-</details>
+
+  <!-- TAB 2: CHANNELS -->
+  <div id="pageChannels" class="page">
+    <input id="search" placeholder="არხის ან კატეგორიის ძებნა..." oninput="renderChannels()">
+    <div class="tabs" id="catTabs"></div>
+    <div class="list" id="chList"></div>
+  </div>
+
+  <!-- TAB 3: CAST / ADD -->
+  <div id="pageCast" class="page">
+    <div class="card">
+      <div class="section-lbl">პირდაპირი გაშვება (Cast URL)</div>
+      <div style="font-size:12px;color:var(--sub);margin-bottom:12px;line-height:1.45">ჩასვით ნებისმიერი http/https (.m3u8, .mp4 ან ლაივ სტრიმი) და გაუშვით პირდაპირ TV-ზე სიის შეცვლის გარეშე.</div>
+      <input id="castUrl" placeholder="https://example.com/stream.m3u8">
+      <input id="castTitle" placeholder="სათაური (არასავალდებულო)">
+      <button class="full-btn primary" onclick="castUrl()">გაშვება TV-ზე</button>
+    </div>
+
+    <details>
+      <summary><span>+ ახალი არხის შენახვა სიაში</span><span style="color:var(--sub)">+</span></summary>
+      <div class="form">
+        <input id="cName" placeholder="არხის სახელი">
+        <input id="cCat" placeholder="კატეგორია (მაგ: ქართული)">
+        <input id="cUrl" placeholder="სტრიმის URL (http/https)">
+        <input id="cRef" placeholder="Referer (არასავალდებულო)">
+        <button class="full-btn" onclick="addChannel()">შენახვა</button>
+      </div>
+    </details>
+
+    <details>
+      <summary><span>+ M3U პლეილისტის დამატება</span><span style="color:var(--sub)">+</span></summary>
+      <div class="form">
+        <input id="m3uUrl" placeholder="https://example.com/playlist.m3u">
+        <button class="full-btn" onclick="addM3u()">M3U დამატება</button>
+      </div>
+    </details>
+  </div>
+
+  <!-- BOTTOM NAVIGATION -->
+  <nav class="bnav">
+    <button class="nav-btn active" id="navRemote" onclick="switchTab('remote')">პულტი</button>
+    <button class="nav-btn" id="navChannels" onclick="switchTab('channels')">არხები</button>
+    <button class="nav-btn" id="navCast" onclick="switchTab('cast')">Cast / დამატება</button>
+  </nav>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -502,9 +581,17 @@ let authToken=params.get('token')||sessionStorage.getItem('cp_token')||'';
 if(params.get('token')){sessionStorage.setItem('cp_token',authToken);history.replaceState({},'',location.pathname);}
 let state={channels:[],categories:[],currentUrl:''};
 let selectedCat='ALL';
-function showToast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2200);}
+let toastTimer=null;
+function showToast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display='none',2200);}
 function showPin(){document.getElementById('pinBox').style.display='block';document.getElementById('appBox').style.display='none';}
 function showApp(){document.getElementById('pinBox').style.display='none';document.getElementById('appBox').style.display='block';}
+function switchTab(t){
+  ['remote','channels','cast'].forEach(k=>{
+    const cap=k.charAt(0).toUpperCase()+k.slice(1);
+    document.getElementById('page'+cap).classList.toggle('active',k===t);
+    document.getElementById('nav'+cap).classList.toggle('active',k===t);
+  });
+}
 async function api(path,body){
   const headers={'X-Auth-Token':authToken};
   if(body)headers['Content-Type']='application/json';
@@ -521,6 +608,16 @@ async function submitPin(){
 }
 async function cmd(action){try{await api('/api/cmd',{action});setTimeout(loadState,300);}catch(e){}}
 async function playUrl(url){try{await api('/api/play',{url});showToast('არხი გადაირთო');setTimeout(loadState,300);}catch(e){}}
+async function castUrl(){
+  const url=document.getElementById('castUrl').value.trim();
+  const title=document.getElementById('castTitle').value.trim();
+  if(!url){showToast('ჩასვით სტრიმის URL');return;}
+  try{
+    const r=await api('/api/cast',{url,title});
+    if(r.ok){document.getElementById('castUrl').value='';document.getElementById('castTitle').value='';showToast('გაეშვა TV-ზე');switchTab('remote');setTimeout(loadState,350);}
+    else showToast('არასწორი ან დაბლოკილი URL');
+  }catch(e){}
+}
 async function addChannel(){
   const name=document.getElementById('cName').value.trim();
   const category=document.getElementById('cCat').value.trim()||'ქართული';
@@ -529,7 +626,7 @@ async function addChannel(){
   if(!name||!url){showToast('შეავსეთ სახელი და URL');return;}
   try{
     const r=await api('/api/channel/add',{name,category,url,referer});
-    if(r.ok){document.getElementById('cName').value='';document.getElementById('cUrl').value='';document.getElementById('cRef').value='';showToast('არხი დაემატა');loadState();}
+    if(r.ok){document.getElementById('cName').value='';document.getElementById('cUrl').value='';document.getElementById('cRef').value='';showToast('არხი შეინახა');loadState();}
     else showToast('არასწორი URL ან მონაცემები');
   }catch(e){}
 }
@@ -544,12 +641,16 @@ async function addM3u(){
 }
 function renderTabs(){
   const el=document.getElementById('catTabs');
+  const counts={ALL:state.channels.length};
+  state.channels.forEach(c=>{counts[c.category]=(counts[c.category]||0)+1;});
   const cats=['ALL',...state.categories];
   el.innerHTML='';
   cats.forEach(c=>{
     const b=document.createElement('button');
     b.className='tab'+(selectedCat===c?' active':'');
-    b.textContent=c==='ALL'?'ყველა':c;
+    const lbl=document.createElement('span');lbl.textContent=c==='ALL'?'ყველა':c;
+    const cnt=document.createElement('span');cnt.className='tab-cnt';cnt.textContent=String(counts[c]||0);
+    b.appendChild(lbl);b.appendChild(cnt);
     b.onclick=()=>{selectedCat=c;renderTabs();renderChannels();};
     el.appendChild(b);
   });
@@ -565,11 +666,13 @@ function renderChannels(){
   });
   list.forEach(c=>{
     const d=document.createElement('button');
-    d.className='ch'+(c.url===state.currentUrl?' playing':'');
+    const playing=c.url===state.currentUrl;
+    d.className='ch'+(playing?' playing':'');
     const wrap=document.createElement('div');
     const nm=document.createElement('div');nm.className='ch-name';nm.textContent=c.name;
     const ct=document.createElement('div');ct.className='ch-cat';ct.textContent=c.category;
     wrap.appendChild(nm);wrap.appendChild(ct);d.appendChild(wrap);
+    if(playing){const dot=document.createElement('span');dot.className='ch-dot';d.appendChild(dot);}
     d.onclick=()=>playUrl(c.url);
     el.appendChild(d);
   });
@@ -580,6 +683,9 @@ async function loadState(){
   showApp();
   document.getElementById('nowName').textContent=s.currentName||'—';
   document.getElementById('nowCat').textContent=s.currentCategory||'';
+  document.getElementById('nowState').textContent=s.isPlaying?'უყურებთ':'პაუზა';
+  document.getElementById('liveBadgeTxt').textContent=s.isCast?'CAST':'LIVE';
+  document.getElementById('hdrStatus').textContent=(s.channels?s.channels.length:0)+' არხი';
   renderTabs();renderChannels();
 }
 if(authToken){loadState().catch(()=>showPin());}else{showPin();}

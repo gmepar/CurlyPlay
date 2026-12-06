@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Floating Card & Pill Radii -->
+    <dimen name="radius_floating_card">20dp</dimen>
+    <dimen name="radius_dialog">20dp</dimen>
+    <dimen name="radius_item_pill">14dp</dimen>
+    <dimen name="radius_chip">14dp</dimen>
+    <dimen name="radius_logo_box">12dp</dimen>
+    <dimen name="radius_pill">999dp</dimen>
+
+    <!-- Floating Drawer Geometry -->
+    <dimen name="drawer_outer_margin">16dp</dimen>
+    <dimen name="drawer_pane_gap">12dp</dimen>
+    <dimen name="drawer_sidebar_width">236dp</dimen>
+    <dimen name="drawer_total_width">652dp</dimen>
+    <dimen name="channel_row_min_height">64dp</dimen>
+    <dimen name="category_row_min_height">46dp</dimen>
+
+    <!-- Typography Tokens (Standard / Large) -->
+    <dimen name="text_channel_title_std">16sp</dimen>
+    <dimen name="text_channel_title_lg">19sp</dimen>
+    <dimen name="text_channel_epg_std">12sp</dimen>
+    <dimen name="text_channel_epg_lg">14sp</dimen>
+    <dimen name="text_category_title_std">15sp</dimen>
+    <dimen name="text_category_title_lg">17sp</dimen>
+    <dimen name="text_banner_title_std">21sp</dimen>
+    <dimen name="text_banner_title_lg">25sp</dimen>
+    <dimen name="text_banner_sub_std">13sp</dimen>
+    <dimen name="text_banner_sub_lg">15sp</dimen>
+</resources>

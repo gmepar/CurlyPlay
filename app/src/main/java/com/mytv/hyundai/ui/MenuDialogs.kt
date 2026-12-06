@@ -6,10 +6,12 @@ import android.graphics.Typeface
 import android.os.Handler
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -19,6 +21,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.mytv.hyundai.BuildConfig
 import com.mytv.hyundai.R
+import com.mytv.hyundai.data.EpgManager
 import com.mytv.hyundai.data.LogoLoader
 import com.mytv.hyundai.data.UpdateManager
 import com.mytv.hyundai.model.AppUpdateInfo
@@ -33,6 +36,7 @@ object MenuDialogs {
     data class MenuOption(
         val title: String,
         val value: String? = null,
+        val toggleState: Boolean? = null,
         val iconRes: Int = 0,
         val isHeader: Boolean = false,
         val isSelected: Boolean = false,
@@ -74,15 +78,15 @@ object MenuDialogs {
             if (opt.isHeader) {
                 val header = TextView(activity).apply {
                     text = opt.title
-                    textSize = 12f
+                    textSize = 11.5f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(ContextCompat.getColor(activity, R.color.text_muted))
                     isFocusable = false
                     val density = resources.displayMetrics.density
                     setPadding(
-                        (10 * density).toInt(),
-                        (10 * density).toInt(),
-                        (10 * density).toInt(),
+                        (12 * density).toInt(),
+                        (12 * density).toInt(),
+                        (12 * density).toInt(),
                         (4 * density).toInt()
                     )
                 }
@@ -92,6 +96,8 @@ object MenuDialogs {
                 val ivIcon: ImageView = row.findViewById(R.id.ivOptionIcon)
                 val tvOptTitle: TextView = row.findViewById(R.id.tvOptionTitle)
                 val tvOptValue: TextView = row.findViewById(R.id.tvOptionValue)
+                val toggleTrack: FrameLayout = row.findViewById(R.id.togglePillTrack)
+                val toggleThumb: View = row.findViewById(R.id.togglePillThumb)
 
                 if (opt.iconRes != 0) {
                     ivIcon.setImageResource(opt.iconRes)
@@ -107,12 +113,27 @@ object MenuDialogs {
                     tvOptTitle.setTypeface(null, Typeface.BOLD)
                 }
 
-                if (!opt.value.isNullOrEmpty()) {
+                val toggleVal = opt.toggleState
+                if (toggleVal != null) {
+                    tvOptValue.visibility = View.GONE
+                    toggleTrack.visibility = View.VISIBLE
+                    toggleTrack.setBackgroundResource(
+                        if (toggleVal) R.drawable.bg_toggle_on else R.drawable.bg_toggle_off
+                    )
+                    toggleThumb.setBackgroundResource(
+                        if (toggleVal) R.drawable.bg_toggle_thumb_on else R.drawable.bg_toggle_thumb_off
+                    )
+                    val lp = toggleThumb.layoutParams as FrameLayout.LayoutParams
+                    lp.gravity = (if (toggleVal) Gravity.END else Gravity.START) or Gravity.CENTER_VERTICAL
+                    toggleThumb.layoutParams = lp
+                } else if (!opt.value.isNullOrEmpty()) {
+                    toggleTrack.visibility = View.GONE
                     tvOptValue.text = opt.value
                     tvOptValue.visibility = View.VISIBLE
                 }
 
                 row.isSelected = opt.isSelected
+                TvFocusAnimator.attach(row, scale = 1.028f)
                 row.setOnClickListener {
                     if (opt.dismissOnClick) {
                         dialog.dismiss()
@@ -122,7 +143,9 @@ object MenuDialogs {
 
                 container.addView(row)
                 if (firstFocusable == null) firstFocusable = row
-                if (index == initialFocusIndex || (preferredFocus == null && opt.isSelected)) {
+                if (index == initialFocusIndex) {
+                    preferredFocus = row
+                } else if (initialFocusIndex < 0 && preferredFocus == null && opt.isSelected) {
                     preferredFocus = row
                 }
             }
@@ -134,6 +157,7 @@ object MenuDialogs {
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
         dialog.show()
+        TvFocusAnimator.animateDialogEnter(root)
         (preferredFocus ?: firstFocusable)?.post {
             (preferredFocus ?: firstFocusable)?.requestFocus()
         }
@@ -147,6 +171,7 @@ object MenuDialogs {
         val btnClose: TextView = root.findViewById(R.id.btnCreditsClose)
 
         tvVersion.text = "v${BuildConfig.VERSION_NAME}"
+        TvFocusAnimator.attach(btnClose)
         btnClose.setOnClickListener { dialog.dismiss() }
 
         dialog.setContentView(root)
@@ -155,6 +180,7 @@ object MenuDialogs {
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
         dialog.show()
+        TvFocusAnimator.animateDialogEnter(root)
         btnClose.post { btnClose.requestFocus() }
         return dialog
     }
@@ -163,8 +189,10 @@ object MenuDialogs {
         activity: Activity,
         channels: List<Channel>,
         logoLoader: LogoLoader,
+        epgManager: EpgManager? = null,
         playingUrl: String?,
         favoriteUrls: Set<String>,
+        largeText: Boolean = false,
         onChannelSelected: (Channel) -> Unit
     ): Dialog {
         val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
@@ -175,12 +203,14 @@ object MenuDialogs {
 
         val adapter = ChannelAdapter(
             logoLoader = logoLoader,
+            epgManager = epgManager,
             onChannelClick = { channel, _ ->
                 dialog.dismiss()
                 onChannelSelected(channel)
             },
             onChannelLongClick = { _, _ -> }
         )
+        adapter.setLargeText(largeText)
 
         rvResults.layoutManager = LinearLayoutManager(activity)
         rvResults.adapter = adapter
@@ -216,6 +246,7 @@ object MenuDialogs {
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
         dialog.show()
+        TvFocusAnimator.animateDialogEnter(root)
         etQuery.post { etQuery.requestFocus() }
         return dialog
     }
@@ -230,6 +261,9 @@ object MenuDialogs {
         val btnCancel: TextView = root.findViewById(R.id.btnM3uCancel)
         val btnAdd: TextView = root.findViewById(R.id.btnM3uAdd)
 
+        TvFocusAnimator.attach(btnCancel)
+        TvFocusAnimator.attach(btnAdd)
+
         btnCancel.setOnClickListener { dialog.dismiss() }
         btnAdd.setOnClickListener {
             val url = etUrl.text?.toString()?.trim().orEmpty()
@@ -243,6 +277,7 @@ object MenuDialogs {
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
         dialog.show()
+        TvFocusAnimator.animateDialogEnter(root)
         etUrl.post { etUrl.requestFocus() }
         return dialog
     }
@@ -266,6 +301,9 @@ object MenuDialogs {
 
         tvTitle.text = activity.getString(R.string.update_title, updateInfo.versionName)
         tvNotes.text = updateInfo.notes.ifEmpty { updateInfo.versionName }
+
+        TvFocusAnimator.attach(btnLater)
+        TvFocusAnimator.attach(btnNow)
 
         var isDownloading = false
 
@@ -360,6 +398,7 @@ object MenuDialogs {
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
         dialog.show()
+        TvFocusAnimator.animateDialogEnter(root)
         btnNow.post { btnNow.requestFocus() }
         return dialog
     }
@@ -378,6 +417,9 @@ object MenuDialogs {
         val tvPin: TextView = root.findViewById(R.id.tvQrPin)
         val btnToggle: TextView = root.findViewById(R.id.btnQrToggle)
         val btnClose: TextView = root.findViewById(R.id.btnQrClose)
+
+        TvFocusAnimator.attach(btnToggle)
+        TvFocusAnimator.attach(btnClose)
 
         var enabled = isEnabled
 
@@ -436,6 +478,7 @@ object MenuDialogs {
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
         dialog.show()
+        TvFocusAnimator.animateDialogEnter(root)
         btnClose.post { btnClose.requestFocus() }
         return dialog
     }

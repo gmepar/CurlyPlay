@@ -2,10 +2,12 @@
 -keep class androidx.media3.** { *; }
 -dontwarn androidx.media3.**
 
-# Keep Android entry points, custom Views, and receivers
+# Keep Android entry points, custom Views, UI helpers, and receivers
 -keep class com.mytv.hyundai.MainActivity { *; }
 -keep class com.mytv.hyundai.BootReceiver { *; }
 -keep class com.mytv.hyundai.ui.CurlyPlayIntroView { *; }
+-keep class com.mytv.hyundai.ui.EqualizerIndicatorView { *; }
+-keep class com.mytv.hyundai.ui.TvFocusAnimator { *; }
 
 # Keep data models intact
 -keep class com.mytv.hyundai.model.** { *; }

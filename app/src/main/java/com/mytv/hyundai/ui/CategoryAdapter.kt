@@ -1,6 +1,7 @@
 package com.mytv.hyundai.ui
 
 import android.graphics.Typeface
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -13,16 +14,23 @@ import com.mytv.hyundai.model.CategoryItem
 import com.mytv.hyundai.model.CategoryType
 
 class CategoryAdapter(
-    private val onCategoryFocused: (CategoryItem) -> Unit,
+    private val onCategoryFocused: (CategoryItem, Int) -> Unit,
     private val onCategoryClicked: (CategoryItem) -> Unit
 ) : RecyclerView.Adapter<CategoryAdapter.ViewHolder>() {
 
     private var items: List<CategoryItem> = emptyList()
     private var activeCategoryKey: String = ""
+    private var largeText: Boolean = false
 
     fun submitList(newItems: List<CategoryItem>, activeKey: String) {
         items = newItems
         activeCategoryKey = activeKey
+        notifyDataSetChanged()
+    }
+
+    fun setLargeText(enabled: Boolean) {
+        if (largeText == enabled) return
+        largeText = enabled
         notifyDataSetChanged()
     }
 
@@ -55,6 +63,11 @@ class CategoryAdapter(
         }
     }
 
+    override fun onViewRecycled(holder: ViewHolder) {
+        super.onViewRecycled(holder)
+        holder.resetScale()
+    }
+
     override fun getItemCount(): Int = items.size
 
     private fun isAction(type: CategoryType): Boolean =
@@ -74,23 +87,26 @@ class CategoryAdapter(
     }
 
     inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        private val dividerTop: View = itemView.findViewById(R.id.viewCategoryDivider)
+        val rowCard: View = itemView.findViewById(R.id.categoryRowCard)
         private val ivIcon: ImageView = itemView.findViewById(R.id.ivCategoryIcon)
         private val tvTitle: TextView = itemView.findViewById(R.id.tvCategoryTitle)
+        private val tvCount: TextView = itemView.findViewById(R.id.tvCategoryCount)
 
         init {
-            itemView.setOnClickListener {
+            rowCard.setOnClickListener {
                 val pos = bindingAdapterPosition
                 if (pos != RecyclerView.NO_POSITION) {
                     onCategoryClicked(items[pos])
                 }
             }
-            itemView.setOnFocusChangeListener { _, hasFocus ->
+            TvFocusAnimator.attach(rowCard, scale = 1.035f) { hasFocus ->
                 val pos = bindingAdapterPosition
                 if (pos != RecyclerView.NO_POSITION) {
                     val item = items[pos]
                     applyTextStyle(item, hasFocus)
-                    if (hasFocus && !isAction(item.type)) {
-                        onCategoryFocused(item)
+                    if (hasFocus) {
+                        onCategoryFocused(item, pos)
                     }
                 }
             }
@@ -99,27 +115,38 @@ class CategoryAdapter(
         fun bind(item: CategoryItem, position: Int) {
             ivIcon.setImageResource(iconForItem(item))
             tvTitle.text = item.title
+            tvTitle.setTextSize(
+                TypedValue.COMPLEX_UNIT_PX,
+                itemView.resources.getDimension(
+                    if (largeText) R.dimen.text_category_title_lg else R.dimen.text_category_title_std
+                )
+            )
 
-            val isFirstAction = isAction(item.type) &&
-                (position == 0 || !isAction(items[position - 1].type))
+            val showDivider = item.type == CategoryType.CATEGORY &&
+                position > 0 && items[position - 1].type != CategoryType.CATEGORY
+            dividerTop.visibility = if (showDivider) View.VISIBLE else View.GONE
 
-            val lp = itemView.layoutParams as? ViewGroup.MarginLayoutParams
-            if (lp != null) {
-                val density = itemView.resources.displayMetrics.density
-                val topMarginDp = if (isFirstAction) 14 else 2
-                val targetTop = (topMarginDp * density).toInt()
-                if (lp.topMargin != targetTop) {
-                    lp.topMargin = targetTop
-                    itemView.layoutParams = lp
-                }
+            val countVal = item.count
+            if (countVal != null && !isAction(item.type)) {
+                tvCount.text = countVal.toString()
+                tvCount.visibility = View.VISIBLE
+            } else {
+                tvCount.visibility = View.GONE
             }
 
+            if (!rowCard.hasFocus()) {
+                TvFocusAnimator.resetImmediate(rowCard)
+            }
             updateVisualState(item)
         }
 
         fun updateVisualState(item: CategoryItem) {
-            itemView.isSelected = !isAction(item.type) && item.key == activeCategoryKey
-            applyTextStyle(item, itemView.hasFocus())
+            rowCard.isSelected = !isAction(item.type) && item.key == activeCategoryKey
+            applyTextStyle(item, rowCard.hasFocus())
+        }
+
+        fun resetScale() {
+            TvFocusAnimator.resetImmediate(rowCard)
         }
 
         private fun applyTextStyle(item: CategoryItem, hasFocus: Boolean) {
@@ -133,9 +160,15 @@ class CategoryAdapter(
             tvTitle.setTextColor(ContextCompat.getColor(ctx, colorRes))
             tvTitle.setTypeface(
                 null,
-                if (hasFocus || isActive || action) Typeface.BOLD else Typeface.NORMAL
+                if (hasFocus || isActive) Typeface.BOLD else Typeface.NORMAL
             )
-            ivIcon.alpha = if (hasFocus || isActive || action) 1.0f else 0.65f
+            ivIcon.alpha = if (hasFocus || isActive || action) 1.0f else 0.62f
+            tvCount.setTextColor(
+                ContextCompat.getColor(
+                    ctx,
+                    if (hasFocus || isActive) R.color.text_primary else R.color.text_secondary
+                )
+            )
         }
     }
 

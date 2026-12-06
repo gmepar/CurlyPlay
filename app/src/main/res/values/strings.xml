@@ -14,7 +14,7 @@
     <string name="empty_favorites">ფავორიტები ცარიელია</string>
     <string name="empty_recent">ბოლოს ნანახი ცარიელია</string>
     <string name="empty_channels">არხები არ მოიძებნა</string>
-    <string name="hint_drawer_controls">OK: ყურება  ·  გრძელი OK: მენიუ</string>
+    <string name="hint_drawer_controls">OK: ყურება  ·  გრძელი OK: მენიუ  ·  Menu: სწრაფი პანელი</string>
 
     <!-- Banner & Status Messages -->
     <string name="msg_press_back_again">გასასვლელად კიდევ დააჭირეთ Back-ს</string>
@@ -30,7 +30,8 @@
     <string name="msg_no_hidden_channels">დამალული არხები არ არის</string>
     <string name="msg_live_returned">LIVE ეთერში დაბრუნება</string>
     <string name="msg_archive_playing">არქივი: %1$s</string>
-    <string name="msg_audio_hint">რადიო/მუსიკა — ეკრანის ჩაქრობა შესაძლებელია პარამეტრებიდან</string>
+    <string name="msg_cast_playing">Cast: %1$s</string>
+    <string name="msg_audio_hint">რადიო/მუსიკა — ეკრანის ჩაქრობა შესაძლებელია სწრაფი პანელიდან</string>
     <string name="msg_network_lost">ინტერნეტთან კავშირი გაწყდა…</string>
     <string name="msg_network_restored">კავშირი აღდგა — არხი გრძელდება</string>
 
@@ -42,8 +43,9 @@
     <string name="epg_no_catchup">ამ არხს არქივის მხარდაჭერა არ აქვს</string>
     <string name="epg_tag_live">LIVE</string>
     <string name="epg_tag_archive">არქივი</string>
+    <string name="epg_tag_cast">Cast</string>
 
-    <!-- Timeshift / DVR Overlay -->
+    <!-- Timeshift / DVR & Quick Controls Bar -->
     <string name="dvr_rew_60">-1 წთ</string>
     <string name="dvr_rew_10">-10 წმ</string>
     <string name="dvr_pause">პაუზა</string>
@@ -53,19 +55,29 @@
     <string name="dvr_live_only">მხოლოდ LIVE</string>
     <string name="dvr_archive_badge">არქივი</string>
 
+    <!-- Quick Action Chips -->
+    <string name="quick_aspect">მასშტაბი</string>
+    <string name="quick_quality">ხარისხი</string>
+    <string name="quick_volume">ხმა</string>
+    <string name="quick_night">ღამე</string>
+    <string name="quick_audio_only">მხოლოდ ხმა</string>
+    <string name="quick_tracks">აუდიო / სუბტ.</string>
+    <string name="quick_remote">პულტი (QR)</string>
+
     <!-- Ambient Audio-Only Mode -->
     <string name="ambient_label">აუდიო რეჟიმი</string>
 
     <!-- Channel Context Menu -->
     <string name="ctx_add_favorite">ფავორიტში დამატება</string>
     <string name="ctx_remove_favorite">ფავორიტიდან წაშლა</string>
+    <string name="ctx_quick_controls">სწრაფი პანელი (Quick Controls)</string>
     <string name="ctx_epg_archive">გადაცემების პროგრამა / არქივი</string>
     <string name="ctx_hide_channel">არხის დამალვა</string>
     <string name="ctx_cancel">გაუქმება</string>
 
     <!-- Settings Menu -->
     <string name="settings_title">პარამეტრები</string>
-    <string name="settings_dvr_controls">გადახვევა / პაუზა</string>
+    <string name="settings_dvr_controls">სწრაფი პანელი / გადახვევა</string>
     <string name="settings_epg_archive">გადაცემების პროგრამა / არქივი</string>
     <string name="settings_audio_only">ეკრანის ჩაქრობა (მხოლოდ ხმა)</string>
     <string name="settings_web_remote">ტელეფონიდან მართვა (Wi-Fi)</string>
@@ -74,6 +86,7 @@
     <string name="settings_audio_subtitles">აუდიო და სუბტიტრები</string>
     <string name="settings_audio_boost">ხმის გაძლიერება</string>
     <string name="settings_night_dimmer">ღამის დაბნელება</string>
+    <string name="settings_text_size">ტექსტის ზომა</string>
     <string name="settings_buffer_mode">ბუფერის რეჟიმი</string>
     <string name="settings_hide_categories">კატეგორიების დამალვა</string>
     <string name="settings_stats">სტრიმის დიაგნოსტიკა (Stats)</string>
@@ -84,6 +97,15 @@
     <string name="settings_check_update">განახლების შემოწმება</string>
     <string name="settings_credits">შესახებ / კრედიტები</string>
     <string name="settings_footer_credit">CurlyPlay v%1$s  ·  გიგი მეფარიშვილი</string>
+
+    <!-- Per-Channel Audio Boost & Trim Dialog -->
+    <string name="audio_header_channel_boost">ამ არხის გაძლიერება</string>
+    <string name="audio_header_channel_trim">ამ არხის ბალანსი (Trim)</string>
+    <string name="audio_header_global_boost">სტანდარტული გაძლიერება (ყველა არხი)</string>
+    <string name="audio_use_global">სტანდარტული (%1$s)</string>
+    <string name="audio_trim_100">100% (სტანდარტული)</string>
+    <string name="audio_trim_85">85%</string>
+    <string name="audio_trim_70">70%</string>
 
     <!-- Credits Dialog -->
     <string name="credits_author">აპლიკაცია შექმნილია გიგი მეფარიშვილის მიერ</string>
@@ -98,8 +120,11 @@
     <string name="buffer_fast">სწრაფი გადართვა</string>
     <string name="buffer_stable">მაქსიმალური სტაბილურობა</string>
 
-    <string name="boost_off">გამორთული (0 dB)</string>
-    <string name="dimmer_off">გამორთული (0%)</string>
+    <string name="text_size_standard">სტანდარტული</string>
+    <string name="text_size_large">დიდი</string>
+
+    <string name="boost_off">0 dB</string>
+    <string name="dimmer_off">0%</string>
 
     <string name="state_on">ჩართულია</string>
     <string name="state_off">გამორთულია</string>

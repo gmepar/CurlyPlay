@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="480dp"
+    android:layout_width="520dp"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_dialog"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:orientation="vertical"
     android:paddingStart="20dp"
-    android:paddingTop="18dp"
+    android:paddingTop="20dp"
     android:paddingEnd="20dp"
-    android:paddingBottom="16dp">
+    android:paddingBottom="18dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -15,13 +17,15 @@
         android:focusable="false"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingBottom="12dp">
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="14dp">
 
         <ImageView
             android:id="@+id/ivDialogTitleIcon"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:layout_marginEnd="10dp"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_marginEnd="12dp"
             android:contentDescription="@null"
             android:focusable="false"
             android:visibility="gone" />
@@ -33,10 +37,10 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:focusable="false"
+            android:fontFamily="sans-serif-medium"
             android:maxLines="1"
             android:textColor="@color/text_primary"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:textSize="19sp" />
     </LinearLayout>
 
     <View
@@ -49,6 +53,8 @@
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:fadeScrollbars="true"
         android:focusable="false"
         android:overScrollMode="never">
@@ -57,15 +63,21 @@
             android:id="@+id/menuItemsContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:focusable="false"
-            android:orientation="vertical" />
+            android:orientation="vertical"
+            android:paddingStart="4dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="4dp"
+            android:paddingBottom="4dp" />
     </ScrollView>
 
     <TextView
         android:id="@+id/tvDialogFooter"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="12dp"
         android:focusable="false"
         android:gravity="center"
         android:textColor="@color/text_muted"

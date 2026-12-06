@@ -2,30 +2,32 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginTop="2dp"
-    android:layout_marginBottom="2dp"
+    android:layout_marginTop="3dp"
+    android:layout_marginBottom="3dp"
     android:background="@drawable/bg_drawer_item"
     android:clickable="true"
     android:focusable="true"
     android:focusableInTouchMode="false"
     android:gravity="center_vertical"
     android:longClickable="true"
-    android:minHeight="48dp"
+    android:minHeight="@dimen/channel_row_min_height"
     android:orientation="horizontal"
-    android:paddingStart="10dp"
-    android:paddingTop="8dp"
-    android:paddingEnd="12dp"
-    android:paddingBottom="8dp">
+    android:paddingStart="12dp"
+    android:paddingTop="10dp"
+    android:paddingEnd="14dp"
+    android:paddingBottom="10dp">
 
+    <!-- Rounded Logo Container or Circular Number Pill Fallback -->
     <FrameLayout
-        android:layout_width="34dp"
-        android:layout_height="30dp"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:background="@drawable/bg_logo_container"
         android:focusable="false">
 
         <ImageView
             android:id="@+id/ivChannelLogo"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
             android:layout_gravity="center"
             android:contentDescription="@null"
             android:focusable="false"
@@ -36,33 +38,75 @@
             android:id="@+id/tvChannelNumber"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="@drawable/bg_meta_badge"
+            android:fontFamily="sans-serif-medium"
             android:gravity="center"
             android:maxLines="1"
-            android:textColor="@color/text_muted"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp" />
     </FrameLayout>
 
-    <TextView
-        android:id="@+id/tvChannelName"
+    <!-- Channel Name + Muted EPG Line + 2dp Slim Progress -->
+    <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
+        android:layout_marginStart="12dp"
         android:layout_weight="1"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:textColor="@color/text_primary"
-        android:textSize="15sp" />
+        android:focusable="false"
+        android:orientation="vertical">
 
+        <TextView
+            android:id="@+id/tvChannelName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="1"
+            android:textColor="@color/text_primary"
+            android:textSize="@dimen/text_channel_title_std" />
+
+        <TextView
+            android:id="@+id/tvChannelEpg"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/text_secondary"
+            android:textSize="@dimen/text_channel_epg_std"
+            android:visibility="gone" />
+
+        <ProgressBar
+            android:id="@+id/pbChannelEpg"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:layout_marginTop="4dp"
+            android:focusable="false"
+            android:max="100"
+            android:progress="0"
+            android:progressDrawable="@drawable/bg_progress_slim"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- Favorite Star -->
     <ImageView
         android:id="@+id/ivChannelFavorite"
-        android:layout_width="16dp"
-        android:layout_height="16dp"
+        android:layout_width="15dp"
+        android:layout_height="15dp"
         android:layout_marginStart="8dp"
+        android:alpha="0.9"
         android:contentDescription="@null"
         android:focusable="false"
         android:src="@drawable/ic_star_filled"
+        android:visibility="gone" />
+
+    <!-- Minimalist Animated 3-Bar White Equalizer (Currently Playing Only) -->
+    <com.mytv.hyundai.ui.EqualizerIndicatorView
+        android:id="@+id/eqChannelPlaying"
+        android:layout_width="16dp"
+        android:layout_height="14dp"
+        android:layout_marginStart="8dp"
+        android:focusable="false"
         android:visibility="gone" />
 
 </LinearLayout>

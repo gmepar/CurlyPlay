@@ -1,6 +1,6 @@
 {
-  "versionCode": 6,
-  "versionName": "2.3.0",
+  "versionCode": 7,
+  "versionName": "2.4.0",
   "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
-  "notes": "CurlyPlay 2.3: მაქსიმალური უსაფრთხოება (SHA-256 განახლება, PIN/Token Wi-Fi პულტი, დაცული Release ხელმოწერა), გაჭედვის საწინააღმდეგო ძრავი და ახალი 60fps Motion ინტრო + ხმა"
+  "notes": "CurlyPlay 2.4: თანამედროვე მინიმალისტური TV ინტერფეისი, 60fps ანიმაციები, სწრაფი კონტროლის პანელი, სწრაფი გადართვა (450ms), არხის ხმის მეხსიერება, ტექსტის ზომა და განახლებული Wi-Fi პულტი 2.0 (Cast URL)"
 }

@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
@@ -63,6 +64,7 @@ import com.mytv.hyundai.ui.CategoryAdapter
 import com.mytv.hyundai.ui.ChannelAdapter
 import com.mytv.hyundai.ui.CurlyPlayIntroView
 import com.mytv.hyundai.ui.MenuDialogs
+import com.mytv.hyundai.ui.TvFocusAnimator
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -76,6 +78,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var playerView: PlayerView
     private lateinit var nightDimmerOverlay: View
+    private lateinit var drawerScrim: View
+    private lateinit var bottomScrim: View
     private lateinit var bufferingProgress: ProgressBar
     private lateinit var ambientOverlay: FrameLayout
     private lateinit var ambientContent: LinearLayout
@@ -84,21 +88,33 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvStatsOverlay: TextView
 
     private lateinit var drawerContainer: LinearLayout
+    private lateinit var tvDrawerTotalCount: TextView
     private lateinit var rvCategories: RecyclerView
+    private lateinit var btnDrawerRefresh: LinearLayout
+    private lateinit var btnDrawerSettings: LinearLayout
+    private lateinit var tvDrawerRefreshLabel: TextView
+    private lateinit var tvDrawerSettingsLabel: TextView
     private lateinit var rvChannels: RecyclerView
     private lateinit var tvCategoryHeader: TextView
+    private lateinit var tvCategoryCountPill: TextView
     private lateinit var tvEmptyChannels: TextView
 
     private lateinit var channelBanner: LinearLayout
     private lateinit var bannerChannelHeader: LinearLayout
     private lateinit var bannerMetaRow: LinearLayout
+    private lateinit var ivBannerLogo: ImageView
     private lateinit var tvBannerNumber: TextView
+    private lateinit var tvBannerNumberPill: TextView
     private lateinit var tvBannerName: TextView
     private lateinit var ivBannerFavorite: ImageView
     private lateinit var tvBannerClock: TextView
+    private lateinit var pillBannerLive: LinearLayout
+    private lateinit var ivBannerLiveDot: ImageView
+    private lateinit var tvBannerLiveText: TextView
     private lateinit var tvBannerCategory: TextView
     private lateinit var tvBannerResolution: TextView
     private lateinit var tvBannerAudio: TextView
+    private lateinit var tvBannerBoost: TextView
     private lateinit var epgContainer: LinearLayout
     private lateinit var tvEpgNow: TextView
     private lateinit var pbEpgProgress: ProgressBar
@@ -107,6 +123,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var dvrOverlay: LinearLayout
     private lateinit var tvDvrChannel: TextView
+    private lateinit var tvDvrMeta: TextView
     private lateinit var tvDvrStatus: TextView
     private lateinit var dvrSeekRow: LinearLayout
     private lateinit var pbDvrSeek: ProgressBar
@@ -118,6 +135,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvDvrPlayPause: TextView
     private lateinit var btnDvrFwd10: LinearLayout
     private lateinit var btnDvrLive: LinearLayout
+
+    private lateinit var btnQuickAspect: LinearLayout
+    private lateinit var tvQuickAspectValue: TextView
+    private lateinit var btnQuickQuality: LinearLayout
+    private lateinit var tvQuickQualityValue: TextView
+    private lateinit var btnQuickVolume: LinearLayout
+    private lateinit var tvQuickVolumeValue: TextView
+    private lateinit var btnQuickNight: LinearLayout
+    private lateinit var tvQuickNightValue: TextView
+    private lateinit var btnQuickAudioOnly: LinearLayout
+    private lateinit var btnQuickTracks: LinearLayout
+    private lateinit var btnQuickRemote: LinearLayout
 
     private lateinit var tvNumberEntry: TextView
     private lateinit var introOverlay: CurlyPlayIntroView
@@ -156,9 +185,12 @@ class MainActivity : AppCompatActivity() {
 
     private var currentChannel: Channel? = null
     private var previousChannel: Channel? = null
+    private var pendingZapChannel: Channel? = null
+    private var zapOriginChannel: Channel? = null
     private var currentStreamUrlIndex: Int = 0
     private var activeStreamUrl: String = ""
     private var isArchiveMode: Boolean = false
+    private var isCastMode: Boolean = false
     private var archiveTitle: String? = null
 
     private var currentResolutionBadge: String? = null
@@ -185,13 +217,21 @@ class MainActivity : AppCompatActivity() {
     private val numberBuffer = StringBuilder()
 
     private val hideBannerRunnable = Runnable {
-        channelBanner.visibility = View.GONE
+        TvFocusAnimator.animateGlideDownOut(
+            view = channelBanner,
+            scrim = bottomScrim,
+            keepScrimVisible = isDvrVisible
+        )
     }
 
     private val hideDvrRunnable = Runnable {
         if (exoPlayer?.isPlaying == true) {
             hideDvrOverlay()
         }
+    }
+
+    private val zapCommitRunnable = Runnable {
+        commitPendingZap()
     }
 
     private val dvrProgressTickRunnable = object : Runnable {
@@ -364,7 +404,7 @@ class MainActivity : AppCompatActivity() {
 
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
             currentAudioSessionId = audioSessionId
-            attachAudioBoost(audioSessionId)
+            applyChannelAudioSettings(currentChannel?.url)
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -381,6 +421,7 @@ class MainActivity : AppCompatActivity() {
                     else -> "SD"
                 }
                 refreshLiveBannerMetadata()
+                if (isDvrVisible) updateDvrUi()
             }
         }
 
@@ -406,6 +447,7 @@ class MainActivity : AppCompatActivity() {
             }
             currentAudioBadge = audioLabel
             refreshLiveBannerMetadata()
+            if (isDvrVisible) updateDvrUi()
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -422,6 +464,7 @@ class MainActivity : AppCompatActivity() {
             root.put("currentUrl", cur?.url.orEmpty())
             root.put("isPlaying", exoPlayer?.isPlaying == true)
             root.put("audioOnly", isAmbientMode)
+            root.put("isCast", isCastMode)
 
             val catArray = JSONArray()
             val seenCats = LinkedHashSet<String>()
@@ -449,11 +492,11 @@ class MainActivity : AppCompatActivity() {
                 when (action) {
                     "ch_up" -> {
                         exitAmbientModeIfActive()
-                        switchChannel(delta = 1)
+                        switchChannel(delta = 1, immediate = true)
                     }
                     "ch_down" -> {
                         exitAmbientModeIfActive()
-                        switchChannel(delta = -1)
+                        switchChannel(delta = -1, immediate = true)
                     }
                     "play_pause" -> togglePlayPause(showBar = !isAmbientMode)
                     "live" -> {
@@ -468,6 +511,22 @@ class MainActivity : AppCompatActivity() {
                     "vol_up" -> adjustVolume(AudioManager.ADJUST_RAISE)
                     "vol_down" -> adjustVolume(AudioManager.ADJUST_LOWER)
                     "mute" -> adjustVolume(AudioManager.ADJUST_TOGGLE_MUTE)
+                    "aspect" -> {
+                        exitAmbientModeIfActive()
+                        cycleAspectRatioQuick(showToastBanner = !isDvrVisible)
+                    }
+                    "night" -> {
+                        exitAmbientModeIfActive()
+                        cycleNightDimmerQuick(showToastBanner = !isDvrVisible)
+                    }
+                    "quick_bar" -> {
+                        exitAmbientModeIfActive()
+                        if (isDvrVisible) {
+                            hideDvrOverlay()
+                        } else {
+                            showDvrOverlay(focusQuickChips = true)
+                        }
+                    }
                 }
             }
         }
@@ -481,7 +540,21 @@ class MainActivity : AppCompatActivity() {
                 exitAmbientModeIfActive()
                 closeDrawer()
                 hideDvrOverlay()
+                cancelPendingZap()
                 playChannel(target, recordPrevious = true, showBanner = true)
+            }
+            return true
+        }
+
+        override fun onCastStreamUrl(url: String, title: String?): Boolean {
+            if (!WebRemoteServer.isSafeExternalStreamUrl(url)) return false
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                exitAmbientModeIfActive()
+                closeDrawer()
+                hideDvrOverlay()
+                cancelPendingZap()
+                playCastStream(url, title)
             }
             return true
         }
@@ -492,9 +565,7 @@ class MainActivity : AppCompatActivity() {
             url: String,
             referer: String?
         ): Boolean {
-            if (!url.startsWith("http://", ignoreCase = true) &&
-                !url.startsWith("https://", ignoreCase = true)
-            ) {
+            if (!WebRemoteServer.isSafeExternalStreamUrl(url)) {
                 return false
             }
             val channel = Channel(
@@ -525,9 +596,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onAddCustomM3u(url: String): Boolean {
-            if (!url.startsWith("http://", ignoreCase = true) &&
-                !url.startsWith("https://", ignoreCase = true)
-            ) {
+            if (!WebRemoteServer.isSafeExternalStreamUrl(url)) {
                 return false
             }
             val added = preferencesManager.addCustomM3uUrl(url)
@@ -556,6 +625,7 @@ class MainActivity : AppCompatActivity() {
         setupDvrControls()
         setupBackHandling()
         hideSystemBars()
+        applyTextSizeScale(preferencesManager.isLargeTextEnabled())
         applyNightDimmer(preferencesManager.getNightDimmerPercent())
         applyStatsVisibility(preferencesManager.isStatsEnabled())
         initializePlayer()
@@ -593,6 +663,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         wasPausedByLifecycle = true
+        cancelPendingZap()
         mainHandler.removeCallbacks(retryPlaybackRunnable)
         mainHandler.removeCallbacks(stallWatchdogRunnable)
         mainHandler.removeCallbacks(statsTickRunnable)
@@ -631,6 +702,8 @@ class MainActivity : AppCompatActivity() {
     private fun bindViews() {
         playerView = findViewById(R.id.playerView)
         nightDimmerOverlay = findViewById(R.id.nightDimmerOverlay)
+        drawerScrim = findViewById(R.id.drawerScrim)
+        bottomScrim = findViewById(R.id.bottomScrim)
         bufferingProgress = findViewById(R.id.bufferingProgress)
         ambientOverlay = findViewById(R.id.ambientOverlay)
         ambientContent = findViewById(R.id.ambientContent)
@@ -639,21 +712,33 @@ class MainActivity : AppCompatActivity() {
         tvStatsOverlay = findViewById(R.id.tvStatsOverlay)
 
         drawerContainer = findViewById(R.id.drawerContainer)
+        tvDrawerTotalCount = findViewById(R.id.tvDrawerTotalCount)
         rvCategories = findViewById(R.id.rvCategories)
+        btnDrawerRefresh = findViewById(R.id.btnDrawerRefresh)
+        btnDrawerSettings = findViewById(R.id.btnDrawerSettings)
+        tvDrawerRefreshLabel = findViewById(R.id.tvDrawerRefreshLabel)
+        tvDrawerSettingsLabel = findViewById(R.id.tvDrawerSettingsLabel)
         rvChannels = findViewById(R.id.rvChannels)
         tvCategoryHeader = findViewById(R.id.tvCategoryHeader)
+        tvCategoryCountPill = findViewById(R.id.tvCategoryCountPill)
         tvEmptyChannels = findViewById(R.id.tvEmptyChannels)
 
         channelBanner = findViewById(R.id.channelBanner)
         bannerChannelHeader = findViewById(R.id.bannerChannelHeader)
         bannerMetaRow = findViewById(R.id.bannerMetaRow)
+        ivBannerLogo = findViewById(R.id.ivBannerLogo)
         tvBannerNumber = findViewById(R.id.tvBannerNumber)
+        tvBannerNumberPill = findViewById(R.id.tvBannerNumberPill)
         tvBannerName = findViewById(R.id.tvBannerName)
         ivBannerFavorite = findViewById(R.id.ivBannerFavorite)
         tvBannerClock = findViewById(R.id.tvBannerClock)
+        pillBannerLive = findViewById(R.id.pillBannerLive)
+        ivBannerLiveDot = findViewById(R.id.ivBannerLiveDot)
+        tvBannerLiveText = findViewById(R.id.tvBannerLiveText)
         tvBannerCategory = findViewById(R.id.tvBannerCategory)
         tvBannerResolution = findViewById(R.id.tvBannerResolution)
         tvBannerAudio = findViewById(R.id.tvBannerAudio)
+        tvBannerBoost = findViewById(R.id.tvBannerBoost)
         epgContainer = findViewById(R.id.epgContainer)
         tvEpgNow = findViewById(R.id.tvEpgNow)
         pbEpgProgress = findViewById(R.id.pbEpgProgress)
@@ -662,6 +747,7 @@ class MainActivity : AppCompatActivity() {
 
         dvrOverlay = findViewById(R.id.dvrOverlay)
         tvDvrChannel = findViewById(R.id.tvDvrChannel)
+        tvDvrMeta = findViewById(R.id.tvDvrMeta)
         tvDvrStatus = findViewById(R.id.tvDvrStatus)
         dvrSeekRow = findViewById(R.id.dvrSeekRow)
         pbDvrSeek = findViewById(R.id.pbDvrSeek)
@@ -674,13 +760,26 @@ class MainActivity : AppCompatActivity() {
         btnDvrFwd10 = findViewById(R.id.btnDvrFwd10)
         btnDvrLive = findViewById(R.id.btnDvrLive)
 
+        btnQuickAspect = findViewById(R.id.btnQuickAspect)
+        tvQuickAspectValue = findViewById(R.id.tvQuickAspectValue)
+        btnQuickQuality = findViewById(R.id.btnQuickQuality)
+        tvQuickQualityValue = findViewById(R.id.tvQuickQualityValue)
+        btnQuickVolume = findViewById(R.id.btnQuickVolume)
+        tvQuickVolumeValue = findViewById(R.id.tvQuickVolumeValue)
+        btnQuickNight = findViewById(R.id.btnQuickNight)
+        tvQuickNightValue = findViewById(R.id.tvQuickNightValue)
+        btnQuickAudioOnly = findViewById(R.id.btnQuickAudioOnly)
+        btnQuickTracks = findViewById(R.id.btnQuickTracks)
+        btnQuickRemote = findViewById(R.id.btnQuickRemote)
+
         tvNumberEntry = findViewById(R.id.tvNumberEntry)
         introOverlay = findViewById(R.id.introOverlay)
     }
 
     private fun setupDrawerLists() {
         categoryAdapter = CategoryAdapter(
-            onCategoryFocused = { item ->
+            onCategoryFocused = { item, pos ->
+                smoothCenterRecyclerViewChild(rvCategories, pos)
                 if (!isActionCategory(item.type) && browsingCategoryKey != item.key) {
                     selectBrowsingCategory(item.key)
                 }
@@ -702,6 +801,7 @@ class MainActivity : AppCompatActivity() {
 
         channelAdapter = ChannelAdapter(
             logoLoader = logoLoader,
+            epgManager = epgManager,
             onChannelClick = { channel, _ ->
                 activeCategoryKey = browsingCategoryKey
                 currentPlaybackList = getChannelsForCategory(activeCategoryKey)
@@ -711,6 +811,9 @@ class MainActivity : AppCompatActivity() {
             },
             onChannelLongClick = { channel, position ->
                 showChannelContextMenu(channel, position)
+            },
+            onChannelFocused = { _, pos ->
+                smoothCenterRecyclerViewChild(rvChannels, pos)
             }
         )
 
@@ -718,37 +821,198 @@ class MainActivity : AppCompatActivity() {
             layoutManager = LinearLayoutManager(this@MainActivity)
             adapter = categoryAdapter
             itemAnimator = null
-            setHasFixedSize(true)
+            setHasFixedSize(false)
         }
 
         rvChannels.apply {
             layoutManager = LinearLayoutManager(this@MainActivity)
             adapter = channelAdapter
             itemAnimator = null
-            setHasFixedSize(true)
+            setHasFixedSize(false)
         }
+
+        TvFocusAnimator.attach(btnDrawerRefresh)
+        TvFocusAnimator.attach(btnDrawerSettings)
+        btnDrawerRefresh.setOnClickListener { loadPlaylist(isManualRefresh = true) }
+        btnDrawerSettings.setOnClickListener { openSettingsDialog() }
     }
 
     private fun setupDvrControls() {
+        val dvrControls = listOf(
+            btnDvrRew60, btnDvrRew10, btnDvrPlayPause, btnDvrFwd10, btnDvrLive,
+            btnQuickAspect, btnQuickQuality, btnQuickVolume, btnQuickNight,
+            btnQuickAudioOnly, btnQuickTracks, btnQuickRemote
+        )
+        for (btn in dvrControls) {
+            TvFocusAnimator.attach(btn) { hasFocus ->
+                if (hasFocus && isDvrVisible) {
+                    scheduleDvrAutoHide()
+                }
+            }
+        }
+
         btnDvrRew60.setOnClickListener {
+            TvFocusAnimator.pulse(btnDvrRew60)
             seekRelativeMs(-60_000L)
             scheduleDvrAutoHide()
         }
         btnDvrRew10.setOnClickListener {
+            TvFocusAnimator.pulse(btnDvrRew10)
             seekRelativeMs(-10_000L)
             scheduleDvrAutoHide()
         }
         btnDvrPlayPause.setOnClickListener {
+            TvFocusAnimator.pulse(btnDvrPlayPause)
             togglePlayPause(showBar = true)
         }
         btnDvrFwd10.setOnClickListener {
+            TvFocusAnimator.pulse(btnDvrFwd10)
             seekRelativeMs(10_000L)
             scheduleDvrAutoHide()
         }
         btnDvrLive.setOnClickListener {
+            TvFocusAnimator.pulse(btnDvrLive)
             returnToLive()
             scheduleDvrAutoHide()
         }
+
+        btnQuickAspect.setOnClickListener {
+            TvFocusAnimator.pulse(btnQuickAspect)
+            cycleAspectRatioQuick(showToastBanner = false)
+            updateQuickChipsUi()
+            scheduleDvrAutoHide()
+        }
+        btnQuickQuality.setOnClickListener {
+            hideDvrOverlay()
+            openVideoQualityDialog()
+        }
+        btnQuickVolume.setOnClickListener {
+            TvFocusAnimator.pulse(btnQuickVolume)
+            cycleChannelVolumeBoostQuick()
+            updateQuickChipsUi()
+            scheduleDvrAutoHide()
+        }
+        btnQuickNight.setOnClickListener {
+            TvFocusAnimator.pulse(btnQuickNight)
+            cycleNightDimmerQuick(showToastBanner = false)
+            updateQuickChipsUi()
+            scheduleDvrAutoHide()
+        }
+        btnQuickAudioOnly.setOnClickListener {
+            enterAmbientMode()
+        }
+        btnQuickTracks.setOnClickListener {
+            hideDvrOverlay()
+            openTracksDialog()
+        }
+        btnQuickRemote.setOnClickListener {
+            hideDvrOverlay()
+            openQrRemoteDialog()
+        }
+    }
+
+    private fun cycleAspectRatioQuick(showToastBanner: Boolean) {
+        val current = preferencesManager.getAspectRatioMode()
+        val next = when (current) {
+            PreferencesManager.ASPECT_FIT -> PreferencesManager.ASPECT_FILL
+            PreferencesManager.ASPECT_FILL -> PreferencesManager.ASPECT_ZOOM
+            PreferencesManager.ASPECT_ZOOM -> PreferencesManager.ASPECT_16_9
+            else -> PreferencesManager.ASPECT_FIT
+        }
+        preferencesManager.setAspectRatioMode(next)
+        applyAspectRatioMode(next)
+        if (showToastBanner) {
+            showBannerMessage(
+                message = "${getString(R.string.settings_aspect_ratio)}: ${aspectRatioLabel(next)}",
+                isError = false,
+                autoHideMs = 2_000L
+            )
+        }
+    }
+
+    private fun cycleChannelVolumeBoostQuick() {
+        val channelUrl = currentChannel?.url
+        val currentBoost = preferencesManager.getEffectiveAudioBoostDb(channelUrl)
+        val nextBoost = when {
+            currentBoost < 3 -> 3
+            currentBoost < 6 -> 6
+            currentBoost < 9 -> 9
+            else -> 0
+        }
+        if (!channelUrl.isNullOrBlank()) {
+            preferencesManager.setChannelAudioBoostOverride(channelUrl, nextBoost)
+        } else {
+            preferencesManager.setAudioBoostDb(nextBoost)
+        }
+        applyChannelAudioSettings(channelUrl)
+    }
+
+    private fun cycleNightDimmerQuick(showToastBanner: Boolean) {
+        val current = preferencesManager.getNightDimmerPercent()
+        val next = when {
+            current < 20 -> 20
+            current < 40 -> 40
+            current < 60 -> 60
+            else -> 0
+        }
+        preferencesManager.setNightDimmerPercent(next)
+        applyNightDimmer(next)
+        if (showToastBanner) {
+            val label = if (next > 0) "$next%" else getString(R.string.dimmer_off)
+            showBannerMessage(
+                message = "${getString(R.string.settings_night_dimmer)}: $label",
+                isError = false,
+                autoHideMs = 2_000L
+            )
+        }
+    }
+
+    private fun updateQuickChipsUi() {
+        val aspectMode = preferencesManager.getAspectRatioMode()
+        tvQuickAspectValue.text = aspectRatioLabel(aspectMode)
+        btnQuickAspect.isSelected = aspectMode != PreferencesManager.ASPECT_FIT
+
+        val maxH = preferencesManager.getMaxVideoHeight()
+        tvQuickQualityValue.text = videoQualityLabel(maxH)
+        btnQuickQuality.isSelected = maxH > 0
+
+        val url = currentChannel?.url
+        val boostDb = preferencesManager.getEffectiveAudioBoostDb(url)
+        val trimPct = preferencesManager.getChannelVolumeTrimPercent(url)
+        tvQuickVolumeValue.text = when {
+            boostDb > 0 && trimPct < 100 -> "+$boostDb dB · $trimPct%"
+            boostDb > 0 -> "+$boostDb dB"
+            trimPct < 100 -> "$trimPct%"
+            else -> getString(R.string.boost_off)
+        }
+        btnQuickVolume.isSelected = boostDb > 0 || trimPct < 100
+
+        val dimmer = preferencesManager.getNightDimmerPercent()
+        tvQuickNightValue.text = if (dimmer > 0) "$dimmer%" else getString(R.string.dimmer_off)
+        btnQuickNight.isSelected = dimmer > 0
+    }
+
+    private fun applyTextSizeScale(large: Boolean) {
+        categoryAdapter.setLargeText(large)
+        channelAdapter.setLargeText(large)
+
+        val bannerTitlePx = resources.getDimension(
+            if (large) R.dimen.text_banner_title_lg else R.dimen.text_banner_title_std
+        )
+        val bannerSubPx = resources.getDimension(
+            if (large) R.dimen.text_banner_sub_lg else R.dimen.text_banner_sub_std
+        )
+        val actionLabelSp = if (large) 16f else 14f
+
+        tvBannerName.setTextSize(TypedValue.COMPLEX_UNIT_PX, bannerTitlePx)
+        tvBannerCategory.setTextSize(TypedValue.COMPLEX_UNIT_PX, bannerSubPx)
+        tvEpgNow.setTextSize(TypedValue.COMPLEX_UNIT_PX, bannerSubPx)
+        tvEpgNext.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (large) 13.5f else 12f)
+        tvBannerMessage.setTextSize(TypedValue.COMPLEX_UNIT_PX, bannerSubPx)
+        tvDvrChannel.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (large) 19f else 17f)
+        tvCategoryHeader.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (large) 19f else 17f)
+        tvDrawerRefreshLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, actionLabelSp)
+        tvDrawerSettingsLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, actionLabelSp)
     }
 
     private fun setupBackHandling() {
@@ -792,9 +1056,8 @@ class MainActivity : AppCompatActivity() {
         val sessionId = player.audioSessionId
         if (sessionId != C.AUDIO_SESSION_ID_UNSET && sessionId != 0) {
             currentAudioSessionId = sessionId
-            attachAudioBoost(sessionId)
         }
-
+        applyChannelAudioSettings(currentChannel?.url)
         applyAspectRatioMode(preferencesManager.getAspectRatioMode())
     }
 
@@ -934,40 +1197,47 @@ class MainActivity : AppCompatActivity() {
         trackSelector = null
     }
 
-    private fun attachAudioBoost(audioSessionId: Int) {
-        releaseAudioBoost()
-        if (audioSessionId == C.AUDIO_SESSION_ID_UNSET || audioSessionId == 0) return
-        val boostDb = preferencesManager.getAudioBoostDb()
-        if (boostDb <= 0) return
+    private fun applyChannelAudioSettings(channelUrl: String?) {
+        val trimPct = preferencesManager.getChannelVolumeTrimPercent(channelUrl)
+        exoPlayer?.volume = (trimPct / 100f).coerceIn(0.1f, 1.0f)
+
+        val boostDb = preferencesManager.getEffectiveAudioBoostDb(channelUrl)
+        if (boostDb <= 0) {
+            releaseAudioBoost()
+        } else {
+            val existing = loudnessEnhancer
+            if (existing != null) {
+                try {
+                    existing.setTargetGain(boostDb * 100)
+                    existing.enabled = true
+                } catch (_: Exception) {
+                    releaseAudioBoost()
+                    attachAudioBoostInternal(boostDb)
+                }
+            } else {
+                attachAudioBoostInternal(boostDb)
+            }
+        }
+
+        if (channelBanner.visibility == View.VISIBLE) {
+            refreshLiveBannerMetadata()
+        }
+        if (isDvrVisible) {
+            updateQuickChipsUi()
+        }
+    }
+
+    private fun attachAudioBoostInternal(boostDb: Int) {
+        val sessionId = exoPlayer?.audioSessionId?.takeIf { it != C.AUDIO_SESSION_ID_UNSET && it != 0 }
+            ?: currentAudioSessionId
+        if (sessionId == C.AUDIO_SESSION_ID_UNSET || sessionId == 0) return
         try {
-            val enhancer = LoudnessEnhancer(audioSessionId)
+            val enhancer = LoudnessEnhancer(sessionId)
             enhancer.setTargetGain(boostDb * 100)
             enhancer.enabled = true
             loudnessEnhancer = enhancer
         } catch (_: Exception) {
             releaseAudioBoost()
-        }
-    }
-
-    private fun applyAudioBoostDb(db: Int) {
-        preferencesManager.setAudioBoostDb(db)
-        if (db <= 0) {
-            releaseAudioBoost()
-            return
-        }
-        val existing = loudnessEnhancer
-        if (existing != null) {
-            try {
-                existing.setTargetGain(db * 100)
-                existing.enabled = true
-                return
-            } catch (_: Exception) {
-                releaseAudioBoost()
-            }
-        }
-        val sessionId = exoPlayer?.audioSessionId ?: currentAudioSessionId
-        if (sessionId != C.AUDIO_SESSION_ID_UNSET && sessionId != 0) {
-            attachAudioBoost(sessionId)
         }
     }
 
@@ -1057,6 +1327,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun enterAmbientMode() {
+        cancelPendingZap()
         closeDrawer()
         hideDvrOverlay()
         hideBannerImmediate()
@@ -1084,7 +1355,6 @@ class MainActivity : AppCompatActivity() {
         tvAmbientClock.text = formatClock(System.currentTimeMillis())
         tvAmbientChannel.text = currentChannel?.name ?: getString(R.string.app_name)
 
-        // Gently shift position every 60s to prevent screen retention
         val offsets = arrayOf(
             0f to 0f,
             -70f to -45f,
@@ -1099,13 +1369,14 @@ class MainActivity : AppCompatActivity() {
         ambientContent.translationY = dy * density
     }
 
-    private fun showDvrOverlay(focusPlayPause: Boolean = true) {
+    private fun showDvrOverlay(focusPlayPause: Boolean = true, focusQuickChips: Boolean = false) {
         if (currentChannel == null) return
         closeDrawer()
         hideBannerImmediate()
         isDvrVisible = true
-        dvrOverlay.visibility = View.VISIBLE
+        TvFocusAnimator.animateGlideUpIn(dvrOverlay, bottomScrim)
         updateDvrUi()
+        updateQuickChipsUi()
 
         mainHandler.removeCallbacks(dvrProgressTickRunnable)
         mainHandler.postDelayed(dvrProgressTickRunnable, 500L)
@@ -1116,7 +1387,9 @@ class MainActivity : AppCompatActivity() {
             mainHandler.removeCallbacks(hideDvrRunnable)
         }
 
-        if (focusPlayPause) {
+        if (focusQuickChips) {
+            btnQuickAspect.post { btnQuickAspect.requestFocus() }
+        } else if (focusPlayPause) {
             btnDvrPlayPause.post { btnDvrPlayPause.requestFocus() }
         }
     }
@@ -1126,8 +1399,12 @@ class MainActivity : AppCompatActivity() {
         isDvrVisible = false
         mainHandler.removeCallbacks(hideDvrRunnable)
         mainHandler.removeCallbacks(dvrProgressTickRunnable)
-        dvrOverlay.visibility = View.GONE
         currentFocus?.clearFocus()
+        TvFocusAnimator.animateGlideDownOut(
+            view = dvrOverlay,
+            scrim = bottomScrim,
+            keepScrimVisible = channelBanner.visibility == View.VISIBLE
+        )
     }
 
     private fun scheduleDvrAutoHide() {
@@ -1147,6 +1424,14 @@ class MainActivity : AppCompatActivity() {
             channel.name
         }
 
+        val metaParts = listOfNotNull(currentResolutionBadge, currentAudioBadge)
+        if (metaParts.isNotEmpty()) {
+            tvDvrMeta.text = metaParts.joinToString(" · ")
+            tvDvrMeta.visibility = View.VISIBLE
+        } else {
+            tvDvrMeta.visibility = View.GONE
+        }
+
         val isPlaying = player.playWhenReady && player.playbackState != Player.STATE_ENDED
         tvDvrPlayPause.text = if (isPlaying) getString(R.string.dvr_pause) else getString(R.string.dvr_play)
         ivDvrPlayPause.setImageResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
@@ -1160,30 +1445,45 @@ class MainActivity : AppCompatActivity() {
             val progress = ((position * 1000L) / duration).toInt().coerceIn(0, 1000)
             pbDvrSeek.progress = progress
 
-            if (isArchiveMode) {
+            if (isCastMode) {
+                tvDvrStatus.text = getString(R.string.epg_tag_cast)
+                tvDvrStatus.setBackgroundResource(R.drawable.bg_meta_badge)
+                tvDvrStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+                tvDvrTime.text = "${formatDurationMs(position)} / ${formatDurationMs(duration)}"
+            } else if (isArchiveMode) {
                 tvDvrStatus.text = getString(R.string.dvr_archive_badge)
-                tvDvrStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_blue))
+                tvDvrStatus.setBackgroundResource(R.drawable.bg_meta_badge)
+                tvDvrStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
                 tvDvrTime.text = "${formatDurationMs(position)} / ${formatDurationMs(duration)}"
             } else {
                 val behindMs = (duration - position).coerceAtLeast(0L)
                 if (behindMs <= 5_000L) {
                     tvDvrStatus.text = getString(R.string.dvr_live)
+                    tvDvrStatus.setBackgroundResource(R.drawable.bg_pill_live)
                     tvDvrStatus.setTextColor(ContextCompat.getColor(this, R.color.live_red))
                     tvDvrTime.text = "LIVE"
                 } else {
                     tvDvrStatus.text = "-${formatDurationMs(behindMs)}"
+                    tvDvrStatus.setBackgroundResource(R.drawable.bg_meta_badge)
                     tvDvrStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
                     tvDvrTime.text = "-${formatDurationMs(behindMs)} / LIVE"
                 }
             }
         } else {
             dvrSeekRow.visibility = View.GONE
-            tvDvrStatus.text = if (isArchiveMode) {
-                getString(R.string.dvr_archive_badge)
+            if (isCastMode) {
+                tvDvrStatus.text = getString(R.string.epg_tag_cast)
+                tvDvrStatus.setBackgroundResource(R.drawable.bg_meta_badge)
+                tvDvrStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+            } else if (isArchiveMode) {
+                tvDvrStatus.text = getString(R.string.dvr_archive_badge)
+                tvDvrStatus.setBackgroundResource(R.drawable.bg_meta_badge)
+                tvDvrStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
             } else {
-                getString(R.string.dvr_live_only)
+                tvDvrStatus.text = getString(R.string.dvr_live_only)
+                tvDvrStatus.setBackgroundResource(R.drawable.bg_meta_badge)
+                tvDvrStatus.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
             }
-            tvDvrStatus.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
         }
     }
 
@@ -1201,14 +1501,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (showBar) {
-            showDvrOverlay(focusPlayPause = !isDvrVisible)
+            showDvrOverlay(focusPlayPause = !isDvrVisible, focusQuickChips = false)
         }
     }
 
     private fun seekRelativeMs(deltaMs: Long) {
         val player = exoPlayer ?: return
         if (!player.isCurrentMediaItemSeekable) {
-            showDvrOverlay(focusPlayPause = false)
+            showDvrOverlay(focusPlayPause = false, focusQuickChips = false)
             return
         }
         val duration = player.duration
@@ -1220,7 +1520,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         player.seekTo(target)
-        showDvrOverlay(focusPlayPause = false)
+        showDvrOverlay(focusPlayPause = false, focusQuickChips = false)
     }
 
     private fun returnToLive() {
@@ -1358,8 +1658,7 @@ class MainActivity : AppCompatActivity() {
         isManualRefresh: Boolean
     ) {
         val wasFocusInCategories = isDrawerOpen && isFocusInside(rvCategories)
-        val wasFocusOnRefresh = wasFocusInCategories &&
-            focusedAdapterPosition(rvCategories) == categoryAdapter.indexOfKey(KEY_REFRESH)
+        val wasFocusOnRefresh = isDrawerOpen && currentFocus === btnDrawerRefresh
 
         if (result.fromNetwork && result.channels.isNotEmpty()) {
             rawAllChannels = result.channels
@@ -1421,8 +1720,12 @@ class MainActivity : AppCompatActivity() {
         backgroundExecutor.execute {
             epgManager.loadEpg(epgUrls, allowedIds, maxPastHours = pastHours)
             mainHandler.post {
-                if (!isFinishing && !isDestroyed && channelBanner.visibility == View.VISIBLE) {
+                if (isFinishing || isDestroyed) return@post
+                if (channelBanner.visibility == View.VISIBLE) {
                     refreshLiveBannerMetadata()
+                }
+                if (isDrawerOpen) {
+                    channelAdapter.refreshEpg()
                 }
             }
         }
@@ -1449,29 +1752,39 @@ class MainActivity : AppCompatActivity() {
             !hiddenUrls.contains(ch.url) && !hiddenCats.contains(ch.category)
         }
 
-        val list = ArrayList<CategoryItem>()
-        list.add(CategoryItem(KEY_ALL, getString(R.string.category_all), CategoryType.ALL))
-        list.add(CategoryItem(KEY_FAVORITES, getString(R.string.category_favorites), CategoryType.FAVORITES))
-        list.add(CategoryItem(KEY_RECENT, getString(R.string.category_recent), CategoryType.RECENT))
+        val favSet = preferencesManager.getFavoriteUrls()
+        val favCount = visibleChannels.count { favSet.contains(it.url) }
+        val visibleUrlSet = visibleChannels.mapTo(HashSet(visibleChannels.size)) { it.url }
+        val recentCount = preferencesManager.getRecentChannelUrls().count { visibleUrlSet.contains(it) }
 
-        val seenCategories = LinkedHashSet<String>()
+        val countsByCat = LinkedHashMap<String, Int>()
         for (channel in visibleChannels) {
-            if (channel.category.isNotBlank() && seenCategories.add(channel.category)) {
-                list.add(
-                    CategoryItem(
-                        key = "$KEY_CATEGORY_PREFIX${channel.category}",
-                        title = channel.category,
-                        type = CategoryType.CATEGORY
-                    )
-                )
+            if (channel.category.isNotBlank()) {
+                countsByCat[channel.category] = (countsByCat[channel.category] ?: 0) + 1
             }
         }
 
-        list.add(CategoryItem(KEY_SEARCH, getString(R.string.action_search), CategoryType.SEARCH))
-        list.add(CategoryItem(KEY_REFRESH, getString(R.string.action_refresh), CategoryType.REFRESH))
-        list.add(CategoryItem(KEY_SETTINGS, getString(R.string.action_settings), CategoryType.SETTINGS))
+        val list = ArrayList<CategoryItem>()
+        // Top quick section: Search, Favorites, Recent, All
+        list.add(CategoryItem(KEY_SEARCH, getString(R.string.action_search), CategoryType.SEARCH, null))
+        list.add(CategoryItem(KEY_FAVORITES, getString(R.string.category_favorites), CategoryType.FAVORITES, favCount))
+        list.add(CategoryItem(KEY_RECENT, getString(R.string.category_recent), CategoryType.RECENT, recentCount))
+        list.add(CategoryItem(KEY_ALL, getString(R.string.category_all), CategoryType.ALL, visibleChannels.size))
+
+        // Middle scrollable categories with right-aligned channel count pills
+        for ((catName, count) in countsByCat) {
+            list.add(
+                CategoryItem(
+                    key = "$KEY_CATEGORY_PREFIX$catName",
+                    title = catName,
+                    type = CategoryType.CATEGORY,
+                    count = count
+                )
+            )
+        }
 
         categories = list
+        tvDrawerTotalCount.text = visibleChannels.size.toString()
 
         if (categories.none { it.key == activeCategoryKey && !isActionCategory(it.type) }) {
             activeCategoryKey = KEY_ALL
@@ -1498,8 +1811,7 @@ class MainActivity : AppCompatActivity() {
 
         if (isDrawerOpen) {
             if (wasFocusOnRefresh) {
-                val refreshIdx = categoryAdapter.indexOfKey(KEY_REFRESH).coerceAtLeast(0)
-                focusRecyclerViewPosition(rvCategories, refreshIdx)
+                btnDrawerRefresh.post { btnDrawerRefresh.requestFocus() }
             } else if (wasFocusInCategories || browsingChannels.isEmpty()) {
                 val catIdx = categoryAdapter.indexOfKey(browsingCategoryKey).coerceAtLeast(0)
                 focusRecyclerViewPosition(rvCategories, catIdx)
@@ -1544,7 +1856,8 @@ class MainActivity : AppCompatActivity() {
         browsingChannels = getChannelsForCategory(categoryKey)
         val catTitle = categories.firstOrNull { it.key == categoryKey }?.title
             ?: getString(R.string.category_all)
-        tvCategoryHeader.text = "$catTitle · ${browsingChannels.size}"
+        tvCategoryHeader.text = catTitle
+        tvCategoryCountPill.text = browsingChannels.size.toString()
 
         channelAdapter.submitList(
             newChannels = browsingChannels,
@@ -1569,9 +1882,10 @@ class MainActivity : AppCompatActivity() {
         recordPrevious: Boolean = true,
         showBanner: Boolean = true
     ) {
+        cancelPendingZap()
         if (recordPrevious) {
             val previous = currentChannel
-            if (previous != null && previous.url != channel.url) {
+            if (previous != null && previous.url != channel.url && !isCastMode) {
                 previousChannel = previous
             }
         }
@@ -1580,6 +1894,7 @@ class MainActivity : AppCompatActivity() {
         currentStreamUrlIndex = 0
         stallReconnectAttempted = false
         isArchiveMode = false
+        isCastMode = false
         archiveTitle = null
         currentResolutionBadge = null
         currentAudioBadge = null
@@ -1591,6 +1906,7 @@ class MainActivity : AppCompatActivity() {
         preferencesManager.saveLastChannelUrl(channel.url)
         preferencesManager.recordRecentChannel(channel.url)
         channelAdapter.setPlayingUrl(channel.url)
+        applyChannelAudioSettings(channel.url)
 
         if (isAmbientMode) {
             tvAmbientChannel.text = channel.name
@@ -1612,15 +1928,55 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun playCastStream(url: String, title: String?) {
+        val prev = currentChannel
+        if (prev != null && !isCastMode) {
+            previousChannel = prev
+        }
+
+        val displayTitle = title?.takeIf { it.isNotBlank() } ?: "Cast სტრიმი"
+        val tempChannel = Channel(
+            name = displayTitle,
+            category = getString(R.string.epg_tag_cast),
+            url = url
+        )
+
+        currentChannel = tempChannel
+        currentStreamUrlIndex = 0
+        stallReconnectAttempted = false
+        isArchiveMode = false
+        isCastMode = true
+        archiveTitle = null
+        currentResolutionBadge = null
+        currentAudioBadge = null
+        retryCount = 0
+        isRetryPending = false
+        hasTerminalPlaybackError = false
+        mainHandler.removeCallbacks(retryPlaybackRunnable)
+
+        channelAdapter.setPlayingUrl(null)
+        applyChannelAudioSettings(tempChannel.url)
+        prepareUrl(tempChannel, url)
+
+        showBannerMessage(
+            message = getString(R.string.msg_cast_playing, displayTitle),
+            isError = false,
+            autoHideMs = BANNER_HIDE_DELAY_MS
+        )
+    }
+
     private fun playArchiveStream(channel: Channel, archiveUrl: String, programTitle: String) {
+        cancelPendingZap()
         currentChannel = channel
         isArchiveMode = true
+        isCastMode = false
         archiveTitle = programTitle
         retryCount = 0
         isRetryPending = false
         hasTerminalPlaybackError = false
         mainHandler.removeCallbacks(retryPlaybackRunnable)
 
+        applyChannelAudioSettings(channel.url)
         prepareUrl(channel, archiveUrl)
         showBannerMessage(
             message = getString(R.string.msg_archive_playing, programTitle),
@@ -1668,7 +2024,7 @@ class MainActivity : AppCompatActivity() {
                 streamUrl.contains(".m3u8", ignoreCase = true)
 
             val mediaItemBuilder = MediaItem.Builder().setUri(uri)
-            if (isHls && !isArchiveMode) {
+            if (isHls && !isArchiveMode && !isCastMode) {
                 mediaItemBuilder.setLiveConfiguration(
                     MediaItem.LiveConfiguration.Builder()
                         .setTargetOffsetMs(4_500L)
@@ -1750,23 +2106,62 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun switchChannel(delta: Int) {
+    private fun switchChannel(delta: Int, immediate: Boolean = false) {
         val list = currentPlaybackList.ifEmpty { visibleChannels }
         if (list.isEmpty()) return
 
-        val currentIdx = list.indexOfFirst { it.url == currentChannel?.url }
+        val baseChannel = pendingZapChannel ?: currentChannel
+        val currentIdx = list.indexOfFirst { it.url == baseChannel?.url }
         val nextIdx = if (currentIdx < 0) {
             0
         } else {
             (currentIdx + delta + list.size) % list.size
         }
+        val target = list[nextIdx]
 
-        playChannel(list[nextIdx], recordPrevious = true, showBanner = true)
+        if (immediate) {
+            cancelPendingZap()
+            playChannel(target, recordPrevious = true, showBanner = true)
+            return
+        }
+
+        // Instant Zapping Debounce (450ms): update floating OSD immediately, debounce ExoPlayer load
+        if (pendingZapChannel == null) {
+            zapOriginChannel = currentChannel
+        }
+        pendingZapChannel = target
+        showChannelPreviewBanner(target)
+
+        mainHandler.removeCallbacks(zapCommitRunnable)
+        mainHandler.postDelayed(zapCommitRunnable, ZAP_DEBOUNCE_MS)
+    }
+
+    private fun commitPendingZap() {
+        val target = pendingZapChannel ?: return
+        val origin = zapOriginChannel
+        pendingZapChannel = null
+        zapOriginChannel = null
+        mainHandler.removeCallbacks(zapCommitRunnable)
+
+        if (target.url == currentChannel?.url && !isCastMode) {
+            return
+        }
+        if (origin != null && origin.url != target.url && !isCastMode) {
+            previousChannel = origin
+        }
+        playChannel(target, recordPrevious = false, showBanner = true)
+    }
+
+    private fun cancelPendingZap() {
+        mainHandler.removeCallbacks(zapCommitRunnable)
+        pendingZapChannel = null
+        zapOriginChannel = null
     }
 
     private fun recallPreviousChannel() {
+        cancelPendingZap()
         val target = previousChannel ?: return
-        if (target.url == currentChannel?.url) return
+        if (target.url == currentChannel?.url && !isCastMode) return
         playChannel(target, recordPrevious = true, showBanner = true)
     }
 
@@ -1781,11 +2176,20 @@ class MainActivity : AppCompatActivity() {
         MenuDialogs.showListMenu(
             activity = this,
             title = channel.name,
+            titleIconRes = R.drawable.ic_tv,
             options = listOf(
                 MenuDialogs.MenuOption(
                     title = favLabel,
                     iconRes = if (isFav) R.drawable.ic_star_filled else R.drawable.ic_star_outline,
                     onClick = { toggleChannelFavorite(channel, position) }
+                ),
+                MenuDialogs.MenuOption(
+                    title = getString(R.string.ctx_quick_controls),
+                    iconRes = R.drawable.ic_play,
+                    onClick = {
+                        closeDrawer()
+                        showDvrOverlay(focusPlayPause = false, focusQuickChips = true)
+                    }
                 ),
                 MenuDialogs.MenuOption(
                     title = getString(R.string.ctx_epg_archive),
@@ -1843,7 +2247,7 @@ class MainActivity : AppCompatActivity() {
                     when {
                         isLive -> {
                             closeDrawer()
-                            if (currentChannel?.url == channel.url) {
+                            if (currentChannel?.url == channel.url && !isCastMode) {
                                 returnToLive()
                             } else {
                                 playChannel(channel, recordPrevious = true, showBanner = true)
@@ -1871,6 +2275,7 @@ class MainActivity : AppCompatActivity() {
         MenuDialogs.showListMenu(
             activity = this,
             title = "${channel.name} — ${getString(R.string.epg_archive_title)}",
+            titleIconRes = R.drawable.ic_archive,
             options = options,
             initialFocusIndex = currentIndex
         )
@@ -1879,6 +2284,8 @@ class MainActivity : AppCompatActivity() {
     private fun toggleChannelFavorite(channel: Channel, position: Int) {
         val nowFavorite = preferencesManager.toggleFavorite(channel.url)
         val updatedFavorites = preferencesManager.getFavoriteUrls()
+
+        rebuildVisibleChannelsAndCategories()
 
         if (browsingCategoryKey == KEY_FAVORITES) {
             updateBrowsingChannels(KEY_FAVORITES)
@@ -1937,8 +2344,10 @@ class MainActivity : AppCompatActivity() {
             activity = this,
             channels = visibleChannels,
             logoLoader = logoLoader,
+            epgManager = epgManager,
             playingUrl = currentChannel?.url,
             favoriteUrls = preferencesManager.getFavoriteUrls(),
+            largeText = preferencesManager.isLargeTextEnabled(),
             onChannelSelected = { channel ->
                 activeCategoryKey = KEY_ALL
                 currentPlaybackList = visibleChannels
@@ -1951,32 +2360,32 @@ class MainActivity : AppCompatActivity() {
     private fun openSettingsDialog(initialFocusIndex: Int = 0) {
         val aspectLabel = aspectRatioLabel(preferencesManager.getAspectRatioMode())
         val qualityLabel = videoQualityLabel(preferencesManager.getMaxVideoHeight())
-        val boostDb = preferencesManager.getAudioBoostDb()
-        val boostLabel = if (boostDb > 0) "+$boostDb dB" else getString(R.string.boost_off)
+        val curUrl = currentChannel?.url
+        val effectiveBoost = preferencesManager.getEffectiveAudioBoostDb(curUrl)
+        val trimPct = preferencesManager.getChannelVolumeTrimPercent(curUrl)
+        val boostLabel = when {
+            effectiveBoost > 0 && trimPct < 100 -> "+$effectiveBoost dB · $trimPct%"
+            effectiveBoost > 0 -> "+$effectiveBoost dB"
+            trimPct < 100 -> "$trimPct%"
+            else -> getString(R.string.boost_off)
+        }
         val dimmerPct = preferencesManager.getNightDimmerPercent()
         val dimmerLabel = if (dimmerPct > 0) "$dimmerPct%" else getString(R.string.dimmer_off)
-        val bufferLabel = bufferModeLabel(preferencesManager.getBufferMode())
-        val statsLabel = if (preferencesManager.isStatsEnabled()) {
-            getString(R.string.state_on)
+        val textSizeLabel = if (preferencesManager.isLargeTextEnabled()) {
+            getString(R.string.text_size_large)
         } else {
-            getString(R.string.state_off)
+            getString(R.string.text_size_standard)
         }
+        val bufferLabel = bufferModeLabel(preferencesManager.getBufferMode())
+        val statsEnabled = preferencesManager.isStatsEnabled()
         val webRemoteLabel = if (preferencesManager.isWebRemoteEnabled()) {
             WebRemoteServer.getLocalIpAddress()?.let { "$it:${WebRemoteServer.DEFAULT_PORT}" }
                 ?: getString(R.string.state_on)
         } else {
             getString(R.string.state_off)
         }
-        val bootLabel = if (preferencesManager.isLaunchOnBootEnabled()) {
-            getString(R.string.state_on)
-        } else {
-            getString(R.string.state_off)
-        }
-        val introLabel = if (preferencesManager.isIntroEnabled()) {
-            getString(R.string.state_on)
-        } else {
-            getString(R.string.state_off)
-        }
+        val bootEnabled = preferencesManager.isLaunchOnBootEnabled()
+        val introEnabled = preferencesManager.isIntroEnabled()
         val hiddenCatCount = preferencesManager.getHiddenCategories().size
         val m3uCount = preferencesManager.getCustomM3uUrls().size
         val hiddenCount = preferencesManager.getHiddenChannelUrls().size
@@ -1990,7 +2399,7 @@ class MainActivity : AppCompatActivity() {
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_dvr_controls),
                     iconRes = R.drawable.ic_play,
-                    onClick = { showDvrOverlay(focusPlayPause = true) }
+                    onClick = { showDvrOverlay(focusPlayPause = false, focusQuickChips = true) }
                 ),
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_epg_archive),
@@ -2039,6 +2448,12 @@ class MainActivity : AppCompatActivity() {
                     onClick = { openNightDimmerDialog() }
                 ),
                 MenuDialogs.MenuOption(
+                    title = getString(R.string.settings_text_size),
+                    value = textSizeLabel,
+                    iconRes = R.drawable.ic_text_size,
+                    onClick = { openTextSizeDialog() }
+                ),
+                MenuDialogs.MenuOption(
                     title = getString(R.string.settings_buffer_mode),
                     value = bufferLabel,
                     iconRes = R.drawable.ic_buffer,
@@ -2052,33 +2467,33 @@ class MainActivity : AppCompatActivity() {
                 ),
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_stats),
-                    value = statsLabel,
+                    toggleState = statsEnabled,
                     iconRes = R.drawable.ic_stats,
                     onClick = {
                         val next = !preferencesManager.isStatsEnabled()
                         preferencesManager.setStatsEnabled(next)
                         applyStatsVisibility(next)
-                        openSettingsDialog(initialFocusIndex = 11)
-                    }
-                ),
-                MenuDialogs.MenuOption(
-                    title = getString(R.string.settings_launch_on_boot),
-                    value = bootLabel,
-                    iconRes = R.drawable.ic_power,
-                    onClick = {
-                        val next = !preferencesManager.isLaunchOnBootEnabled()
-                        preferencesManager.setLaunchOnBootEnabled(next)
                         openSettingsDialog(initialFocusIndex = 12)
                     }
                 ),
                 MenuDialogs.MenuOption(
+                    title = getString(R.string.settings_launch_on_boot),
+                    toggleState = bootEnabled,
+                    iconRes = R.drawable.ic_power,
+                    onClick = {
+                        val next = !preferencesManager.isLaunchOnBootEnabled()
+                        preferencesManager.setLaunchOnBootEnabled(next)
+                        openSettingsDialog(initialFocusIndex = 13)
+                    }
+                ),
+                MenuDialogs.MenuOption(
                     title = getString(R.string.settings_intro),
-                    value = introLabel,
+                    toggleState = introEnabled,
                     iconRes = R.drawable.ic_play,
                     onClick = {
                         val next = !preferencesManager.isIntroEnabled()
                         preferencesManager.setIntroEnabled(next)
-                        openSettingsDialog(initialFocusIndex = 13)
+                        openSettingsDialog(initialFocusIndex = 14)
                     }
                 ),
                 MenuDialogs.MenuOption(
@@ -2126,6 +2541,45 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun openTextSizeDialog() {
+        val isLarge = preferencesManager.isLargeTextEnabled()
+        MenuDialogs.showListMenu(
+            activity = this,
+            title = getString(R.string.settings_text_size),
+            titleIconRes = R.drawable.ic_text_size,
+            options = listOf(
+                MenuDialogs.MenuOption(
+                    title = getString(R.string.text_size_standard),
+                    iconRes = if (!isLarge) R.drawable.ic_check else 0,
+                    isSelected = !isLarge,
+                    onClick = {
+                        preferencesManager.setLargeTextEnabled(false)
+                        applyTextSizeScale(false)
+                        showBannerMessage(
+                            message = "${getString(R.string.settings_text_size)}: ${getString(R.string.text_size_standard)}",
+                            isError = false,
+                            autoHideMs = 2_500L
+                        )
+                    }
+                ),
+                MenuDialogs.MenuOption(
+                    title = getString(R.string.text_size_large),
+                    iconRes = if (isLarge) R.drawable.ic_check else 0,
+                    isSelected = isLarge,
+                    onClick = {
+                        preferencesManager.setLargeTextEnabled(true)
+                        applyTextSizeScale(true)
+                        showBannerMessage(
+                            message = "${getString(R.string.settings_text_size)}: ${getString(R.string.text_size_large)}",
+                            isError = false,
+                            autoHideMs = 2_500L
+                        )
+                    }
+                )
+            )
+        )
+    }
+
     private fun openQrRemoteDialog() {
         MenuDialogs.showQrRemoteDialog(
             activity = this,
@@ -2140,22 +2594,112 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openAudioBoostDialog() {
-        val current = preferencesManager.getAudioBoostDb()
-        val choices = listOf(
+        val ch = currentChannel
+        val chUrl = ch?.url
+        val globalDb = preferencesManager.getAudioBoostDb()
+        val channelOverride = preferencesManager.getChannelAudioBoostOverride(chUrl)
+        val trimPct = preferencesManager.getChannelVolumeTrimPercent(chUrl)
+
+        val options = ArrayList<MenuDialogs.MenuOption>()
+        val boostChoices = listOf(
             0 to getString(R.string.boost_off),
             3 to "+3 dB",
             6 to "+6 dB",
             9 to "+9 dB"
         )
-        MenuDialogs.showListMenu(
-            activity = this,
-            title = getString(R.string.settings_audio_boost),
-            options = choices.map { (db, label) ->
+
+        if (ch != null && chUrl != null) {
+            options.add(
+                MenuDialogs.MenuOption(
+                    title = "${getString(R.string.audio_header_channel_boost)} (${ch.name})",
+                    isHeader = true
+                )
+            )
+            val globalLabel = if (globalDb > 0) "+$globalDb dB" else getString(R.string.boost_off)
+            options.add(
+                MenuDialogs.MenuOption(
+                    title = getString(R.string.audio_use_global, globalLabel),
+                    iconRes = if (channelOverride == null) R.drawable.ic_check else 0,
+                    isSelected = channelOverride == null,
+                    onClick = {
+                        preferencesManager.setChannelAudioBoostOverride(chUrl, null)
+                        applyChannelAudioSettings(chUrl)
+                        showBannerMessage(
+                            message = "${ch.name}: $globalLabel",
+                            isError = false,
+                            autoHideMs = 2_200L
+                        )
+                    }
+                )
+            )
+            for ((db, label) in boostChoices) {
+                val selected = channelOverride == db
+                options.add(
+                    MenuDialogs.MenuOption(
+                        title = label,
+                        iconRes = if (selected) R.drawable.ic_check else 0,
+                        isSelected = selected,
+                        onClick = {
+                            preferencesManager.setChannelAudioBoostOverride(chUrl, db)
+                            applyChannelAudioSettings(chUrl)
+                            showBannerMessage(
+                                message = "${ch.name}: $label",
+                                isError = false,
+                                autoHideMs = 2_200L
+                            )
+                        }
+                    )
+                )
+            }
+
+            options.add(
+                MenuDialogs.MenuOption(
+                    title = getString(R.string.audio_header_channel_trim),
+                    isHeader = true
+                )
+            )
+            val trimChoices = listOf(
+                100 to getString(R.string.audio_trim_100),
+                85 to getString(R.string.audio_trim_85),
+                70 to getString(R.string.audio_trim_70)
+            )
+            for ((pct, label) in trimChoices) {
+                val selected = trimPct == pct
+                options.add(
+                    MenuDialogs.MenuOption(
+                        title = label,
+                        iconRes = if (selected) R.drawable.ic_check else 0,
+                        isSelected = selected,
+                        onClick = {
+                            preferencesManager.setChannelVolumeTrimPercent(chUrl, pct)
+                            applyChannelAudioSettings(chUrl)
+                            showBannerMessage(
+                                message = "${ch.name}: $pct%",
+                                isError = false,
+                                autoHideMs = 2_200L
+                            )
+                        }
+                    )
+                )
+            }
+        }
+
+        options.add(
+            MenuDialogs.MenuOption(
+                title = getString(R.string.audio_header_global_boost),
+                isHeader = true
+            )
+        )
+        for ((db, label) in boostChoices) {
+            val selected = globalDb == db
+            options.add(
                 MenuDialogs.MenuOption(
                     title = label,
-                    isSelected = db == current,
+                    iconRes = if (selected) R.drawable.ic_check else 0,
+                    isSelected = selected,
                     onClick = {
-                        applyAudioBoostDb(db)
+                        preferencesManager.setAudioBoostDb(db)
+                        applyChannelAudioSettings(chUrl)
                         showBannerMessage(
                             message = "${getString(R.string.settings_audio_boost)}: $label",
                             isError = false,
@@ -2163,7 +2707,14 @@ class MainActivity : AppCompatActivity() {
                         )
                     }
                 )
-            }
+            )
+        }
+
+        MenuDialogs.showListMenu(
+            activity = this,
+            title = getString(R.string.settings_audio_boost),
+            titleIconRes = R.drawable.ic_volume,
+            options = options
         )
     }
 
@@ -2178,9 +2729,11 @@ class MainActivity : AppCompatActivity() {
         MenuDialogs.showListMenu(
             activity = this,
             title = getString(R.string.settings_night_dimmer),
+            titleIconRes = R.drawable.ic_moon,
             options = choices.map { (pct, label) ->
                 MenuDialogs.MenuOption(
                     title = label,
+                    iconRes = if (pct == current) R.drawable.ic_check else 0,
                     isSelected = pct == current,
                     onClick = {
                         preferencesManager.setNightDimmerPercent(pct)
@@ -2206,12 +2759,12 @@ class MainActivity : AppCompatActivity() {
 
         val hidden = preferencesManager.getHiddenCategories()
         val options = catList.mapIndexed { idx, catName ->
-            val isHidden = hidden.contains(catName)
+            val isVisible = !hidden.contains(catName)
             MenuDialogs.MenuOption(
                 title = catName,
-                value = if (isHidden) getString(R.string.state_off) else getString(R.string.state_on),
-                iconRes = if (isHidden) R.drawable.ic_eye_off else R.drawable.ic_check,
-                isSelected = !isHidden,
+                toggleState = isVisible,
+                iconRes = if (isVisible) R.drawable.ic_tv else R.drawable.ic_eye_off,
+                isSelected = isVisible,
                 onClick = {
                     preferencesManager.toggleHiddenCategory(catName)
                     rebuildVisibleChannelsAndCategories()
@@ -2224,6 +2777,7 @@ class MainActivity : AppCompatActivity() {
         MenuDialogs.showListMenu(
             activity = this,
             title = getString(R.string.settings_hide_categories),
+            titleIconRes = R.drawable.ic_eye_off,
             options = options,
             initialFocusIndex = focusIndex
         )
@@ -2240,9 +2794,11 @@ class MainActivity : AppCompatActivity() {
         MenuDialogs.showListMenu(
             activity = this,
             title = getString(R.string.settings_aspect_ratio),
+            titleIconRes = R.drawable.ic_aspect,
             options = modes.map { (mode, label) ->
                 MenuDialogs.MenuOption(
                     title = label,
+                    iconRes = if (mode == current) R.drawable.ic_check else 0,
                     isSelected = mode == current,
                     onClick = {
                         preferencesManager.setAspectRatioMode(mode)
@@ -2270,9 +2826,11 @@ class MainActivity : AppCompatActivity() {
         MenuDialogs.showListMenu(
             activity = this,
             title = getString(R.string.settings_quality),
+            titleIconRes = R.drawable.ic_quality,
             options = qualities.map { (height, label) ->
                 MenuDialogs.MenuOption(
                     title = label,
+                    iconRes = if (height == current) R.drawable.ic_check else 0,
                     isSelected = height == current,
                     onClick = {
                         preferencesManager.setMaxVideoHeight(height)
@@ -2297,9 +2855,11 @@ class MainActivity : AppCompatActivity() {
         MenuDialogs.showListMenu(
             activity = this,
             title = getString(R.string.settings_buffer_mode),
+            titleIconRes = R.drawable.ic_buffer,
             options = modes.map { (mode, label) ->
                 MenuDialogs.MenuOption(
                     title = label,
+                    iconRes = if (mode == current) R.drawable.ic_check else 0,
                     isSelected = mode == current,
                     onClick = {
                         if (mode != current) {
@@ -2350,10 +2910,12 @@ class MainActivity : AppCompatActivity() {
 
                 val trackGroup = group.mediaTrackGroup
                 val trackIndex = i
+                val isSel = group.isTrackSelected(i)
                 options.add(
                     MenuDialogs.MenuOption(
                         title = title,
-                        isSelected = group.isTrackSelected(i),
+                        iconRes = if (isSel) R.drawable.ic_check else 0,
+                        isSelected = isSel,
                         onClick = {
                             val updated = selector.buildUponParameters()
                                 .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
@@ -2395,6 +2957,7 @@ class MainActivity : AppCompatActivity() {
                 textOptions.add(
                     MenuDialogs.MenuOption(
                         title = title,
+                        iconRes = if (selected) R.drawable.ic_check else 0,
                         isSelected = selected,
                         onClick = {
                             val updated = selector.buildUponParameters()
@@ -2409,10 +2972,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val subsOffSelected = textDisabled || !anyTextSelected
         options.add(
             MenuDialogs.MenuOption(
                 title = getString(R.string.subtitles_off),
-                isSelected = textDisabled || !anyTextSelected,
+                iconRes = if (subsOffSelected) R.drawable.ic_check else 0,
+                isSelected = subsOffSelected,
                 onClick = {
                     val updated = selector.buildUponParameters()
                         .clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -2427,6 +2992,7 @@ class MainActivity : AppCompatActivity() {
         MenuDialogs.showListMenu(
             activity = this,
             title = getString(R.string.settings_audio_subtitles),
+            titleIconRes = R.drawable.ic_subtitles,
             options = options
         )
     }
@@ -2484,6 +3050,7 @@ class MainActivity : AppCompatActivity() {
         MenuDialogs.showListMenu(
             activity = this,
             title = getString(R.string.m3u_manager_title),
+            titleIconRes = R.drawable.ic_playlist,
             options = options
         )
     }
@@ -2539,6 +3106,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openDrawer() {
         if (isDrawerOpen) return
+        cancelPendingZap()
         hideDvrOverlay()
         clearNumberEntry()
         hideBannerImmediate()
@@ -2554,11 +3122,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         browsingCategoryKey = initialCatKey
-        categoryAdapter.submitList(categories, browsingCategoryKey)
+        rebuildVisibleChannelsAndCategories()
         updateBrowsingChannels(browsingCategoryKey)
 
-        drawerContainer.visibility = View.VISIBLE
         isDrawerOpen = true
+        TvFocusAnimator.animateSlideInFromLeft(drawerContainer, drawerScrim)
 
         val catIndex = categoryAdapter.indexOfKey(browsingCategoryKey).coerceAtLeast(0)
         (rvCategories.layoutManager as? LinearLayoutManager)?.scrollToPosition(catIndex)
@@ -2575,8 +3143,8 @@ class MainActivity : AppCompatActivity() {
         if (!isDrawerOpen) return
         isDrawerOpen = false
         lastBackPressTime = 0L
-        drawerContainer.visibility = View.GONE
         currentFocus?.clearFocus()
+        TvFocusAnimator.animateSlideOutToLeft(drawerContainer, drawerScrim)
     }
 
     private fun moveFocusToChannelsColumn() {
@@ -2608,13 +3176,34 @@ class MainActivity : AppCompatActivity() {
         recyclerView.post {
             val holder = recyclerView.findViewHolderForAdapterPosition(targetPos)
             if (holder != null) {
-                holder.itemView.requestFocus()
+                requestFocusOnHolder(holder)
             } else {
                 recyclerView.scrollToPosition(targetPos)
                 recyclerView.post {
-                    recyclerView.findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus()
+                    recyclerView.findViewHolderForAdapterPosition(targetPos)?.let {
+                        requestFocusOnHolder(it)
+                    }
                 }
             }
+        }
+    }
+
+    private fun requestFocusOnHolder(holder: RecyclerView.ViewHolder) {
+        val target = holder.itemView.findViewById<View>(R.id.categoryRowCard) ?: holder.itemView
+        target.requestFocus()
+    }
+
+    private fun smoothCenterRecyclerViewChild(recyclerView: RecyclerView, position: Int) {
+        val holder = recyclerView.findViewHolderForAdapterPosition(position) ?: return
+        val child = holder.itemView
+        val rvHeight = recyclerView.height
+        if (rvHeight <= 0) return
+        val childCenter = (child.top + child.bottom) / 2
+        val targetCenter = rvHeight / 2
+        val dy = childCenter - targetCenter
+        val thresholdPx = (28 * resources.displayMetrics.density).toInt()
+        if (kotlin.math.abs(dy) > thresholdPx) {
+            recyclerView.smoothScrollBy(0, dy)
         }
     }
 
@@ -2663,7 +3252,7 @@ class MainActivity : AppCompatActivity() {
             return super.dispatchKeyEvent(event)
         }
 
-        // Global media keys toggle/operate the Timeshift/DVR overlay bar
+        // Global media keys operate unified Quick Controls + Timeshift/DVR bar
         if (!isDrawerOpen && event.action == KeyEvent.ACTION_DOWN) {
             when (keyCode) {
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
@@ -2676,7 +3265,7 @@ class MainActivity : AppCompatActivity() {
                             p.playWhenReady = false
                             p.pause()
                         }
-                        showDvrOverlay(focusPlayPause = true)
+                        showDvrOverlay(focusPlayPause = true, focusQuickChips = false)
                     }
                     return true
                 }
@@ -2686,7 +3275,7 @@ class MainActivity : AppCompatActivity() {
                             p.playWhenReady = true
                             p.play()
                         }
-                        showDvrOverlay(focusPlayPause = true)
+                        showDvrOverlay(focusPlayPause = true, focusQuickChips = false)
                     }
                     return true
                 }
@@ -2701,22 +3290,28 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // DVR bar open: allow D-pad Left/Right/OK inside DVR buttons, reset auto-hide timer
+        // Quick Controls + DVR Bar open: allow full Left/Right/Up/Down inside the bar
         if (isDvrVisible) {
             if (event.action == KeyEvent.ACTION_DOWN) {
-                scheduleDvrAutoHide()
-                if (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_INFO) {
+                    if (event.repeatCount == 0) hideDvrOverlay()
                     return true
                 }
+                scheduleDvrAutoHide()
             }
             return super.dispatchKeyEvent(event)
         }
 
+        // Floating 2-Pane Drawer open
         if (isDrawerOpen) {
             if (event.action == KeyEvent.ACTION_DOWN) {
+                val focus = currentFocus
                 when (keyCode) {
                     KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        if (isFocusInside(rvCategories)) {
+                        if (isFocusInside(rvCategories) ||
+                            focus === btnDrawerRefresh ||
+                            focus === btnDrawerSettings
+                        ) {
                             moveFocusToChannelsColumn()
                         }
                         return true
@@ -2728,26 +3323,58 @@ class MainActivity : AppCompatActivity() {
                         return true
                     }
                     KeyEvent.KEYCODE_DPAD_UP -> {
-                        if (isFocusInside(rvCategories)) {
-                            if (focusedAdapterPosition(rvCategories) == 0) return true
-                        } else if (isFocusInside(rvChannels)) {
-                            if (focusedAdapterPosition(rvChannels) == 0) return true
-                        } else {
-                            restoreDrawerFocus()
-                            return true
+                        when {
+                            focus === btnDrawerSettings -> {
+                                btnDrawerRefresh.requestFocus()
+                                return true
+                            }
+                            focus === btnDrawerRefresh -> {
+                                val lastCat = (categoryAdapter.itemCount - 1).coerceAtLeast(0)
+                                focusRecyclerViewPosition(rvCategories, lastCat)
+                                return true
+                            }
+                            isFocusInside(rvCategories) -> {
+                                if (focusedAdapterPosition(rvCategories) == 0) return true
+                            }
+                            isFocusInside(rvChannels) -> {
+                                if (focusedAdapterPosition(rvChannels) == 0) return true
+                            }
+                            else -> {
+                                restoreDrawerFocus()
+                                return true
+                            }
                         }
                     }
                     KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        if (isFocusInside(rvCategories)) {
-                            val last = (categoryAdapter.itemCount - 1).coerceAtLeast(0)
-                            if (focusedAdapterPosition(rvCategories) >= last) return true
-                        } else if (isFocusInside(rvChannels)) {
-                            val last = (channelAdapter.itemCount - 1).coerceAtLeast(0)
-                            if (focusedAdapterPosition(rvChannels) >= last) return true
-                        } else {
-                            restoreDrawerFocus()
-                            return true
+                        when {
+                            focus === btnDrawerSettings -> return true
+                            focus === btnDrawerRefresh -> {
+                                btnDrawerSettings.requestFocus()
+                                return true
+                            }
+                            isFocusInside(rvCategories) -> {
+                                val last = (categoryAdapter.itemCount - 1).coerceAtLeast(0)
+                                if (focusedAdapterPosition(rvCategories) >= last) {
+                                    btnDrawerRefresh.requestFocus()
+                                    return true
+                                }
+                            }
+                            isFocusInside(rvChannels) -> {
+                                val last = (channelAdapter.itemCount - 1).coerceAtLeast(0)
+                                if (focusedAdapterPosition(rvChannels) >= last) return true
+                            }
+                            else -> {
+                                restoreDrawerFocus()
+                                return true
+                            }
                         }
+                    }
+                    KeyEvent.KEYCODE_MENU -> {
+                        if (event.repeatCount == 0) {
+                            closeDrawer()
+                            showDvrOverlay(focusPlayPause = false, focusQuickChips = true)
+                        }
+                        return true
                     }
                 }
             }
@@ -2761,14 +3388,14 @@ class MainActivity : AppCompatActivity() {
                 KeyEvent.KEYCODE_CHANNEL_UP,
                 KeyEvent.KEYCODE_PAGE_UP -> {
                     clearNumberEntry()
-                    switchChannel(delta = 1)
+                    switchChannel(delta = 1, immediate = false)
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_DOWN,
                 KeyEvent.KEYCODE_CHANNEL_DOWN,
                 KeyEvent.KEYCODE_PAGE_DOWN -> {
                     clearNumberEntry()
-                    switchChannel(delta = -1)
+                    switchChannel(delta = -1, immediate = false)
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_CENTER,
@@ -2776,7 +3403,9 @@ class MainActivity : AppCompatActivity() {
                 KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                     if (event.repeatCount == 0) {
                         suppressNextKeyUpCode = keyCode
-                        if (numberBuffer.isNotEmpty()) {
+                        if (pendingZapChannel != null) {
+                            commitPendingZap()
+                        } else if (numberBuffer.isNotEmpty()) {
                             commitNumberEntry()
                         } else {
                             openDrawer()
@@ -2798,16 +3427,21 @@ class MainActivity : AppCompatActivity() {
                     }
                     return true
                 }
-                KeyEvent.KEYCODE_MENU,
-                KeyEvent.KEYCODE_SETTINGS -> {
+                KeyEvent.KEYCODE_MENU -> {
                     if (event.repeatCount == 0) {
-                        openSettingsDialog()
+                        showDvrOverlay(focusPlayPause = false, focusQuickChips = true)
                     }
                     return true
                 }
                 KeyEvent.KEYCODE_INFO -> {
                     if (event.repeatCount == 0) {
-                        showChannelInfoBanner(errorMessage = null, autoHideMs = BANNER_HIDE_DELAY_MS)
+                        showDvrOverlay(focusPlayPause = false, focusQuickChips = true)
+                    }
+                    return true
+                }
+                KeyEvent.KEYCODE_SETTINGS -> {
+                    if (event.repeatCount == 0) {
+                        openSettingsDialog()
                     }
                     return true
                 }
@@ -2880,6 +3514,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleDigitInput(digit: Int) {
+        cancelPendingZap()
         if (numberBuffer.length >= MAX_CHANNEL_DIGITS) {
             numberBuffer.clear()
         }
@@ -2928,9 +3563,15 @@ class MainActivity : AppCompatActivity() {
         tvNumberEntry.visibility = View.GONE
     }
 
+    private fun showChannelPreviewBanner(channel: Channel) {
+        populateBannerChannelHeader(channel, isPreview = true)
+        tvBannerMessage.visibility = View.GONE
+        displayBanner(BANNER_HIDE_DELAY_MS)
+    }
+
     private fun showChannelInfoBanner(errorMessage: String?, autoHideMs: Long?) {
         val channel = currentChannel ?: return
-        populateBannerChannelHeader(channel)
+        populateBannerChannelHeader(channel, isPreview = false)
 
         if (errorMessage != null) {
             tvBannerMessage.text = errorMessage
@@ -2946,10 +3587,9 @@ class MainActivity : AppCompatActivity() {
     private fun showBannerMessage(message: String, isError: Boolean, autoHideMs: Long?) {
         val channel = currentChannel
         if (channel != null && !isDrawerOpen && !isDvrVisible) {
-            populateBannerChannelHeader(channel)
+            populateBannerChannelHeader(channel, isPreview = false)
         } else {
             bannerChannelHeader.visibility = View.GONE
-            bannerMetaRow.visibility = View.GONE
             epgContainer.visibility = View.GONE
         }
 
@@ -2965,38 +3605,91 @@ class MainActivity : AppCompatActivity() {
         displayBanner(autoHideMs)
     }
 
-    private fun populateBannerChannelHeader(channel: Channel) {
+    private fun populateBannerChannelHeader(channel: Channel, isPreview: Boolean) {
         val list = currentPlaybackList.ifEmpty { visibleChannels }
-        val number = (list.indexOfFirst { it.url == channel.url }.takeIf { it >= 0 }
-            ?: visibleChannels.indexOfFirst { it.url == channel.url }.coerceAtLeast(0)) + 1
+        val number = if (isCastMode && !isPreview) {
+            0
+        } else {
+            (list.indexOfFirst { it.url == channel.url }.takeIf { it >= 0 }
+                ?: visibleChannels.indexOfFirst { it.url == channel.url }.coerceAtLeast(0)) + 1
+        }
 
         bannerChannelHeader.visibility = View.VISIBLE
         bannerMetaRow.visibility = View.VISIBLE
-        tvBannerNumber.text = number.toString()
+        tvBannerNumber.text = if (number > 0) number.toString() else "C"
+        logoLoader.load(channel.logo, ivBannerLogo, tvBannerNumber)
+
+        val hasLogo = !channel.logo.isNullOrBlank()
+        if (number > 0 && hasLogo) {
+            tvBannerNumberPill.text = "#$number"
+            tvBannerNumberPill.visibility = View.VISIBLE
+        } else {
+            tvBannerNumberPill.visibility = View.GONE
+        }
+
         tvBannerName.text = channel.name
         tvBannerCategory.text = channel.category
         ivBannerFavorite.visibility =
-            if (preferencesManager.isFavorite(channel.url)) View.VISIBLE else View.GONE
+            if (!isCastMode && preferencesManager.isFavorite(channel.url)) View.VISIBLE else View.GONE
 
-        refreshLiveBannerMetadata()
+        refreshLiveBannerMetadata(targetChannel = channel, isPreview = isPreview)
     }
 
-    private fun refreshLiveBannerMetadata() {
-        val channel = currentChannel ?: return
+    private fun refreshLiveBannerMetadata(
+        targetChannel: Channel? = pendingZapChannel ?: currentChannel,
+        isPreview: Boolean = pendingZapChannel != null
+    ) {
+        val channel = targetChannel ?: return
         tvBannerClock.text = formatClock(System.currentTimeMillis())
 
-        if (!currentResolutionBadge.isNullOrEmpty()) {
+        when {
+            isCastMode && !isPreview -> {
+                pillBannerLive.setBackgroundResource(R.drawable.bg_meta_badge)
+                ivBannerLiveDot.visibility = View.GONE
+                tvBannerLiveText.text = getString(R.string.epg_tag_cast)
+                tvBannerLiveText.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+            }
+            isArchiveMode && !isPreview -> {
+                pillBannerLive.setBackgroundResource(R.drawable.bg_meta_badge)
+                ivBannerLiveDot.visibility = View.GONE
+                tvBannerLiveText.text = getString(R.string.epg_tag_archive)
+                tvBannerLiveText.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+            }
+            else -> {
+                pillBannerLive.setBackgroundResource(R.drawable.bg_pill_live)
+                ivBannerLiveDot.visibility = View.VISIBLE
+                tvBannerLiveText.text = getString(R.string.epg_tag_live)
+                tvBannerLiveText.setTextColor(ContextCompat.getColor(this, R.color.live_red))
+            }
+        }
+
+        if (!isPreview && !currentResolutionBadge.isNullOrEmpty()) {
             tvBannerResolution.text = currentResolutionBadge
             tvBannerResolution.visibility = View.VISIBLE
         } else {
             tvBannerResolution.visibility = View.GONE
         }
 
-        if (!currentAudioBadge.isNullOrEmpty()) {
+        if (!isPreview && !currentAudioBadge.isNullOrEmpty()) {
             tvBannerAudio.text = currentAudioBadge
             tvBannerAudio.visibility = View.VISIBLE
         } else {
             tvBannerAudio.visibility = View.GONE
+        }
+
+        val boostDb = preferencesManager.getEffectiveAudioBoostDb(channel.url)
+        val trimPct = preferencesManager.getChannelVolumeTrimPercent(channel.url)
+        val boostText = when {
+            boostDb > 0 && trimPct < 100 -> "+$boostDb dB · $trimPct%"
+            boostDb > 0 -> "+$boostDb dB"
+            trimPct < 100 -> "$trimPct%"
+            else -> null
+        }
+        if (boostText != null) {
+            tvBannerBoost.text = boostText
+            tvBannerBoost.visibility = View.VISIBLE
+        } else {
+            tvBannerBoost.visibility = View.GONE
         }
 
         val nowMs = System.currentTimeMillis()
@@ -3033,7 +3726,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun displayBanner(autoHideMs: Long?) {
         mainHandler.removeCallbacks(hideBannerRunnable)
-        channelBanner.visibility = View.VISIBLE
+        TvFocusAnimator.animateGlideUpIn(channelBanner, bottomScrim)
         if (autoHideMs != null) {
             mainHandler.postDelayed(hideBannerRunnable, autoHideMs)
         }
@@ -3041,7 +3734,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun hideBannerImmediate() {
         mainHandler.removeCallbacks(hideBannerRunnable)
-        channelBanner.visibility = View.GONE
+        TvFocusAnimator.hideImmediate(
+            view = channelBanner,
+            scrim = bottomScrim,
+            keepScrimVisible = isDvrVisible
+        )
     }
 
     private fun updateKeepScreenOn(keepOn: Boolean) {
@@ -3063,7 +3760,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PLAYLIST_URL =
             "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/channels.json"
-        private const val DEFAULT_USER_AGENT = "CurlyPlay/2.3 (Android TV; ExoPlayer)"
+        private const val DEFAULT_USER_AGENT = "CurlyPlay/2.4 (Android TV; ExoPlayer)"
 
         private const val HTTP_CONNECT_TIMEOUT_MS = 6_000
         private const val HTTP_READ_TIMEOUT_MS = 8_000
@@ -3072,6 +3769,7 @@ class MainActivity : AppCompatActivity() {
         private const val RETRY_DELAY_MS = 3_000L
         private const val STALL_WATCHDOG_MS = 10_000L
         private const val INTRO_HARD_CAP_MS = 3_800L
+        private const val ZAP_DEBOUNCE_MS = 450L
         private const val BANNER_HIDE_DELAY_MS = 4_000L
         private const val DVR_HIDE_DELAY_MS = 5_000L
         private const val AMBIENT_SHIFT_INTERVAL_MS = 60_000L
@@ -3083,8 +3781,6 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_FAVORITES = "__favorites__"
         private const val KEY_RECENT = "__recent__"
         private const val KEY_SEARCH = "__search__"
-        private const val KEY_REFRESH = "__refresh__"
-        private const val KEY_SETTINGS = "__settings__"
         private const val KEY_CATEGORY_PREFIX = "cat:"
     }
 }

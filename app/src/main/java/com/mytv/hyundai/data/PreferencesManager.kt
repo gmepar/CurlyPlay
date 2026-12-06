@@ -106,16 +106,77 @@ class PreferencesManager(context: Context) {
         prefs.edit().putInt(KEY_BUFFER_MODE, mode).apply()
     }
 
+    // Global default audio boost (0 / 3 / 6 / 9 dB)
     fun getAudioBoostDb(): Int = prefs.getInt(KEY_AUDIO_BOOST_DB, 0)
 
     fun setAudioBoostDb(db: Int) {
         prefs.edit().putInt(KEY_AUDIO_BOOST_DB, db.coerceIn(0, 9)).apply()
     }
 
+    // Per-channel audio boost override keyed by channel URL (null = use global default)
+    fun getChannelAudioBoostOverride(url: String?): Int? {
+        val key = url?.trim()
+        if (key.isNullOrEmpty()) return null
+        val map = readIntMap(KEY_CHANNEL_AUDIO_BOOST_MAP)
+        return map[key]?.coerceIn(0, 9)
+    }
+
+    fun setChannelAudioBoostOverride(url: String, db: Int?) {
+        val key = url.trim()
+        if (key.isEmpty()) return
+        val map = readIntMap(KEY_CHANNEL_AUDIO_BOOST_MAP)
+        if (db == null) {
+            map.remove(key)
+        } else {
+            map[key] = db.coerceIn(0, 9)
+        }
+        writeIntMap(KEY_CHANNEL_AUDIO_BOOST_MAP, map)
+    }
+
+    fun getEffectiveAudioBoostDb(url: String?): Int {
+        return getChannelAudioBoostOverride(url) ?: getAudioBoostDb()
+    }
+
+    // Per-channel volume trim percent (70 / 85 / 100, default 100)
+    fun getChannelVolumeTrimPercent(url: String?): Int {
+        val key = url?.trim()
+        if (key.isNullOrEmpty()) return TRIM_DEFAULT_PERCENT
+        val map = readIntMap(KEY_CHANNEL_VOLUME_TRIM_MAP)
+        val raw = map[key] ?: return TRIM_DEFAULT_PERCENT
+        return when {
+            raw <= 70 -> 70
+            raw <= 85 -> 85
+            else -> TRIM_DEFAULT_PERCENT
+        }
+    }
+
+    fun setChannelVolumeTrimPercent(url: String, percent: Int) {
+        val key = url.trim()
+        if (key.isEmpty()) return
+        val normalized = when {
+            percent <= 70 -> 70
+            percent <= 85 -> 85
+            else -> TRIM_DEFAULT_PERCENT
+        }
+        val map = readIntMap(KEY_CHANNEL_VOLUME_TRIM_MAP)
+        if (normalized == TRIM_DEFAULT_PERCENT) {
+            map.remove(key)
+        } else {
+            map[key] = normalized
+        }
+        writeIntMap(KEY_CHANNEL_VOLUME_TRIM_MAP, map)
+    }
+
     fun getNightDimmerPercent(): Int = prefs.getInt(KEY_NIGHT_DIMMER_PERCENT, 0)
 
     fun setNightDimmerPercent(percent: Int) {
         prefs.edit().putInt(KEY_NIGHT_DIMMER_PERCENT, percent.coerceIn(0, 60)).apply()
+    }
+
+    fun isLargeTextEnabled(): Boolean = prefs.getBoolean(KEY_LARGE_TEXT_ENABLED, false)
+
+    fun setLargeTextEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_LARGE_TEXT_ENABLED, enabled).apply()
     }
 
     fun isStatsEnabled(): Boolean = prefs.getBoolean(KEY_STATS_ENABLED, false)
@@ -240,6 +301,34 @@ class PreferencesManager(context: Context) {
         prefs.edit().putString(key, arr.toString()).apply()
     }
 
+    private fun readIntMap(key: String): LinkedHashMap<String, Int> {
+        val result = LinkedHashMap<String, Int>()
+        val raw = prefs.getString(key, null) ?: return result
+        try {
+            val obj = JSONObject(raw)
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                result[k] = obj.optInt(k, 0)
+            }
+        } catch (_: Exception) {
+            // Return empty on corrupt prefs
+        }
+        return result
+    }
+
+    private fun writeIntMap(key: String, map: LinkedHashMap<String, Int>) {
+        while (map.size > MAX_PER_CHANNEL_AUDIO_ENTRIES) {
+            val oldestKey = map.keys.firstOrNull() ?: break
+            map.remove(oldestKey)
+        }
+        val obj = JSONObject()
+        for ((k, v) in map) {
+            obj.put(k, v)
+        }
+        prefs.edit().putString(key, obj.toString()).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "mytv_preferences"
         private const val KEY_LAST_CHANNEL_URL = "last_channel_url"
@@ -251,7 +340,10 @@ class PreferencesManager(context: Context) {
         private const val KEY_MAX_VIDEO_HEIGHT = "max_video_height"
         private const val KEY_BUFFER_MODE = "buffer_mode"
         private const val KEY_AUDIO_BOOST_DB = "audio_boost_db"
+        private const val KEY_CHANNEL_AUDIO_BOOST_MAP = "channel_audio_boost_map"
+        private const val KEY_CHANNEL_VOLUME_TRIM_MAP = "channel_volume_trim_map"
         private const val KEY_NIGHT_DIMMER_PERCENT = "night_dimmer_percent"
+        private const val KEY_LARGE_TEXT_ENABLED = "large_text_enabled"
         private const val KEY_STATS_ENABLED = "stats_enabled"
         private const val KEY_WEB_REMOTE_ENABLED = "web_remote_enabled"
         private const val KEY_INTRO_ENABLED = "intro_enabled"
@@ -260,6 +352,8 @@ class PreferencesManager(context: Context) {
         private const val KEY_CUSTOM_CHANNELS = "custom_channels"
 
         const val MAX_RECENT_CHANNELS = 8
+        private const val MAX_PER_CHANNEL_AUDIO_ENTRIES = 200
+        const val TRIM_DEFAULT_PERCENT = 100
 
         const val ASPECT_FIT = 0
         const val ASPECT_FILL = 1

@@ -1,6 +1,6 @@
-# CurlyPlay (`com.mytv.hyundai`) — v2.3.0
+# CurlyPlay (`com.mytv.hyundai`) — v2.4.0
 
-Lightweight, secure, minimalist Android TV IPTV & Radio player built in Kotlin + XML Views and tuned for low-RAM (1–1.5 GB) 4K TVs such as the **Hyundai 50HY8800SMUHD** running AOSP Android 9.0.
+Lightweight, secure, minimalist Android TV IPTV & Radio player built strictly in Kotlin + XML Views and tuned for low-RAM (1–1.5 GB) 4K TVs such as the **Hyundai 50HY8800SMUHD** running AOSP Android 9.0.
 
 ## Signed Release APK & Verified In-App Updates
 
@@ -16,16 +16,17 @@ Configure these 4 secrets in **Repository Settings → Secrets and variables →
 - `KEY_ALIAS`
 - `KEY_PASSWORD`
 
-## Highlights in v2.3.0
-- **Security & Privacy Hardening**:
-  - Private signed `release` builds (`isDebuggable = false`, R8 minification + resource shrinking) with zero keystores in Git.
-  - Strict HTTPS + SHA-256 checksum verification (`MessageDigest.isEqual`) on every in-app update before launching the installer.
-  - `allowBackup="false"`, `network_security_config.xml` enforcing HTTPS on all GitHub domains while keeping legacy HTTP IPTV streams working, system CAs only.
-  - Authenticated Wi-Fi Web Remote (`:8787`) with per-session cryptographic token (embedded in QR code) + 4-digit PIN, rate limiting, 8 KB body cap, XSS sanitization, and SSRF URL filtering.
-  - XXE-safe streaming XMLTV EPG parser with strict 25 MB size cap.
-- **Anti-Freeze & Ultra-Smooth Playback Engine**:
-  - `AdaptiveTrackSelection` (`15s / 5s / 15s / 0.70`), RAM-capped `DefaultLoadControl` (16 MB Fast / 28 MB Stable, `prioritizeTimeOverSizeThresholds = false`), `DefaultRenderersFactory` hardware decoder fallback, live-edge `LiveConfiguration`, 10-second continuous buffering stall watchdog with automatic reconnect & backup URL failover, and `ConnectivityManager.NetworkCallback` Wi-Fi auto-recovery.
-- **60fps Motion Design Intro & Synthesized Sonic Logo**:
-  - Custom hardware-accelerated Canvas splash (`CurlyPlayIntroView`) sequentially drawing the dashed Play logo with `PathMeasure`, charcoal squircle snap, diagonal specular light sheen, `"CurlyPlay"` reveal, and minimalist loading bar, paired with synthesized stereo `res/raw/curlyplay_intro.wav` (non-blocking parallel boot, toggleable via `პარამეტრები → ინტრო ანიმაცია და ხმა`).
-- **All v2.2.0 Polish & 104 Live-Verified Channels Intact**:
-  - Crisp raster PNG launcher icons (`mdpi`..`xxxhdpi`) + `320×180` `tv_banner.png`, unified 24dp white line-art vector icons (zero emojis), Credits dialog (`აპლიკაცია შექმნილია გიგი მეფარიშვილის მიერ`), Timeshift DVR / Catch-up, Audio Boost, Night Dimmer, Ambient Mode, Stats for Nerds, and 104 live-verified channels across 9 Georgian categories.
+## Highlights in v2.4.0
+- **Cinema-Grade Minimalist Floating UI & 60fps Hardware Animations**:
+  - Translucent obsidian surfaces (`#EB111115`, `#E018181E`, `#CC202028`), subtle `#22FFFFFF` hairline borders, crisp `#FFFFFF` focus rings, soft gradient video scrims, and generous `20dp` / `14dp` / `999dp` radii.
+  - Reusable `TvFocusAnimator` (`ViewPropertyAnimator` only — zero layout thrashing) for 120ms focus micro-scaling (`1.035f`), 220ms/180ms drawer slide-in/out, 220ms/280ms floating info pill glide, and 170ms dialog open fade+scale.
+  - Redesigned floating 2-pane drawer with top quick section (`ძებნა`, `ფავორიტები`, `ბოლოს ნანახი`, `ყველა`), category channel count pills, pinned bottom `განახლება`/`პარამეტრები`, spacious `64dp` channel rows with EPG progress bars, and an animated 3-bar white `EqualizerIndicatorView` on the playing channel.
+- **One-Click Quick Controls Bar & Modern Pill-Toggle Dialogs**:
+  - Unified floating bottom Quick Controls + Timeshift/DVR bar (`MENU` / `INFO` / media keys / long-press shortcut) with instant 1-click chips for Aspect Ratio, Quality, Per-Channel Volume Boost, Night Dimmer, Audio-Only Ambient Mode, Audio/Subtitles, and Phone Wi-Fi Remote QR.
+  - Unified `20dp` dark dialogs with custom minimalist pill ON/OFF toggle indicators and persisted living-room `"ტექსტის ზომა"` (`სტანდარტული` / `დიდი`) scaling.
+- **Ergonomic Speed & Comfort**:
+  - **450ms Instant Zapping Debounce**: rapid `CH+`/`CH-` or `DPAD_UP`/`DOWN` immediately updates the floating OSD while debouncing ExoPlayer loads to prevent low-RAM decoder thrashing.
+  - **Per-Channel Audio Boost & Trim Memory**: remembers per-channel `LoudnessEnhancer` boost (`0 / +3 / +6 / +9 dB`) and `player.volume` trim (`70% / 85% / 100%`) keyed by channel URL.
+  - **Phone Wi-Fi Web Remote 2.0**: refreshed obsidian rounded glass mobile web UI with bottom navigation (`პულტი`, `არხები`, `Cast / დამატება`) and instant **Cast URL** (`POST /api/cast`) with full token/PIN auth and SSRF validation.
+- **All v2.3.0 Hardening, Anti-Freeze Engine, Motion Intro & 155 Live Channels Intact**:
+  - Private Release signing, SHA-256 verified updates, HTTPS `network_security_config.xml`, RAM-capped `DefaultLoadControl` + stall watchdog + network recovery, 60fps `CurlyPlayIntroView` + synthesized intro sound, raster PNG launcher icons/banner, Credits dialog (`აპლიკაცია შექმნილია გიგი მეფარიშვილის მიერ`), and all 155 live-verified channels in `channels.json` untouched.

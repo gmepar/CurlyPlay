@@ -13,5 +13,6 @@ enum class CategoryType {
 data class CategoryItem(
     val key: String,
     val title: String,
-    val type: CategoryType
+    val type: CategoryType,
+    val count: Int? = null
 )
