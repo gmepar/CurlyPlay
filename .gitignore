@@ -24,3 +24,7 @@ Thumbs.db
 *.pfx
 *.apk
 *.aab
+
+# Python bytecode
+__pycache__/
+*.pyc
