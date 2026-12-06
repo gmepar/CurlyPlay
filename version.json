@@ -1,6 +1,6 @@
 {
-  "versionCode": 7,
-  "versionName": "2.4.0",
+  "versionCode": 8,
+  "versionName": "2.5.0",
   "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
-  "notes": "CurlyPlay 2.4: თანამედროვე მინიმალისტური TV ინტერფეისი, 60fps ანიმაციები, სწრაფი კონტროლის პანელი, სწრაფი გადართვა (450ms), არხის ხმის მეხსიერება, ტექსტის ზომა და განახლებული Wi-Fi პულტი 2.0 (Cast URL)"
+  "notes": "CurlyPlay 2.5: სრული EPG პროგრამის ცხრილი, არხების მიმაგრება (Pin) და რიგითობის შეცვლა (1–9 სწრაფი არხები), აქცენტის ფერების თემები, Wi-Fi პულტი 2.1 (Drag & Drop + სარეზერვო ასლი/აღდგენა), პერსონალური EPG და ავტომატური არხების შეკეთება"
 }

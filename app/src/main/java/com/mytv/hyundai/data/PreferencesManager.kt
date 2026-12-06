@@ -2,7 +2,10 @@ package com.mytv.hyundai.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.mytv.hyundai.BuildConfig
 import com.mytv.hyundai.model.Channel
+import com.mytv.hyundai.remote.WebRemoteServer
+import com.mytv.hyundai.ui.AccentTheme
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -17,9 +20,16 @@ class PreferencesManager(context: Context) {
         prefs.edit().putString(KEY_LAST_CHANNEL_URL, url).apply()
     }
 
+    // Favorites (set + custom ordering)
     fun getFavoriteUrls(): Set<String> {
         val stored = prefs.getStringSet(KEY_FAVORITE_URLS, null)
         return if (stored == null) emptySet() else HashSet(stored)
+    }
+
+    fun getFavoriteOrder(): List<String> = readOrderedStringList(KEY_FAVORITES_ORDER)
+
+    fun setFavoriteOrder(urls: List<String>) {
+        writeOrderedStringList(KEY_FAVORITES_ORDER, urls.distinct().take(MAX_ORDER_ENTRIES))
     }
 
     fun isFavorite(url: String): Boolean {
@@ -29,15 +39,99 @@ class PreferencesManager(context: Context) {
 
     fun toggleFavorite(url: String): Boolean {
         val updated = HashSet(prefs.getStringSet(KEY_FAVORITE_URLS, emptySet()) ?: emptySet())
+        val order = readOrderedStringList(KEY_FAVORITES_ORDER).toMutableList()
         val nowFavorite = if (updated.contains(url)) {
             updated.remove(url)
+            order.remove(url)
             false
         } else {
             updated.add(url)
+            if (!order.contains(url)) order.add(url)
             true
         }
         prefs.edit().putStringSet(KEY_FAVORITE_URLS, updated).apply()
+        writeOrderedStringList(KEY_FAVORITES_ORDER, order)
         return nowFavorite
+    }
+
+    // Channel Pinning (1-9 Quick Slots) & Custom Order
+    fun getPinnedChannelUrls(): List<String> = readOrderedStringList(KEY_PINNED_URLS)
+
+    fun setPinnedChannelUrls(urls: List<String>) {
+        writeOrderedStringList(KEY_PINNED_URLS, urls.distinct().take(MAX_ORDER_ENTRIES))
+    }
+
+    fun isPinned(url: String): Boolean = getPinnedChannelUrls().contains(url)
+
+    fun togglePinChannel(url: String): Boolean {
+        val pinned = readOrderedStringList(KEY_PINNED_URLS).toMutableList()
+        val nowPinned = if (pinned.contains(url)) {
+            pinned.remove(url)
+            false
+        } else {
+            pinned.add(0, url)
+            true
+        }
+        writeOrderedStringList(KEY_PINNED_URLS, pinned.take(MAX_ORDER_ENTRIES))
+        return nowPinned
+    }
+
+    fun getCustomChannelOrder(): List<String> = readOrderedStringList(KEY_CUSTOM_CHANNEL_ORDER)
+
+    fun setCustomChannelOrder(urls: List<String>) {
+        writeOrderedStringList(KEY_CUSTOM_CHANNEL_ORDER, urls.distinct().take(MAX_ORDER_ENTRIES))
+    }
+
+    fun applyChannelOrdering(channels: List<Channel>): List<Channel> {
+        if (channels.size <= 1) return channels
+        val pinned = getPinnedChannelUrls()
+        val customOrder = getCustomChannelOrder()
+        if (pinned.isEmpty() && customOrder.isEmpty()) return channels
+
+        val byUrl = LinkedHashMap<String, Channel>(channels.size)
+        for (ch in channels) {
+            byUrl[ch.url] = ch
+        }
+        val result = ArrayList<Channel>(channels.size)
+        val added = HashSet<String>(channels.size)
+
+        for (u in pinned) {
+            val ch = byUrl[u]
+            if (ch != null && added.add(u)) result.add(ch)
+        }
+        for (u in customOrder) {
+            val ch = byUrl[u]
+            if (ch != null && added.add(u)) result.add(ch)
+        }
+        for (ch in channels) {
+            if (added.add(ch.url)) result.add(ch)
+        }
+        return result
+    }
+
+    fun applyFavoritesOrdering(favorites: List<Channel>): List<Channel> {
+        if (favorites.size <= 1) return favorites
+        val favOrder = getFavoriteOrder()
+        val pinned = getPinnedChannelUrls()
+        if (favOrder.isEmpty() && pinned.isEmpty()) return favorites
+
+        val byUrl = LinkedHashMap<String, Channel>(favorites.size)
+        for (ch in favorites) byUrl[ch.url] = ch
+        val result = ArrayList<Channel>(favorites.size)
+        val added = HashSet<String>(favorites.size)
+
+        for (u in pinned) {
+            val ch = byUrl[u]
+            if (ch != null && added.add(u)) result.add(ch)
+        }
+        for (u in favOrder) {
+            val ch = byUrl[u]
+            if (ch != null && added.add(u)) result.add(ch)
+        }
+        for (ch in favorites) {
+            if (added.add(ch.url)) result.add(ch)
+        }
+        return result
     }
 
     fun getRecentChannelUrls(): List<String> = readOrderedStringList(KEY_RECENT_URLS)
@@ -61,6 +155,12 @@ class PreferencesManager(context: Context) {
     fun hideChannel(url: String) {
         val updated = HashSet(prefs.getStringSet(KEY_HIDDEN_URLS, emptySet()) ?: emptySet())
         updated.add(url)
+        prefs.edit().putStringSet(KEY_HIDDEN_URLS, updated).apply()
+    }
+
+    fun setChannelHidden(url: String, hidden: Boolean) {
+        val updated = HashSet(prefs.getStringSet(KEY_HIDDEN_URLS, emptySet()) ?: emptySet())
+        if (hidden) updated.add(url) else updated.remove(url)
         prefs.edit().putStringSet(KEY_HIDDEN_URLS, updated).apply()
     }
 
@@ -88,22 +188,39 @@ class PreferencesManager(context: Context) {
         return nowHidden
     }
 
+    fun setCategoryHidden(categoryName: String, hidden: Boolean) {
+        val updated = HashSet(prefs.getStringSet(KEY_HIDDEN_CATEGORIES, emptySet()) ?: emptySet())
+        if (hidden) updated.add(categoryName) else updated.remove(categoryName)
+        prefs.edit().putStringSet(KEY_HIDDEN_CATEGORIES, updated).apply()
+    }
+
+    fun getAccentColorId(): Int = prefs.getInt(KEY_ACCENT_COLOR_ID, AccentTheme.ACCENT_WHITE)
+
+    fun setAccentColorId(id: Int) {
+        val valid = if (AccentTheme.ALL.any { it.id == id }) id else AccentTheme.ACCENT_WHITE
+        prefs.edit().putInt(KEY_ACCENT_COLOR_ID, valid).apply()
+    }
+
     fun getAspectRatioMode(): Int = prefs.getInt(KEY_ASPECT_RATIO_MODE, ASPECT_FIT)
 
     fun setAspectRatioMode(mode: Int) {
-        prefs.edit().putInt(KEY_ASPECT_RATIO_MODE, mode).apply()
+        prefs.edit().putInt(KEY_ASPECT_RATIO_MODE, mode.coerceIn(ASPECT_FIT, ASPECT_16_9)).apply()
     }
 
     fun getMaxVideoHeight(): Int = prefs.getInt(KEY_MAX_VIDEO_HEIGHT, QUALITY_AUTO)
 
     fun setMaxVideoHeight(maxHeight: Int) {
-        prefs.edit().putInt(KEY_MAX_VIDEO_HEIGHT, maxHeight).apply()
+        val safe = when (maxHeight) {
+            0, 360, 480, 720, 1080 -> maxHeight
+            else -> QUALITY_AUTO
+        }
+        prefs.edit().putInt(KEY_MAX_VIDEO_HEIGHT, safe).apply()
     }
 
     fun getBufferMode(): Int = prefs.getInt(KEY_BUFFER_MODE, BUFFER_FAST)
 
     fun setBufferMode(mode: Int) {
-        prefs.edit().putInt(KEY_BUFFER_MODE, mode).apply()
+        prefs.edit().putInt(KEY_BUFFER_MODE, if (mode == BUFFER_STABLE) BUFFER_STABLE else BUFFER_FAST).apply()
     }
 
     // Global default audio boost (0 / 3 / 6 / 9 dB)
@@ -264,8 +381,13 @@ class PreferencesManager(context: Context) {
                 url = trimmedUrl
             )
         )
+        saveCustomChannelsList(list)
+        return true
+    }
+
+    private fun saveCustomChannelsList(list: List<Channel>) {
         val arr = JSONArray()
-        for (ch in list) {
+        for (ch in list.take(MAX_ORDER_ENTRIES)) {
             val obj = JSONObject()
             obj.put("name", ch.name)
             obj.put("category", ch.category)
@@ -275,6 +397,192 @@ class PreferencesManager(context: Context) {
             arr.put(obj)
         }
         prefs.edit().putString(KEY_CUSTOM_CHANNELS, arr.toString()).apply()
+    }
+
+    // Full Settings & Favorites Backup (NEVER includes session tokens or PINs)
+    fun exportBackupJson(): JSONObject {
+        val root = JSONObject()
+        root.put("schemaVersion", BACKUP_SCHEMA_VERSION)
+        root.put("app", "CurlyPlay")
+        root.put("appVersion", BuildConfig.VERSION_NAME)
+
+        root.put("favorites", JSONArray(getFavoriteUrls().toList()))
+        root.put("favoritesOrder", JSONArray(getFavoriteOrder()))
+        root.put("pinnedUrls", JSONArray(getPinnedChannelUrls()))
+        root.put("customOrder", JSONArray(getCustomChannelOrder()))
+        root.put("hiddenChannels", JSONArray(getHiddenChannelUrls().toList()))
+        root.put("hiddenCategories", JSONArray(getHiddenCategories().toList()))
+        root.put("customM3uUrls", JSONArray(getCustomM3uUrls()))
+
+        val customChArr = JSONArray()
+        for (ch in getCustomChannels()) {
+            val obj = JSONObject()
+                .put("name", ch.name)
+                .put("category", ch.category)
+                .put("url", ch.url)
+            if (!ch.referer.isNullOrBlank()) obj.put("referer", ch.referer)
+            if (!ch.userAgent.isNullOrBlank()) obj.put("userAgent", ch.userAgent)
+            customChArr.put(obj)
+        }
+        root.put("customChannels", customChArr)
+
+        val boostMapObj = JSONObject()
+        for ((k, v) in readIntMap(KEY_CHANNEL_AUDIO_BOOST_MAP)) {
+            boostMapObj.put(k, v)
+        }
+        root.put("channelBoostOverrides", boostMapObj)
+
+        val trimMapObj = JSONObject()
+        for ((k, v) in readIntMap(KEY_CHANNEL_VOLUME_TRIM_MAP)) {
+            trimMapObj.put(k, v)
+        }
+        root.put("channelVolumeTrims", trimMapObj)
+
+        val prefsObj = JSONObject()
+            .put("aspectRatioMode", getAspectRatioMode())
+            .put("maxVideoHeight", getMaxVideoHeight())
+            .put("bufferMode", getBufferMode())
+            .put("audioBoostDb", getAudioBoostDb())
+            .put("nightDimmerPercent", getNightDimmerPercent())
+            .put("largeTextEnabled", isLargeTextEnabled())
+            .put("accentColorId", getAccentColorId())
+            .put("statsEnabled", isStatsEnabled())
+            .put("introEnabled", isIntroEnabled())
+            .put("launchOnBootEnabled", isLaunchOnBootEnabled())
+        root.put("preferences", prefsObj)
+        return root
+    }
+
+    // Strict Schema + SSRF-Validated Restore
+    fun importBackupJson(root: JSONObject): Boolean {
+        val schema = root.optInt("schemaVersion", -1)
+        if (schema != BACKUP_SCHEMA_VERSION) return false
+        if (root.optString("app", "") != "CurlyPlay") return false
+
+        val favs = HashSet<String>()
+        root.optJSONArray("favorites")?.let { arr ->
+            for (i in 0 until arr.length().coerceAtMost(MAX_ORDER_ENTRIES)) {
+                val u = arr.optString(i, "").trim()
+                if (WebRemoteServer.isSafeExternalStreamUrl(u)) favs.add(u)
+            }
+        }
+
+        val favOrder = ArrayList<String>()
+        root.optJSONArray("favoritesOrder")?.let { arr ->
+            for (i in 0 until arr.length().coerceAtMost(MAX_ORDER_ENTRIES)) {
+                val u = arr.optString(i, "").trim()
+                if (WebRemoteServer.isSafeExternalStreamUrl(u) && !favOrder.contains(u)) favOrder.add(u)
+            }
+        }
+
+        val pinned = ArrayList<String>()
+        root.optJSONArray("pinnedUrls")?.let { arr ->
+            for (i in 0 until arr.length().coerceAtMost(MAX_ORDER_ENTRIES)) {
+                val u = arr.optString(i, "").trim()
+                if (WebRemoteServer.isSafeExternalStreamUrl(u) && !pinned.contains(u)) pinned.add(u)
+            }
+        }
+
+        val customOrder = ArrayList<String>()
+        root.optJSONArray("customOrder")?.let { arr ->
+            for (i in 0 until arr.length().coerceAtMost(MAX_ORDER_ENTRIES)) {
+                val u = arr.optString(i, "").trim()
+                if (WebRemoteServer.isSafeExternalStreamUrl(u) && !customOrder.contains(u)) customOrder.add(u)
+            }
+        }
+
+        val hiddenCh = HashSet<String>()
+        root.optJSONArray("hiddenChannels")?.let { arr ->
+            for (i in 0 until arr.length().coerceAtMost(MAX_ORDER_ENTRIES)) {
+                val u = arr.optString(i, "").trim()
+                if (WebRemoteServer.isSafeExternalStreamUrl(u)) hiddenCh.add(u)
+            }
+        }
+
+        val hiddenCats = HashSet<String>()
+        root.optJSONArray("hiddenCategories")?.let { arr ->
+            for (i in 0 until arr.length().coerceAtMost(64)) {
+                val c = WebRemoteServer.sanitizeText(arr.optString(i, ""), 60)
+                if (c.isNotEmpty()) hiddenCats.add(c)
+            }
+        }
+
+        val m3uUrls = ArrayList<String>()
+        root.optJSONArray("customM3uUrls")?.let { arr ->
+            for (i in 0 until arr.length().coerceAtMost(20)) {
+                val u = arr.optString(i, "").trim()
+                if (WebRemoteServer.isSafeExternalStreamUrl(u) && !m3uUrls.contains(u)) m3uUrls.add(u)
+            }
+        }
+
+        val customChannels = ArrayList<Channel>()
+        root.optJSONArray("customChannels")?.let { arr ->
+            for (i in 0 until arr.length().coerceAtMost(MAX_ORDER_ENTRIES)) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val name = WebRemoteServer.sanitizeText(obj.optString("name", ""), 80)
+                val cat = WebRemoteServer.sanitizeText(obj.optString("category", ""), 40).ifEmpty { "ქართული" }
+                val url = obj.optString("url", "").trim()
+                if (name.isEmpty() || !WebRemoteServer.isSafeExternalStreamUrl(url)) continue
+                val refRaw = obj.optString("referer", "").trim()
+                val ref = if (refRaw.isNotEmpty() && WebRemoteServer.isSafeExternalStreamUrl(refRaw)) refRaw else null
+                val uaRaw = WebRemoteServer.sanitizeText(obj.optString("userAgent", ""), 180).ifEmpty { null }
+                customChannels.add(Channel(name = name, category = cat, url = url, userAgent = uaRaw, referer = ref))
+            }
+        }
+
+        val boostMap = LinkedHashMap<String, Int>()
+        root.optJSONObject("channelBoostOverrides")?.let { obj ->
+            val keys = obj.keys()
+            while (keys.hasNext() && boostMap.size < MAX_PER_CHANNEL_AUDIO_ENTRIES) {
+                val k = keys.next().trim()
+                if (WebRemoteServer.isSafeExternalStreamUrl(k)) {
+                    boostMap[k] = obj.optInt(k, 0).coerceIn(0, 9)
+                }
+            }
+        }
+
+        val trimMap = LinkedHashMap<String, Int>()
+        root.optJSONObject("channelVolumeTrims")?.let { obj ->
+            val keys = obj.keys()
+            while (keys.hasNext() && trimMap.size < MAX_PER_CHANNEL_AUDIO_ENTRIES) {
+                val k = keys.next().trim()
+                if (WebRemoteServer.isSafeExternalStreamUrl(k)) {
+                    val v = obj.optInt(k, TRIM_DEFAULT_PERCENT)
+                    val norm = when {
+                        v <= 70 -> 70
+                        v <= 85 -> 85
+                        else -> TRIM_DEFAULT_PERCENT
+                    }
+                    if (norm < TRIM_DEFAULT_PERCENT) trimMap[k] = norm
+                }
+            }
+        }
+
+        prefs.edit()
+            .putStringSet(KEY_FAVORITE_URLS, favs)
+            .putStringSet(KEY_HIDDEN_URLS, hiddenCh)
+            .putStringSet(KEY_HIDDEN_CATEGORIES, hiddenCats)
+            .apply()
+        writeOrderedStringList(KEY_FAVORITES_ORDER, favOrder)
+        writeOrderedStringList(KEY_PINNED_URLS, pinned)
+        writeOrderedStringList(KEY_CUSTOM_CHANNEL_ORDER, customOrder)
+        writeOrderedStringList(KEY_CUSTOM_M3U_URLS, m3uUrls)
+        saveCustomChannelsList(customChannels)
+        writeIntMap(KEY_CHANNEL_AUDIO_BOOST_MAP, boostMap)
+        writeIntMap(KEY_CHANNEL_VOLUME_TRIM_MAP, trimMap)
+
+        root.optJSONObject("preferences")?.let { p ->
+            if (p.has("aspectRatioMode")) setAspectRatioMode(p.optInt("aspectRatioMode", ASPECT_FIT))
+            if (p.has("maxVideoHeight")) setMaxVideoHeight(p.optInt("maxVideoHeight", QUALITY_AUTO))
+            if (p.has("bufferMode")) setBufferMode(p.optInt("bufferMode", BUFFER_FAST))
+            if (p.has("audioBoostDb")) setAudioBoostDb(p.optInt("audioBoostDb", 0))
+            if (p.has("nightDimmerPercent")) setNightDimmerPercent(p.optInt("nightDimmerPercent", 0))
+            if (p.has("largeTextEnabled")) setLargeTextEnabled(p.optBoolean("largeTextEnabled", false))
+            if (p.has("accentColorId")) setAccentColorId(p.optInt("accentColorId", AccentTheme.ACCENT_WHITE))
+            if (p.has("statsEnabled")) setStatsEnabled(p.optBoolean("statsEnabled", false))
+            if (p.has("introEnabled")) setIntroEnabled(p.optBoolean("introEnabled", true))
+            if (p.has("launchOnBootEnabled")) setLaunchOnBootEnabled(p.optBoolean("launchOnBootEnabled", false))
+        }
         return true
     }
 
@@ -331,11 +639,17 @@ class PreferencesManager(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "mytv_preferences"
+        private const val BACKUP_SCHEMA_VERSION = 1
+
         private const val KEY_LAST_CHANNEL_URL = "last_channel_url"
         private const val KEY_FAVORITE_URLS = "favorite_channel_urls"
+        private const val KEY_FAVORITES_ORDER = "favorites_order"
+        private const val KEY_PINNED_URLS = "pinned_channel_urls"
+        private const val KEY_CUSTOM_CHANNEL_ORDER = "custom_channel_order"
         private const val KEY_RECENT_URLS = "recent_channel_urls"
         private const val KEY_HIDDEN_URLS = "hidden_channel_urls"
         private const val KEY_HIDDEN_CATEGORIES = "hidden_categories"
+        private const val KEY_ACCENT_COLOR_ID = "accent_color_id"
         private const val KEY_ASPECT_RATIO_MODE = "aspect_ratio_mode"
         private const val KEY_MAX_VIDEO_HEIGHT = "max_video_height"
         private const val KEY_BUFFER_MODE = "buffer_mode"
@@ -352,6 +666,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_CUSTOM_CHANNELS = "custom_channels"
 
         const val MAX_RECENT_CHANNELS = 8
+        private const val MAX_ORDER_ENTRIES = 500
         private const val MAX_PER_CHANNEL_AUDIO_ENTRIES = 200
         const val TRIM_DEFAULT_PERCENT = 100
 

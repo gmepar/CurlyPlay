@@ -60,6 +60,7 @@ import com.mytv.hyundai.model.CategoryItem
 import com.mytv.hyundai.model.CategoryType
 import com.mytv.hyundai.model.Channel
 import com.mytv.hyundai.remote.WebRemoteServer
+import com.mytv.hyundai.ui.AccentTheme
 import com.mytv.hyundai.ui.CategoryAdapter
 import com.mytv.hyundai.ui.ChannelAdapter
 import com.mytv.hyundai.ui.CurlyPlayIntroView
@@ -97,6 +98,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rvChannels: RecyclerView
     private lateinit var tvCategoryHeader: TextView
     private lateinit var tvCategoryCountPill: TextView
+    private lateinit var tvReorderBanner: TextView
     private lateinit var tvEmptyChannels: TextView
 
     private lateinit var channelBanner: LinearLayout
@@ -136,6 +138,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnDvrFwd10: LinearLayout
     private lateinit var btnDvrLive: LinearLayout
 
+    private lateinit var btnQuickEpg: LinearLayout
     private lateinit var btnQuickAspect: LinearLayout
     private lateinit var tvQuickAspectValue: TextView
     private lateinit var btnQuickQuality: LinearLayout
@@ -187,6 +190,8 @@ class MainActivity : AppCompatActivity() {
     private var previousChannel: Channel? = null
     private var pendingZapChannel: Channel? = null
     private var zapOriginChannel: Channel? = null
+    private var reorderingChannelUrl: String? = null
+    private var currentAccentColor: Int = 0xFFFFFFFF.toInt()
     private var currentStreamUrlIndex: Int = 0
     private var activeStreamUrl: String = ""
     private var isArchiveMode: Boolean = false
@@ -483,6 +488,28 @@ class MainActivity : AppCompatActivity() {
             }
             root.put("categories", catArray)
             root.put("channels", chArray)
+
+            val allCatArray = JSONArray()
+            val seenAllCats = LinkedHashSet<String>()
+            val allChArray = JSONArray()
+            val orderedAll = preferencesManager.applyChannelOrdering(rawAllChannels)
+            for (ch in orderedAll) {
+                if (ch.category.isNotBlank() && seenAllCats.add(ch.category)) {
+                    allCatArray.put(ch.category)
+                }
+                allChArray.put(
+                    JSONObject()
+                        .put("name", ch.name)
+                        .put("category", ch.category)
+                        .put("url", ch.url)
+                )
+            }
+            root.put("allCategories", allCatArray)
+            root.put("allChannels", allChArray)
+            root.put("favorites", JSONArray(preferencesManager.getFavoriteUrls().toList()))
+            root.put("pinnedUrls", JSONArray(preferencesManager.getPinnedChannelUrls()))
+            root.put("hiddenChannels", JSONArray(preferencesManager.getHiddenChannelUrls().toList()))
+            root.put("hiddenCategories", JSONArray(preferencesManager.getHiddenCategories().toList()))
             return root
         }
 
@@ -526,6 +553,10 @@ class MainActivity : AppCompatActivity() {
                         } else {
                             showDvrOverlay(focusQuickChips = true)
                         }
+                    }
+                    "epg_grid" -> {
+                        exitAmbientModeIfActive()
+                        openEpgGridDialog()
                     }
                 }
             }
@@ -608,6 +639,77 @@ class MainActivity : AppCompatActivity() {
             }
             return added
         }
+
+        override fun onToggleFavoriteByUrl(url: String): Boolean {
+            preferencesManager.toggleFavorite(url)
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                rebuildVisibleChannelsAndCategories()
+                refreshActiveAndBrowsingLists()
+            }
+            return true
+        }
+
+        override fun onUpdateChannelOrder(
+            pinnedUrls: List<String>?,
+            customOrder: List<String>?,
+            favoritesOrder: List<String>?
+        ): Boolean {
+            if (pinnedUrls != null) preferencesManager.setPinnedChannelUrls(pinnedUrls)
+            if (customOrder != null) preferencesManager.setCustomChannelOrder(customOrder)
+            if (favoritesOrder != null) preferencesManager.setFavoriteOrder(favoritesOrder)
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                rebuildVisibleChannelsAndCategories()
+                refreshActiveAndBrowsingLists()
+            }
+            return true
+        }
+
+        override fun onSetVisibility(type: String, target: String, hidden: Boolean): Boolean {
+            when (type) {
+                "channel" -> preferencesManager.setChannelHidden(target, hidden)
+                "category" -> preferencesManager.setCategoryHidden(target, hidden)
+                else -> return false
+            }
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                rebuildVisibleChannelsAndCategories()
+                refreshActiveAndBrowsingLists()
+            }
+            return true
+        }
+
+        override fun onExportBackupJson(): JSONObject {
+            return preferencesManager.exportBackupJson()
+        }
+
+        override fun onImportBackupJson(backup: JSONObject): Boolean {
+            val prevBufferMode = preferencesManager.getBufferMode()
+            val ok = preferencesManager.importBackupJson(backup)
+            if (!ok) return false
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                applyAccentTheme()
+                applyTextSizeScale(preferencesManager.isLargeTextEnabled())
+                applyNightDimmer(preferencesManager.getNightDimmerPercent())
+                applyStatsVisibility(preferencesManager.isStatsEnabled())
+                applyAspectRatioMode(preferencesManager.getAspectRatioMode())
+                applyVideoQualityConstraint(preferencesManager.getMaxVideoHeight())
+                applyChannelAudioSettings(currentChannel?.url)
+                if (preferencesManager.getBufferMode() != prevBufferMode) {
+                    initializePlayer()
+                    currentChannel?.let { prepareAndPlay(it, currentStreamUrlIndex) }
+                }
+                loadPlaylist(isManualRefresh = true)
+                showBannerMessage(
+                    message = getString(R.string.msg_backup_restored),
+                    isError = false,
+                    autoHideMs = BANNER_HIDE_DELAY_MS
+                )
+            }
+            return true
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -625,6 +727,7 @@ class MainActivity : AppCompatActivity() {
         setupDvrControls()
         setupBackHandling()
         hideSystemBars()
+        applyAccentTheme()
         applyTextSizeScale(preferencesManager.isLargeTextEnabled())
         applyNightDimmer(preferencesManager.getNightDimmerPercent())
         applyStatsVisibility(preferencesManager.isStatsEnabled())
@@ -721,6 +824,7 @@ class MainActivity : AppCompatActivity() {
         rvChannels = findViewById(R.id.rvChannels)
         tvCategoryHeader = findViewById(R.id.tvCategoryHeader)
         tvCategoryCountPill = findViewById(R.id.tvCategoryCountPill)
+        tvReorderBanner = findViewById(R.id.tvReorderBanner)
         tvEmptyChannels = findViewById(R.id.tvEmptyChannels)
 
         channelBanner = findViewById(R.id.channelBanner)
@@ -760,6 +864,7 @@ class MainActivity : AppCompatActivity() {
         btnDvrFwd10 = findViewById(R.id.btnDvrFwd10)
         btnDvrLive = findViewById(R.id.btnDvrLive)
 
+        btnQuickEpg = findViewById(R.id.btnQuickEpg)
         btnQuickAspect = findViewById(R.id.btnQuickAspect)
         tvQuickAspectValue = findViewById(R.id.tvQuickAspectValue)
         btnQuickQuality = findViewById(R.id.btnQuickQuality)
@@ -787,6 +892,7 @@ class MainActivity : AppCompatActivity() {
             onCategoryClicked = { item ->
                 when (item.type) {
                     CategoryType.SEARCH -> openSearchDialog()
+                    CategoryType.GUIDE -> openEpgGridDialog()
                     CategoryType.REFRESH -> loadPlaylist(isManualRefresh = true)
                     CategoryType.SETTINGS -> openSettingsDialog()
                     else -> {
@@ -803,14 +909,22 @@ class MainActivity : AppCompatActivity() {
             logoLoader = logoLoader,
             epgManager = epgManager,
             onChannelClick = { channel, _ ->
-                activeCategoryKey = browsingCategoryKey
-                currentPlaybackList = getChannelsForCategory(activeCategoryKey)
-                    .ifEmpty { visibleChannels }
-                closeDrawer()
-                playChannel(channel, recordPrevious = true, showBanner = true)
+                if (reorderingChannelUrl != null) {
+                    exitReorderMode(showSavedMsg = true)
+                } else {
+                    activeCategoryKey = browsingCategoryKey
+                    currentPlaybackList = getChannelsForCategory(activeCategoryKey)
+                        .ifEmpty { visibleChannels }
+                    closeDrawer()
+                    playChannel(channel, recordPrevious = true, showBanner = true)
+                }
             },
             onChannelLongClick = { channel, position ->
-                showChannelContextMenu(channel, position)
+                if (reorderingChannelUrl != null) {
+                    exitReorderMode(showSavedMsg = true)
+                } else {
+                    showChannelContextMenu(channel, position)
+                }
             },
             onChannelFocused = { _, pos ->
                 smoothCenterRecyclerViewChild(rvChannels, pos)
@@ -840,7 +954,7 @@ class MainActivity : AppCompatActivity() {
     private fun setupDvrControls() {
         val dvrControls = listOf(
             btnDvrRew60, btnDvrRew10, btnDvrPlayPause, btnDvrFwd10, btnDvrLive,
-            btnQuickAspect, btnQuickQuality, btnQuickVolume, btnQuickNight,
+            btnQuickEpg, btnQuickAspect, btnQuickQuality, btnQuickVolume, btnQuickNight,
             btnQuickAudioOnly, btnQuickTracks, btnQuickRemote
         )
         for (btn in dvrControls) {
@@ -849,6 +963,11 @@ class MainActivity : AppCompatActivity() {
                     scheduleDvrAutoHide()
                 }
             }
+        }
+
+        btnQuickEpg.setOnClickListener {
+            hideDvrOverlay()
+            openEpgGridDialog()
         }
 
         btnDvrRew60.setOnClickListener {
@@ -990,6 +1109,32 @@ class MainActivity : AppCompatActivity() {
         val dimmer = preferencesManager.getNightDimmerPercent()
         tvQuickNightValue.text = if (dimmer > 0) "$dimmer%" else getString(R.string.dimmer_off)
         btnQuickNight.isSelected = dimmer > 0
+    }
+
+    private fun applyAccentTheme() {
+        val accent = AccentTheme.colorFor(preferencesManager.getAccentColorId())
+        currentAccentColor = accent
+
+        categoryAdapter.setAccentColor(accent)
+        channelAdapter.setAccentColor(accent)
+
+        btnDrawerRefresh.background = AccentTheme.createFocusItemDrawable(this, accent, 14f, isChip = false)
+        btnDrawerSettings.background = AccentTheme.createFocusItemDrawable(this, accent, 14f, isChip = false)
+
+        pbEpgProgress.progressDrawable = AccentTheme.createProgressDrawable(this, accent)
+        pbDvrSeek.progressDrawable = AccentTheme.createProgressDrawable(this, accent)
+
+        tvReorderBanner.background = AccentTheme.createReorderBannerDrawable(this, accent)
+        tvReorderBanner.setTextColor(accent)
+
+        val chipButtons = listOf(
+            btnDvrRew60, btnDvrRew10, btnDvrPlayPause, btnDvrFwd10, btnDvrLive,
+            btnQuickEpg, btnQuickAspect, btnQuickQuality, btnQuickVolume, btnQuickNight,
+            btnQuickAudioOnly, btnQuickTracks, btnQuickRemote
+        )
+        for (btn in chipButtons) {
+            btn.background = AccentTheme.createFocusItemDrawable(this, accent, 14f, isChip = true)
+        }
     }
 
     private fun applyTextSizeScale(large: Boolean) {
@@ -1388,7 +1533,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (focusQuickChips) {
-            btnQuickAspect.post { btnQuickAspect.requestFocus() }
+            btnQuickEpg.post { btnQuickEpg.requestFocus() }
         } else if (focusPlayPause) {
             btnDvrPlayPause.post { btnDvrPlayPause.requestFocus() }
         }
@@ -1748,9 +1893,10 @@ class MainActivity : AppCompatActivity() {
     private fun rebuildVisibleChannelsAndCategories() {
         val hiddenUrls = preferencesManager.getHiddenChannelUrls()
         val hiddenCats = preferencesManager.getHiddenCategories()
-        visibleChannels = rawAllChannels.filter { ch ->
+        val filtered = rawAllChannels.filter { ch ->
             !hiddenUrls.contains(ch.url) && !hiddenCats.contains(ch.category)
         }
+        visibleChannels = preferencesManager.applyChannelOrdering(filtered)
 
         val favSet = preferencesManager.getFavoriteUrls()
         val favCount = visibleChannels.count { favSet.contains(it.url) }
@@ -1765,8 +1911,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         val list = ArrayList<CategoryItem>()
-        // Top quick section: Search, Favorites, Recent, All
+        // Top quick section: Search, EPG Guide, Favorites, Recent, All
         list.add(CategoryItem(KEY_SEARCH, getString(R.string.action_search), CategoryType.SEARCH, null))
+        list.add(CategoryItem(KEY_GUIDE, getString(R.string.action_epg_guide), CategoryType.GUIDE, null))
         list.add(CategoryItem(KEY_FAVORITES, getString(R.string.category_favorites), CategoryType.FAVORITES, favCount))
         list.add(CategoryItem(KEY_RECENT, getString(R.string.category_recent), CategoryType.RECENT, recentCount))
         list.add(CategoryItem(KEY_ALL, getString(R.string.category_all), CategoryType.ALL, visibleChannels.size))
@@ -1797,7 +1944,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun isActionCategory(type: CategoryType): Boolean =
-        type == CategoryType.SEARCH || type == CategoryType.REFRESH || type == CategoryType.SETTINGS
+        type == CategoryType.SEARCH ||
+            type == CategoryType.GUIDE ||
+            type == CategoryType.REFRESH ||
+            type == CategoryType.SETTINGS
 
     private fun refreshActiveAndBrowsingLists(
         wasFocusInCategories: Boolean = false,
@@ -1827,7 +1977,9 @@ class MainActivity : AppCompatActivity() {
             categoryKey == KEY_ALL -> visibleChannels
             categoryKey == KEY_FAVORITES -> {
                 val favs = preferencesManager.getFavoriteUrls()
-                visibleChannels.filter { favs.contains(it.url) }
+                preferencesManager.applyFavoritesOrdering(
+                    visibleChannels.filter { favs.contains(it.url) }
+                )
             }
             categoryKey == KEY_RECENT -> {
                 val recentUrls = preferencesManager.getRecentChannelUrls()
@@ -1862,7 +2014,8 @@ class MainActivity : AppCompatActivity() {
         channelAdapter.submitList(
             newChannels = browsingChannels,
             currentPlayingUrl = currentChannel?.url,
-            favorites = preferencesManager.getFavoriteUrls()
+            favorites = preferencesManager.getFavoriteUrls(),
+            pinned = preferencesManager.getPinnedChannelUrls().toSet()
         )
 
         if (browsingChannels.isEmpty()) {
@@ -2172,16 +2325,34 @@ class MainActivity : AppCompatActivity() {
         } else {
             getString(R.string.ctx_add_favorite)
         }
+        val isPinned = preferencesManager.isPinned(channel.url)
+        val pinLabel = if (isPinned) {
+            getString(R.string.ctx_unpin_channel)
+        } else {
+            getString(R.string.ctx_pin_channel)
+        }
 
         MenuDialogs.showListMenu(
             activity = this,
             title = channel.name,
             titleIconRes = R.drawable.ic_tv,
+            accentColor = currentAccentColor,
             options = listOf(
                 MenuDialogs.MenuOption(
                     title = favLabel,
                     iconRes = if (isFav) R.drawable.ic_star_filled else R.drawable.ic_star_outline,
                     onClick = { toggleChannelFavorite(channel, position) }
+                ),
+                MenuDialogs.MenuOption(
+                    title = pinLabel,
+                    iconRes = R.drawable.ic_pin,
+                    isSelected = isPinned,
+                    onClick = { toggleChannelPin(channel) }
+                ),
+                MenuDialogs.MenuOption(
+                    title = getString(R.string.ctx_reorder_channel),
+                    iconRes = R.drawable.ic_reorder,
+                    onClick = { enterReorderMode(channel) }
                 ),
                 MenuDialogs.MenuOption(
                     title = getString(R.string.ctx_quick_controls),
@@ -2209,6 +2380,205 @@ class MainActivity : AppCompatActivity() {
                 )
             )
         )
+    }
+
+    private fun toggleChannelPin(channel: Channel) {
+        val nowPinned = preferencesManager.togglePinChannel(channel.url)
+        rebuildVisibleChannelsAndCategories()
+        refreshActiveAndBrowsingLists()
+        val newPos = browsingChannels.indexOfFirst { it.url == channel.url }
+        if (isDrawerOpen && newPos >= 0) {
+            focusRecyclerViewPosition(rvChannels, newPos)
+        }
+        showBannerMessage(
+            message = if (nowPinned) getString(R.string.msg_channel_pinned)
+            else getString(R.string.msg_channel_unpinned),
+            isError = false,
+            autoHideMs = 2_200L
+        )
+    }
+
+    private fun enterReorderMode(channel: Channel) {
+        if (browsingCategoryKey == KEY_RECENT) {
+            browsingCategoryKey = KEY_ALL
+            updateBrowsingChannels(KEY_ALL)
+        }
+        reorderingChannelUrl = channel.url
+        tvReorderBanner.visibility = View.VISIBLE
+        channelAdapter.setReorderingUrl(channel.url)
+        val idx = browsingChannels.indexOfFirst { it.url == channel.url }.coerceAtLeast(0)
+        focusRecyclerViewPosition(rvChannels, idx)
+    }
+
+    private fun exitReorderMode(showSavedMsg: Boolean) {
+        val url = reorderingChannelUrl ?: return
+        reorderingChannelUrl = null
+        tvReorderBanner.visibility = View.GONE
+        channelAdapter.setReorderingUrl(null)
+        if (isDrawerOpen) {
+            val idx = browsingChannels.indexOfFirst { it.url == url }
+            if (idx >= 0) {
+                focusRecyclerViewPosition(rvChannels, idx)
+            }
+        }
+        if (showSavedMsg) {
+            showBannerMessage(
+                message = getString(R.string.msg_order_saved),
+                isError = false,
+                autoHideMs = 2_000L
+            )
+        }
+    }
+
+    private fun moveReorderingChannel(delta: Int) {
+        val url = reorderingChannelUrl ?: return
+        val list = browsingChannels
+        val curIdx = list.indexOfFirst { it.url == url }
+        if (curIdx < 0) return
+        val newIdx = (curIdx + delta).coerceIn(0, list.lastIndex)
+        if (newIdx == curIdx) return
+
+        val otherUrl = list[newIdx].url
+        val pinned = preferencesManager.getPinnedChannelUrls().toMutableList()
+        val movedPinned = pinned.contains(url)
+        val otherPinned = pinned.contains(otherUrl)
+
+        when {
+            movedPinned && otherPinned -> {
+                pinned.remove(url)
+                val targetPinIdx = pinned.indexOf(otherUrl)
+                if (targetPinIdx >= 0) {
+                    val insertIdx = if (delta < 0) targetPinIdx else targetPinIdx + 1
+                    pinned.add(insertIdx.coerceIn(0, pinned.size), url)
+                } else {
+                    pinned.add(url)
+                }
+                preferencesManager.setPinnedChannelUrls(pinned)
+            }
+            !movedPinned && otherPinned && delta < 0 -> {
+                val targetPinIdx = pinned.indexOf(otherUrl).coerceAtLeast(0)
+                pinned.add(targetPinIdx, url)
+                preferencesManager.setPinnedChannelUrls(pinned)
+            }
+            movedPinned && !otherPinned && delta > 0 -> {
+                pinned.remove(url)
+                preferencesManager.setPinnedChannelUrls(pinned)
+            }
+        }
+
+        if (browsingCategoryKey == KEY_FAVORITES) {
+            val favUrls = list.map { it.url }.toMutableList()
+            favUrls.remove(url)
+            val otherPos = favUrls.indexOf(otherUrl)
+            if (otherPos >= 0) {
+                val insertAt = if (delta < 0) otherPos else otherPos + 1
+                favUrls.add(insertAt.coerceIn(0, favUrls.size), url)
+            } else {
+                favUrls.add(newIdx.coerceIn(0, favUrls.size), url)
+            }
+            preferencesManager.setFavoriteOrder(favUrls)
+        } else {
+            val fullUrls = visibleChannels.map { it.url }.toMutableList()
+            fullUrls.remove(url)
+            val otherPos = fullUrls.indexOf(otherUrl)
+            if (otherPos >= 0) {
+                val insertAt = if (delta < 0) otherPos else otherPos + 1
+                fullUrls.add(insertAt.coerceIn(0, fullUrls.size), url)
+            } else {
+                fullUrls.add(url)
+            }
+            preferencesManager.setCustomChannelOrder(fullUrls)
+        }
+
+        rebuildVisibleChannelsAndCategories()
+        refreshActiveAndBrowsingLists()
+        val updatedIdx = browsingChannels.indexOfFirst { it.url == url }.coerceAtLeast(0)
+        focusRecyclerViewPosition(rvChannels, updatedIdx)
+    }
+
+    private fun openEpgGridDialog() {
+        val guideCategories = ArrayList<Pair<String, List<Channel>>>()
+        val categoryKeys = ArrayList<String>()
+
+        guideCategories.add(getString(R.string.category_all) to visibleChannels)
+        categoryKeys.add(KEY_ALL)
+
+        val favChannels = getChannelsForCategory(KEY_FAVORITES)
+        if (favChannels.isNotEmpty()) {
+            guideCategories.add(getString(R.string.category_favorites) to favChannels)
+            categoryKeys.add(KEY_FAVORITES)
+        }
+
+        for (item in categoryItems) {
+            if (item.type == CategoryType.CATEGORY) {
+                val chs = getChannelsForCategory(item.key)
+                if (chs.isNotEmpty()) {
+                    guideCategories.add(item.title to chs)
+                    categoryKeys.add(item.key)
+                }
+            }
+        }
+
+        val preferredKey = if (isDrawerOpen) browsingCategoryKey else activeCategoryKey
+        val initialIdx = categoryKeys.indexOf(preferredKey).let { if (it >= 0) it else 0 }
+
+        MenuDialogs.showEpgGridDialog(
+            activity = this,
+            categories = guideCategories,
+            initialCategoryIndex = initialIdx,
+            logoLoader = logoLoader,
+            epgManager = epgManager,
+            playingUrl = currentChannel?.url,
+            accentColor = currentAccentColor,
+            largeText = preferencesManager.isLargeTextEnabled(),
+            onChannelSelected = { channel ->
+                activeCategoryKey = KEY_ALL
+                currentPlaybackList = visibleChannels
+                closeDrawer()
+                hideDvrOverlay()
+                playChannel(channel, recordPrevious = true, showBanner = true)
+            },
+            onChannelArchive = { channel ->
+                openEpgArchiveDialog(channel)
+            }
+        )
+    }
+
+    private fun openAccentColorDialog() {
+        val currentId = preferencesManager.getAccentColorId()
+        MenuDialogs.showListMenu(
+            activity = this,
+            title = getString(R.string.settings_accent_color),
+            titleIconRes = R.drawable.ic_palette,
+            accentColor = currentAccentColor,
+            options = AccentTheme.ALL.map { spec ->
+                val label = accentColorLabel(spec.id)
+                val selected = spec.id == currentId
+                MenuDialogs.MenuOption(
+                    title = label,
+                    swatchColor = spec.color,
+                    value = if (selected) getString(R.string.state_on) else null,
+                    isSelected = selected,
+                    onClick = {
+                        preferencesManager.setAccentColorId(spec.id)
+                        applyAccentTheme()
+                        showBannerMessage(
+                            message = "${getString(R.string.settings_accent_color)}: $label",
+                            isError = false,
+                            autoHideMs = 2_500L
+                        )
+                    }
+                )
+            }
+        )
+    }
+
+    private fun accentColorLabel(id: Int): String = when (id) {
+        AccentTheme.ACCENT_BLUE -> getString(R.string.accent_blue)
+        AccentTheme.ACCENT_EMERALD -> getString(R.string.accent_emerald)
+        AccentTheme.ACCENT_AMBER -> getString(R.string.accent_amber)
+        AccentTheme.ACCENT_VIOLET -> getString(R.string.accent_violet)
+        else -> getString(R.string.accent_white)
     }
 
     private fun openEpgArchiveDialog(channel: Channel?) {
@@ -2276,6 +2646,7 @@ class MainActivity : AppCompatActivity() {
             activity = this,
             title = "${channel.name} — ${getString(R.string.epg_archive_title)}",
             titleIconRes = R.drawable.ic_archive,
+            accentColor = currentAccentColor,
             options = options,
             initialFocusIndex = currentIndex
         )
@@ -2347,7 +2718,9 @@ class MainActivity : AppCompatActivity() {
             epgManager = epgManager,
             playingUrl = currentChannel?.url,
             favoriteUrls = preferencesManager.getFavoriteUrls(),
+            pinnedUrls = preferencesManager.getPinnedChannelUrls().toSet(),
             largeText = preferencesManager.isLargeTextEnabled(),
+            accentColor = currentAccentColor,
             onChannelSelected = { channel ->
                 activeCategoryKey = KEY_ALL
                 currentPlaybackList = visibleChannels
@@ -2371,6 +2744,7 @@ class MainActivity : AppCompatActivity() {
         }
         val dimmerPct = preferencesManager.getNightDimmerPercent()
         val dimmerLabel = if (dimmerPct > 0) "$dimmerPct%" else getString(R.string.dimmer_off)
+        val accentLabel = accentColorLabel(preferencesManager.getAccentColorId())
         val textSizeLabel = if (preferencesManager.isLargeTextEnabled()) {
             getString(R.string.text_size_large)
         } else {
@@ -2395,7 +2769,13 @@ class MainActivity : AppCompatActivity() {
             title = getString(R.string.settings_title),
             titleIconRes = R.drawable.ic_settings,
             footerText = getString(R.string.settings_footer_credit, BuildConfig.VERSION_NAME),
+            accentColor = currentAccentColor,
             options = listOf(
+                MenuDialogs.MenuOption(
+                    title = getString(R.string.settings_epg_grid),
+                    iconRes = R.drawable.ic_guide,
+                    onClick = { openEpgGridDialog() }
+                ),
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_dvr_controls),
                     iconRes = R.drawable.ic_play,
@@ -2448,6 +2828,12 @@ class MainActivity : AppCompatActivity() {
                     onClick = { openNightDimmerDialog() }
                 ),
                 MenuDialogs.MenuOption(
+                    title = getString(R.string.settings_accent_color),
+                    value = accentLabel,
+                    iconRes = R.drawable.ic_palette,
+                    onClick = { openAccentColorDialog() }
+                ),
+                MenuDialogs.MenuOption(
                     title = getString(R.string.settings_text_size),
                     value = textSizeLabel,
                     iconRes = R.drawable.ic_text_size,
@@ -2473,7 +2859,7 @@ class MainActivity : AppCompatActivity() {
                         val next = !preferencesManager.isStatsEnabled()
                         preferencesManager.setStatsEnabled(next)
                         applyStatsVisibility(next)
-                        openSettingsDialog(initialFocusIndex = 12)
+                        openSettingsDialog(initialFocusIndex = 14)
                     }
                 ),
                 MenuDialogs.MenuOption(
@@ -2483,7 +2869,7 @@ class MainActivity : AppCompatActivity() {
                     onClick = {
                         val next = !preferencesManager.isLaunchOnBootEnabled()
                         preferencesManager.setLaunchOnBootEnabled(next)
-                        openSettingsDialog(initialFocusIndex = 13)
+                        openSettingsDialog(initialFocusIndex = 15)
                     }
                 ),
                 MenuDialogs.MenuOption(
@@ -2493,7 +2879,7 @@ class MainActivity : AppCompatActivity() {
                     onClick = {
                         val next = !preferencesManager.isIntroEnabled()
                         preferencesManager.setIntroEnabled(next)
-                        openSettingsDialog(initialFocusIndex = 14)
+                        openSettingsDialog(initialFocusIndex = 16)
                     }
                 ),
                 MenuDialogs.MenuOption(
@@ -2534,7 +2920,7 @@ class MainActivity : AppCompatActivity() {
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_credits),
                     iconRes = R.drawable.ic_info,
-                    onClick = { MenuDialogs.showCreditsDialog(this) }
+                    onClick = { MenuDialogs.showCreditsDialog(this, accentColor = currentAccentColor) }
                 )
             ),
             initialFocusIndex = initialFocusIndex
@@ -2547,6 +2933,7 @@ class MainActivity : AppCompatActivity() {
             activity = this,
             title = getString(R.string.settings_text_size),
             titleIconRes = R.drawable.ic_text_size,
+            accentColor = currentAccentColor,
             options = listOf(
                 MenuDialogs.MenuOption(
                     title = getString(R.string.text_size_standard),
@@ -2586,6 +2973,7 @@ class MainActivity : AppCompatActivity() {
             isEnabled = preferencesManager.isWebRemoteEnabled(),
             sessionToken = webRemoteServer?.sessionToken,
             sessionPin = webRemoteServer?.sessionPin,
+            accentColor = currentAccentColor,
             onToggleEnabled = { enabled ->
                 preferencesManager.setWebRemoteEnabled(enabled)
                 syncWebRemoteServer()
@@ -2714,6 +3102,7 @@ class MainActivity : AppCompatActivity() {
             activity = this,
             title = getString(R.string.settings_audio_boost),
             titleIconRes = R.drawable.ic_volume,
+            accentColor = currentAccentColor,
             options = options
         )
     }
@@ -2730,6 +3119,7 @@ class MainActivity : AppCompatActivity() {
             activity = this,
             title = getString(R.string.settings_night_dimmer),
             titleIconRes = R.drawable.ic_moon,
+            accentColor = currentAccentColor,
             options = choices.map { (pct, label) ->
                 MenuDialogs.MenuOption(
                     title = label,
@@ -2778,6 +3168,7 @@ class MainActivity : AppCompatActivity() {
             activity = this,
             title = getString(R.string.settings_hide_categories),
             titleIconRes = R.drawable.ic_eye_off,
+            accentColor = currentAccentColor,
             options = options,
             initialFocusIndex = focusIndex
         )
@@ -2795,6 +3186,7 @@ class MainActivity : AppCompatActivity() {
             activity = this,
             title = getString(R.string.settings_aspect_ratio),
             titleIconRes = R.drawable.ic_aspect,
+            accentColor = currentAccentColor,
             options = modes.map { (mode, label) ->
                 MenuDialogs.MenuOption(
                     title = label,
@@ -2827,6 +3219,7 @@ class MainActivity : AppCompatActivity() {
             activity = this,
             title = getString(R.string.settings_quality),
             titleIconRes = R.drawable.ic_quality,
+            accentColor = currentAccentColor,
             options = qualities.map { (height, label) ->
                 MenuDialogs.MenuOption(
                     title = label,
@@ -2856,6 +3249,7 @@ class MainActivity : AppCompatActivity() {
             activity = this,
             title = getString(R.string.settings_buffer_mode),
             titleIconRes = R.drawable.ic_buffer,
+            accentColor = currentAccentColor,
             options = modes.map { (mode, label) ->
                 MenuDialogs.MenuOption(
                     title = label,
@@ -2993,6 +3387,7 @@ class MainActivity : AppCompatActivity() {
             activity = this,
             title = getString(R.string.settings_audio_subtitles),
             titleIconRes = R.drawable.ic_subtitles,
+            accentColor = currentAccentColor,
             options = options
         )
     }
@@ -3006,7 +3401,7 @@ class MainActivity : AppCompatActivity() {
                 iconRes = R.drawable.ic_playlist,
                 isSelected = true,
                 onClick = {
-                    MenuDialogs.showM3uInputDialog(this) { url ->
+                    MenuDialogs.showM3uInputDialog(this, accentColor = currentAccentColor) { url ->
                         if (WebRemoteServer.isSafeExternalStreamUrl(url)) {
                             if (preferencesManager.addCustomM3uUrl(url)) {
                                 showBannerMessage(
@@ -3051,6 +3446,7 @@ class MainActivity : AppCompatActivity() {
             activity = this,
             title = getString(R.string.m3u_manager_title),
             titleIconRes = R.drawable.ic_playlist,
+            accentColor = currentAccentColor,
             options = options
         )
     }
@@ -3075,6 +3471,7 @@ class MainActivity : AppCompatActivity() {
                         updateManager = updateManager,
                         executor = backgroundExecutor,
                         mainHandler = mainHandler,
+                        accentColor = currentAccentColor,
                         onMessage = { msg, isErr ->
                             showBannerMessage(msg, isErr, BANNER_HIDE_DELAY_MS)
                         }
@@ -3141,6 +3538,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun closeDrawer() {
         if (!isDrawerOpen) return
+        if (reorderingChannelUrl != null) {
+            exitReorderMode(showSavedMsg = false)
+        }
         isDrawerOpen = false
         lastBackPressTime = 0L
         currentFocus?.clearFocus()
@@ -3252,6 +3652,20 @@ class MainActivity : AppCompatActivity() {
             return super.dispatchKeyEvent(event)
         }
 
+        // Global EPG Guide hotkey (Guide / TV Contents / Bookmark remote button)
+        if (reorderingChannelUrl == null &&
+            event.action == KeyEvent.ACTION_DOWN &&
+            (keyCode == KeyEvent.KEYCODE_GUIDE ||
+                keyCode == KeyEvent.KEYCODE_TV_CONTENTS_MENU ||
+                keyCode == KeyEvent.KEYCODE_BOOKMARK)
+        ) {
+            if (event.repeatCount == 0) {
+                hideDvrOverlay()
+                openEpgGridDialog()
+            }
+            return true
+        }
+
         // Global media keys operate unified Quick Controls + Timeshift/DVR bar
         if (!isDrawerOpen && event.action == KeyEvent.ACTION_DOWN) {
             when (keyCode) {
@@ -3304,6 +3718,44 @@ class MainActivity : AppCompatActivity() {
 
         // Floating 2-Pane Drawer open
         if (isDrawerOpen) {
+            if (reorderingChannelUrl != null) {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    when (keyCode) {
+                        KeyEvent.KEYCODE_DPAD_UP -> {
+                            moveReorderingChannel(-1)
+                            return true
+                        }
+                        KeyEvent.KEYCODE_DPAD_DOWN -> {
+                            moveReorderingChannel(1)
+                            return true
+                        }
+                        KeyEvent.KEYCODE_DPAD_CENTER,
+                        KeyEvent.KEYCODE_ENTER,
+                        KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                            if (event.repeatCount == 0) {
+                                suppressNextKeyUpCode = keyCode
+                                exitReorderMode(showSavedMsg = true)
+                            }
+                            return true
+                        }
+                        KeyEvent.KEYCODE_DPAD_LEFT,
+                        KeyEvent.KEYCODE_DPAD_RIGHT,
+                        KeyEvent.KEYCODE_MENU -> return true
+                    }
+                } else if (event.action == KeyEvent.ACTION_UP) {
+                    when (keyCode) {
+                        KeyEvent.KEYCODE_DPAD_UP,
+                        KeyEvent.KEYCODE_DPAD_DOWN,
+                        KeyEvent.KEYCODE_DPAD_LEFT,
+                        KeyEvent.KEYCODE_DPAD_RIGHT,
+                        KeyEvent.KEYCODE_DPAD_CENTER,
+                        KeyEvent.KEYCODE_ENTER,
+                        KeyEvent.KEYCODE_NUMPAD_ENTER -> return true
+                    }
+                }
+                return super.dispatchKeyEvent(event)
+            }
+
             if (event.action == KeyEvent.ACTION_DOWN) {
                 val focus = currentFocus
                 when (keyCode) {
@@ -3477,6 +3929,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (isDrawerOpen) {
+            if (reorderingChannelUrl != null) {
+                exitReorderMode(showSavedMsg = true)
+                return
+            }
             closeDrawer()
             return
         }
@@ -3760,7 +4216,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PLAYLIST_URL =
             "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/channels.json"
-        private const val DEFAULT_USER_AGENT = "CurlyPlay/2.4 (Android TV; ExoPlayer)"
+        private const val DEFAULT_USER_AGENT = "CurlyPlay/2.5 (Android TV; ExoPlayer)"
 
         private const val HTTP_CONNECT_TIMEOUT_MS = 6_000
         private const val HTTP_READ_TIMEOUT_MS = 8_000
@@ -3780,6 +4236,7 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_ALL = "__all__"
         private const val KEY_FAVORITES = "__favorites__"
         private const val KEY_RECENT = "__recent__"
+        private const val KEY_GUIDE = "__guide__"
         private const val KEY_SEARCH = "__search__"
         private const val KEY_CATEGORY_PREFIX = "cat:"
     }

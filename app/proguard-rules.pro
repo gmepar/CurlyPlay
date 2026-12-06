@@ -8,6 +8,8 @@
 -keep class com.mytv.hyundai.ui.CurlyPlayIntroView { *; }
 -keep class com.mytv.hyundai.ui.EqualizerIndicatorView { *; }
 -keep class com.mytv.hyundai.ui.TvFocusAnimator { *; }
+-keep class com.mytv.hyundai.ui.AccentTheme { *; }
+-keep class com.mytv.hyundai.ui.EpgGridAdapter { *; }
 
 # Keep data models intact
 -keep class com.mytv.hyundai.model.** { *; }

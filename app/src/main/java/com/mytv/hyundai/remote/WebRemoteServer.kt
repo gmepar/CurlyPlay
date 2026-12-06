@@ -1,5 +1,6 @@
 package com.mytv.hyundai.remote
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -11,6 +12,8 @@ import java.net.Socket
 import java.net.URI
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
@@ -29,6 +32,15 @@ class WebRemoteServer(
         fun onCastStreamUrl(url: String, title: String?): Boolean
         fun onAddCustomChannel(name: String, category: String, url: String, referer: String?): Boolean
         fun onAddCustomM3u(url: String): Boolean
+        fun onToggleFavoriteByUrl(url: String): Boolean
+        fun onUpdateChannelOrder(
+            pinnedUrls: List<String>?,
+            customOrder: List<String>?,
+            favoritesOrder: List<String>?
+        ): Boolean
+        fun onSetVisibility(type: String, target: String, hidden: Boolean): Boolean
+        fun onExportBackupJson(): JSONObject
+        fun onImportBackupJson(backup: JSONObject): Boolean
     }
 
     val sessionToken: String
@@ -119,6 +131,12 @@ class WebRemoteServer(
             MessageDigest.isEqual(trimmed, sessionPin.toByteArray(Charsets.UTF_8))
     }
 
+    private fun maxBodyBytesForPath(rawPath: String): Int = when (rawPath) {
+        "/api/restore" -> MAX_RESTORE_BODY_BYTES
+        "/api/order" -> MAX_ORDER_BODY_BYTES
+        else -> MAX_BODY_BYTES
+    }
+
     private fun handleClient(socket: Socket) {
         try {
             socket.soTimeout = 5_000
@@ -139,6 +157,7 @@ class WebRemoteServer(
             val fullTarget = parts[1]
             val rawPath = fullTarget.substringBefore("?")
             val queryString = fullTarget.substringAfter("?", "")
+            val maxAllowedBytes = maxBodyBytesForPath(rawPath)
 
             var contentLength = 0
             var authTokenHeader: String? = null
@@ -152,7 +171,7 @@ class WebRemoteServer(
                     when (key) {
                         "content-length" -> {
                             val parsedLen = value.toIntOrNull() ?: -1
-                            if (parsedLen < 0 || parsedLen > MAX_BODY_BYTES) {
+                            if (parsedLen < 0 || parsedLen > maxAllowedBytes) {
                                 writeResponse(output, 413, "application/json; charset=utf-8", """{"ok":false,"error":"payload_too_large"}""".toByteArray(Charsets.UTF_8))
                                 output.flush()
                                 return
@@ -211,6 +230,31 @@ class WebRemoteServer(
                     val json = controller.buildStateJson().toString()
                     writeResponse(output, 200, "application/json; charset=utf-8", json.toByteArray(Charsets.UTF_8))
                 }
+                method == "GET" && rawPath == "/api/backup" -> {
+                    val dateStamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+                    val filename = "curlyplay-backup-$dateStamp.json"
+                    val json = controller.onExportBackupJson().toString(2)
+                    writeResponse(
+                        output = output,
+                        status = 200,
+                        contentType = "application/json; charset=utf-8",
+                        body = json.toByteArray(Charsets.UTF_8),
+                        extraHeaders = "Content-Disposition: attachment; filename=\"$filename\"\r\n"
+                    )
+                }
+                method == "POST" && rawPath == "/api/restore" -> {
+                    val req = parseJsonObjectStrict(bodyString)
+                    val ok = req != null && controller.onImportBackupJson(req)
+                    val resp = JSONObject()
+                        .put("ok", ok)
+                        .put(
+                            "message",
+                            if (ok) "სარეზერვო ასლი წარმატებით აღდგა"
+                            else "ფაილის ფორმატი არასწორია ან დაზიანებულია"
+                        )
+                        .toString()
+                    writeResponse(output, if (ok) 200 else 400, "application/json; charset=utf-8", resp.toByteArray(Charsets.UTF_8))
+                }
                 method == "POST" && rawPath == "/api/cmd" -> {
                     val req = parseJsonObject(bodyString)
                     val action = req.optString("action", "").trim()
@@ -232,6 +276,38 @@ class WebRemoteServer(
                     val url = req.optString("url", "").trim()
                     val title = sanitizeText(req.optString("title", ""), 80).ifEmpty { null }
                     val ok = isSafeExternalStreamUrl(url) && controller.onCastStreamUrl(url, title)
+                    writeJsonOk(output, ok)
+                }
+                method == "POST" && rawPath == "/api/favorite" -> {
+                    val req = parseJsonObject(bodyString)
+                    val url = req.optString("url", "").trim()
+                    val ok = isSafeExternalStreamUrl(url) && controller.onToggleFavoriteByUrl(url)
+                    writeJsonOk(output, ok)
+                }
+                method == "POST" && rawPath == "/api/order" -> {
+                    val req = parseJsonObject(bodyString)
+                    val pinned = parseSafeUrlList(req.optJSONArray("pinnedUrls"))
+                    val customOrder = parseSafeUrlList(req.optJSONArray("customOrder"))
+                    val favOrder = parseSafeUrlList(req.optJSONArray("favoritesOrder"))
+                    val ok = (pinned != null || customOrder != null || favOrder != null) &&
+                        controller.onUpdateChannelOrder(pinned, customOrder, favOrder)
+                    writeJsonOk(output, ok)
+                }
+                method == "POST" && rawPath == "/api/visibility" -> {
+                    val req = parseJsonObject(bodyString)
+                    val type = req.optString("type", "").trim()
+                    val hidden = req.optBoolean("hidden", false)
+                    val ok = when (type) {
+                        "channel" -> {
+                            val url = req.optString("target", "").trim()
+                            isSafeExternalStreamUrl(url) && controller.onSetVisibility("channel", url, hidden)
+                        }
+                        "category" -> {
+                            val cat = sanitizeText(req.optString("target", ""), 60)
+                            cat.isNotEmpty() && controller.onSetVisibility("category", cat, hidden)
+                        }
+                        else -> false
+                    }
                     writeJsonOk(output, ok)
                 }
                 method == "POST" && rawPath == "/api/channel/add" -> {
@@ -267,6 +343,18 @@ class WebRemoteServer(
         }
     }
 
+    private fun parseSafeUrlList(arr: JSONArray?): List<String>? {
+        if (arr == null) return null
+        val out = ArrayList<String>(arr.length().coerceAtMost(500))
+        for (i in 0 until arr.length().coerceAtMost(500)) {
+            val u = arr.optString(i, "").trim()
+            if (isSafeExternalStreamUrl(u) && !out.contains(u)) {
+                out.add(u)
+            }
+        }
+        return out
+    }
+
     private fun extractQueryParam(query: String, name: String): String? {
         if (query.isBlank()) return null
         for (pair in query.split('&')) {
@@ -286,6 +374,14 @@ class WebRemoteServer(
         }
     }
 
+    private fun parseJsonObjectStrict(raw: String): JSONObject? {
+        return try {
+            if (raw.isBlank()) null else JSONObject(raw)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun writeJsonOk(output: BufferedOutputStream, ok: Boolean) {
         val resp = JSONObject().put("ok", ok).toString()
         writeResponse(output, if (ok) 200 else 400, "application/json; charset=utf-8", resp.toByteArray(Charsets.UTF_8))
@@ -295,7 +391,8 @@ class WebRemoteServer(
         output: BufferedOutputStream,
         status: Int,
         contentType: String,
-        body: ByteArray
+        body: ByteArray,
+        extraHeaders: String = ""
     ) {
         val reason = when (status) {
             200 -> "OK"
@@ -313,6 +410,7 @@ class WebRemoteServer(
             append("X-Content-Type-Options: nosniff\r\n")
             append("X-Frame-Options: DENY\r\n")
             append("Cache-Control: no-store\r\n")
+            if (extraHeaders.isNotEmpty()) append(extraHeaders)
             append("Connection: close\r\n\r\n")
         }
         output.write(headers.toByteArray(Charsets.US_ASCII))
@@ -341,13 +439,15 @@ class WebRemoteServer(
     companion object {
         const val DEFAULT_PORT = 8787
         private const val MAX_BODY_BYTES = 8 * 1024
+        private const val MAX_ORDER_BODY_BYTES = 64 * 1024
+        private const val MAX_RESTORE_BODY_BYTES = 128 * 1024
         private const val RATE_WINDOW_MS = 10_000L
-        private const val RATE_MAX_REQUESTS = 40
+        private const val RATE_MAX_REQUESTS = 50
 
         private val ALLOWED_COMMANDS = setOf(
             "ch_up", "ch_down", "play_pause", "live", "recall",
             "audio_only", "vol_up", "vol_down", "mute",
-            "aspect", "night", "quick_bar"
+            "aspect", "night", "quick_bar", "epg_grid"
         )
 
         fun sanitizeText(raw: String, maxLen: Int): String {
@@ -425,7 +525,7 @@ class WebRemoteServer(
 <style>
 :root{--bg:#0b0b0f;--card:rgba(20,20,27,.92);--card2:rgba(30,30,40,.9);--border:rgba(255,255,255,.12);--border-strong:rgba(255,255,255,.26);--accent:#fff;--text:#fff;--sub:#a6a6b0;--muted:#6e6e78;--red:#ff5252;--red-bg:rgba(255,82,82,.16)}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
-body{background:radial-gradient(circle at top,#171722 0%,#0b0b0f 58%);color:var(--text);min-height:100vh;padding:16px 14px 96px;max-width:540px;margin:0 auto}
+body{background:radial-gradient(circle at top,#171722 0%,#0b0b0f 58%);color:var(--text);min-height:100vh;padding:16px 14px 96px;max-width:560px;margin:0 auto}
 .hdr{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 14px}
 .brand-wrap{display:flex;align-items:center;gap:10px}
 .logo-mark{width:30px;height:30px;border-radius:9px;background:#1e1e26;border:1px solid var(--border-strong);display:flex;align-items:center;justify-content:center}
@@ -443,34 +543,48 @@ body{background:radial-gradient(circle at top,#171722 0%,#0b0b0f 58%);color:var(
 .btn-primary{background:#fff;color:#111115;border-color:#fff}
 .btn-primary:active{background:#e4e4ec}
 .btn-live{color:var(--red);border-color:rgba(255,82,82,.32);background:var(--red-bg)}
-.btn-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.btn-row{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .chip{background:rgba(255,255,255,.07);border:1px solid var(--border);color:var(--text);border-radius:14px;padding:11px 8px;font-size:12px;font-weight:600;text-align:center;cursor:pointer;transition:transform .12s,background .12s}
 .chip:active{transform:scale(.96);background:rgba(255,255,255,.18);border-color:#fff}
 .section-lbl{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.7px;margin:2px 2px 10px}
-input{width:100%;background:#111118;color:var(--text);border:1px solid var(--border);border-radius:14px;padding:12px 14px;font-size:14px;margin-bottom:10px;outline:none;transition:border-color .15s}
+input[type="text"],input[type="tel"],input:not([type]){width:100%;background:#111118;color:var(--text);border:1px solid var(--border);border-radius:14px;padding:12px 14px;font-size:14px;margin-bottom:10px;outline:none;transition:border-color .15s}
 input:focus{border-color:#fff}
 input::placeholder{color:var(--muted)}
+.bar-row{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.bar-row input{margin-bottom:0;flex:1}
+.mode-btn{white-space:nowrap;padding:11px 13px;border-radius:14px;font-size:12px;font-weight:700;background:rgba(255,255,255,.08);border:1px solid var(--border);color:var(--text);cursor:pointer}
+.mode-btn.on{background:#fff;color:#111115;border-color:#fff}
 .tabs{display:flex;gap:7px;overflow-x:auto;padding-bottom:10px;margin-bottom:6px;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
 .tab{white-space:nowrap;padding:8px 13px;border-radius:999px;font-size:12px;font-weight:600;background:rgba(255,255,255,.07);border:1px solid var(--border);color:var(--sub);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 .tab.active{background:#fff;color:#111115;border-color:#fff}
+.tab.hidden-cat{opacity:.45;text-decoration:line-through}
 .tab-cnt{font-size:10px;opacity:.72}
 .list{display:flex;flex-direction:column;gap:8px}
-.ch{display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:12px 14px;text-align:left;color:var(--text);cursor:pointer;transition:transform .12s,border-color .12s,background .12s}
-.ch:active{transform:scale(.98);background:rgba(255,255,255,.12)}
+.ch{display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:11px 13px;text-align:left;color:var(--text);cursor:pointer;transition:transform .12s,border-color .12s,background .12s;gap:8px}
+.ch:active{transform:scale(.99)}
 .ch.playing{border-color:#fff;background:rgba(255,255,255,.12)}
-.ch-name{font-size:15px;font-weight:600}
-.ch-cat{font-size:12px;color:var(--sub);margin-top:2px}
-.ch-dot{width:8px;height:8px;border-radius:50%;background:#fff;flex-shrink:0;margin-left:10px}
+.ch.is-hidden{opacity:.46}
+.ch.drag-over{border-color:#4da3ff;background:rgba(77,163,255,.15)}
+.ch-main{flex:1;min-width:0}
+.ch-name{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-cat{font-size:11px;color:var(--sub);margin-top:2px}
+.ch-dot{width:8px;height:8px;border-radius:50%;background:#fff;flex-shrink:0}
+.ch-num{font-size:11px;font-weight:700;color:var(--sub);background:rgba(255,255,255,.08);padding:3px 7px;border-radius:999px;flex-shrink:0}
+.act-grp{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.mini{background:rgba(255,255,255,.08);border:1px solid var(--border);color:var(--text);border-radius:9px;padding:6px 8px;font-size:11px;font-weight:700;cursor:pointer;min-width:30px;text-align:center}
+.mini.on{background:#fff;color:#111115;border-color:#fff}
+.mini:active{transform:scale(.94)}
 .full-btn{width:100%;padding:13px 16px;border-radius:14px;font-size:14px;font-weight:700;cursor:pointer;border:1px solid var(--border);background:var(--card2);color:#fff;transition:transform .12s}
 .full-btn.primary{background:#fff;color:#111115;border-color:#fff}
 .full-btn:active{transform:scale(.97)}
+.btn-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 details{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:14px 16px;margin-bottom:12px}
 summary{font-size:14px;font-weight:600;cursor:pointer;color:var(--text);list-style:none;display:flex;align-items:center;justify-content:space-between}
 .form{margin-top:12px}
 .page{display:none}
 .page.active{display:block}
-.bnav{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);width:calc(100% - 28px);max-width:512px;background:rgba(18,18,24,.95);border:1px solid var(--border-strong);border-radius:999px;padding:6px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;box-shadow:0 12px 32px rgba(0,0,0,.55);z-index:20}
+.bnav{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);width:calc(100% - 28px);max-width:532px;background:rgba(18,18,24,.95);border:1px solid var(--border-strong);border-radius:999px;padding:6px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;box-shadow:0 12px 32px rgba(0,0,0,.55);z-index:20}
 .nav-btn{border:none;background:transparent;color:var(--sub);border-radius:999px;padding:10px 8px;font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;transition:background .15s,color .15s,transform .12s}
 .nav-btn.active{background:#fff;color:#111115}
 .nav-btn:active{transform:scale(.96)}
@@ -522,28 +636,46 @@ svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-l
     <div class="card">
       <div class="section-lbl">სწრაფი კონტროლი</div>
       <div class="btn-row">
+        <button class="chip" onclick="cmd('epg_grid')">პროგრამა (EPG)</button>
+        <button class="chip" onclick="cmd('quick_bar')">სწრაფი პანელი</button>
         <button class="chip" onclick="cmd('aspect')">მასშტაბი</button>
         <button class="chip" onclick="cmd('night')">ღამის რეჟიმი</button>
-        <button class="chip" onclick="cmd('quick_bar')">სწრაფი პანელი</button>
       </div>
     </div>
   </div>
 
-  <!-- TAB 2: CHANNELS -->
+  <!-- TAB 2: CHANNELS + DRAG/DROP ORDER & VISIBILITY -->
   <div id="pageChannels" class="page">
-    <input id="search" placeholder="არხის ან კატეგორიის ძებნა..." oninput="renderChannels()">
+    <div class="bar-row">
+      <input id="search" placeholder="არხის ძებნა..." oninput="renderChannels()">
+      <button class="mode-btn" id="btnManageMode" onclick="toggleManageMode()">რიგითობა</button>
+    </div>
+    <div class="card" id="catVisCard" style="display:none;padding:12px 14px">
+      <div class="section-lbl" style="margin-bottom:8px">კატეგორიების ჩვენება / დამალვა</div>
+      <div class="tabs" id="catVisTabs" style="padding-bottom:2px;margin-bottom:0"></div>
+    </div>
     <div class="tabs" id="catTabs"></div>
     <div class="list" id="chList"></div>
   </div>
 
-  <!-- TAB 3: CAST / ADD -->
+  <!-- TAB 3: CAST / BACKUP / ADD -->
   <div id="pageCast" class="page">
     <div class="card">
       <div class="section-lbl">პირდაპირი გაშვება (Cast URL)</div>
-      <div style="font-size:12px;color:var(--sub);margin-bottom:12px;line-height:1.45">ჩასვით ნებისმიერი http/https (.m3u8, .mp4 ან ლაივ სტრიმი) და გაუშვით პირდაპირ TV-ზე სიის შეცვლის გარეშე.</div>
+      <div style="font-size:12px;color:var(--sub);margin-bottom:12px;line-height:1.45">ჩასვით http/https (.m3u8, .mp4 ან ლაივ სტრიმი) და გაუშვით TV-ზე სიის შეცვლის გარეშე.</div>
       <input id="castUrl" placeholder="https://example.com/stream.m3u8">
       <input id="castTitle" placeholder="სათაური (არასავალდებულო)">
       <button class="full-btn primary" onclick="castUrl()">გაშვება TV-ზე</button>
+    </div>
+
+    <div class="card">
+      <div class="section-lbl">სარეზერვო ასლი (Backup / Restore)</div>
+      <div style="font-size:12px;color:var(--sub);margin-bottom:10px;line-height:1.45">შეინახეთ ან აღადგინეთ ფავორიტები, არხების რიგითობა, ხმის პარამეტრები, აქცენტი და M3U სიები (.json).</div>
+      <button class="full-btn" onclick="downloadBackup()">ასლის ჩამოტვირთვა (.json)</button>
+      <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+        <input id="restoreFile" type="file" accept=".json,application/json" style="width:100%;font-size:12px;color:var(--sub);margin-bottom:8px">
+        <button class="full-btn primary" onclick="uploadRestore()">ასლის აღდგენა TV-ზე</button>
+      </div>
     </div>
 
     <details>
@@ -570,7 +702,7 @@ svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-l
   <nav class="bnav">
     <button class="nav-btn active" id="navRemote" onclick="switchTab('remote')">პულტი</button>
     <button class="nav-btn" id="navChannels" onclick="switchTab('channels')">არხები</button>
-    <button class="nav-btn" id="navCast" onclick="switchTab('cast')">Cast / დამატება</button>
+    <button class="nav-btn" id="navCast" onclick="switchTab('cast')">Cast / ასლი</button>
   </nav>
 </div>
 
@@ -579,10 +711,12 @@ svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-l
 const params=new URLSearchParams(location.search);
 let authToken=params.get('token')||sessionStorage.getItem('cp_token')||'';
 if(params.get('token')){sessionStorage.setItem('cp_token',authToken);history.replaceState({},'',location.pathname);}
-let state={channels:[],categories:[],currentUrl:''};
+let state={channels:[],allChannels:[],categories:[],allCategories:[],favorites:[],pinnedUrls:[],hiddenChannels:[],hiddenCategories:[],currentUrl:''};
 let selectedCat='ALL';
+let manageMode=false;
+let dragSrcUrl=null;
 let toastTimer=null;
-function showToast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display='none',2200);}
+function showToast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display='none',2400);}
 function showPin(){document.getElementById('pinBox').style.display='block';document.getElementById('appBox').style.display='none';}
 function showApp(){document.getElementById('pinBox').style.display='none';document.getElementById('appBox').style.display='block';}
 function switchTab(t){
@@ -591,6 +725,12 @@ function switchTab(t){
     document.getElementById('page'+cap).classList.toggle('active',k===t);
     document.getElementById('nav'+cap).classList.toggle('active',k===t);
   });
+}
+function toggleManageMode(){
+  manageMode=!manageMode;
+  document.getElementById('btnManageMode').classList.toggle('on',manageMode);
+  document.getElementById('catVisCard').style.display=manageMode?'block':'none';
+  renderCatVis();renderChannels();
 }
 async function api(path,body){
   const headers={'X-Auth-Token':authToken};
@@ -618,6 +758,75 @@ async function castUrl(){
     else showToast('არასწორი ან დაბლოკილი URL');
   }catch(e){}
 }
+async function downloadBackup(){
+  try{
+    const r=await fetch('/api/backup',{headers:{'X-Auth-Token':authToken}});
+    if(r.status===401){showPin();return;}
+    const text=await r.text();
+    const d=new Date();
+    const pad=n=>String(n).padStart(2,'0');
+    const fname='curlyplay-backup-'+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'.json';
+    const blob=new Blob([text],{type:'application/json'});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);a.download=fname;document.body.appendChild(a);a.click();a.remove();
+    showToast('სარეზერვო ასლი ჩამოიტვირთა');
+  }catch(e){showToast('ჩამოტვირთვა ვერ მოხერხდა');}
+}
+async function uploadRestore(){
+  const inp=document.getElementById('restoreFile');
+  if(!inp.files||!inp.files[0]){showToast('აირჩიეთ .json ფაილი');return;}
+  const f=inp.files[0];
+  if(f.size>131072){showToast('ფაილი 128 KB-ზე დიდია');return;}
+  try{
+    const txt=await f.text();
+    const parsed=JSON.parse(txt);
+    const r=await api('/api/restore',parsed);
+    showToast(r.message||(r.ok?'აღდგენილია':'შეცდომა'));
+    if(r.ok){inp.value='';setTimeout(loadState,600);}
+  }catch(e){showToast('არასწორი JSON ფაილი');}
+}
+async function toggleFav(url){
+  try{await api('/api/favorite',{url});await loadState();}catch(e){}
+}
+async function togglePin(url){
+  const pinned=[...(state.pinnedUrls||[])];
+  const idx=pinned.indexOf(url);
+  if(idx>=0)pinned.splice(idx,1);else pinned.unshift(url);
+  try{await api('/api/order',{pinnedUrls:pinned});showToast(idx>=0?'მიმაგრება მოიხსნა':'მიმაგრებულია ზევით');await loadState();}catch(e){}
+}
+async function toggleHideCh(url,currentlyHidden){
+  try{await api('/api/visibility',{type:'channel',target:url,hidden:!currentlyHidden});showToast(currentlyHidden?'არხი აღდგა':'არხი დაიმალა');await loadState();}catch(e){}
+}
+async function toggleHideCat(cat,currentlyHidden){
+  try{await api('/api/visibility',{type:'category',target:cat,hidden:!currentlyHidden});showToast(currentlyHidden?'კატეგორია ჩანს':'კატეგორია დაიმალა');await loadState();}catch(e){}
+}
+async function moveChannelInList(url,delta){
+  const isFavTab=(selectedCat==='FAV');
+  const srcList=isFavTab?state.channels.filter(c=>(state.favorites||[]).includes(c.url)):state.channels;
+  const urls=srcList.map(c=>c.url);
+  const idx=urls.indexOf(url);
+  if(idx<0)return;
+  const nextIdx=idx+delta;
+  if(nextIdx<0||nextIdx>=urls.length)return;
+  const tmp=urls[idx];urls[idx]=urls[nextIdx];urls[nextIdx]=tmp;
+  const pinnedSet=new Set(state.pinnedUrls||[]);
+  const newPinned=urls.filter(u=>pinnedSet.has(u));
+  const payload=isFavTab?{favoritesOrder:urls,pinnedUrls:newPinned}:{customOrder:urls,pinnedUrls:newPinned};
+  try{await api('/api/order',payload);await loadState();}catch(e){}
+}
+async function reorderByDrop(srcUrl,targetUrl){
+  if(!srcUrl||!targetUrl||srcUrl===targetUrl)return;
+  const isFavTab=(selectedCat==='FAV');
+  const srcList=isFavTab?state.channels.filter(c=>(state.favorites||[]).includes(c.url)):state.channels;
+  const urls=srcList.map(c=>c.url);
+  const from=urls.indexOf(srcUrl),to=urls.indexOf(targetUrl);
+  if(from<0||to<0)return;
+  urls.splice(from,1);urls.splice(to,0,srcUrl);
+  const pinnedSet=new Set(state.pinnedUrls||[]);
+  const newPinned=urls.filter(u=>pinnedSet.has(u));
+  const payload=isFavTab?{favoritesOrder:urls,pinnedUrls:newPinned}:{customOrder:urls,pinnedUrls:newPinned};
+  try{await api('/api/order',payload);showToast('რიგითობა განახლდა');await loadState();}catch(e){}
+}
 async function addChannel(){
   const name=document.getElementById('cName').value.trim();
   const category=document.getElementById('cCat').value.trim()||'ქართული';
@@ -639,16 +848,30 @@ async function addM3u(){
     else showToast('არასწორი URL');
   }catch(e){}
 }
+function renderCatVis(){
+  const el=document.getElementById('catVisTabs');
+  el.innerHTML='';
+  const hiddenSet=new Set(state.hiddenCategories||[]);
+  (state.allCategories||state.categories||[]).forEach(cat=>{
+    const isH=hiddenSet.has(cat);
+    const b=document.createElement('button');
+    b.className='tab'+(isH?' hidden-cat':' active');
+    b.textContent=cat;
+    b.onclick=()=>toggleHideCat(cat,isH);
+    el.appendChild(b);
+  });
+}
 function renderTabs(){
   const el=document.getElementById('catTabs');
-  const counts={ALL:state.channels.length};
+  const favSet=new Set(state.favorites||[]);
+  const counts={ALL:state.channels.length,FAV:state.channels.filter(c=>favSet.has(c.url)).length};
   state.channels.forEach(c=>{counts[c.category]=(counts[c.category]||0)+1;});
-  const cats=['ALL',...state.categories];
+  const cats=['ALL','FAV',...state.categories];
   el.innerHTML='';
   cats.forEach(c=>{
     const b=document.createElement('button');
     b.className='tab'+(selectedCat===c?' active':'');
-    const lbl=document.createElement('span');lbl.textContent=c==='ALL'?'ყველა':c;
+    const lbl=document.createElement('span');lbl.textContent=c==='ALL'?'ყველა':(c==='FAV'?'ფავორიტები':c);
     const cnt=document.createElement('span');cnt.className='tab-cnt';cnt.textContent=String(counts[c]||0);
     b.appendChild(lbl);b.appendChild(cnt);
     b.onclick=()=>{selectedCat=c;renderTabs();renderChannels();};
@@ -659,22 +882,51 @@ function renderChannels(){
   const q=document.getElementById('search').value.trim().toLowerCase();
   const el=document.getElementById('chList');
   el.innerHTML='';
-  const list=state.channels.filter(c=>{
-    if(selectedCat!=='ALL'&&c.category!==selectedCat)return false;
+  const favSet=new Set(state.favorites||[]);
+  const pinSet=new Set(state.pinnedUrls||[]);
+  const hiddenSet=new Set(state.hiddenChannels||[]);
+  const source=manageMode?(state.allChannels||state.channels):state.channels;
+  const list=source.filter(c=>{
+    if(selectedCat==='FAV'&&!favSet.has(c.url))return false;
+    else if(selectedCat!=='ALL'&&selectedCat!=='FAV'&&c.category!==selectedCat)return false;
     if(q&&!c.name.toLowerCase().includes(q)&&!c.category.toLowerCase().includes(q))return false;
     return true;
   });
-  list.forEach(c=>{
-    const d=document.createElement('button');
+  list.forEach((c,idx)=>{
+    const row=document.createElement('div');
     const playing=c.url===state.currentUrl;
-    d.className='ch'+(playing?' playing':'');
-    const wrap=document.createElement('div');
+    const isH=hiddenSet.has(c.url);
+    row.className='ch'+(playing?' playing':'')+(isH?' is-hidden':'');
+    if(manageMode&&!isH){
+      row.draggable=true;
+      row.ondragstart=()=>{dragSrcUrl=c.url;};
+      row.ondragover=(e)=>{e.preventDefault();row.classList.add('drag-over');};
+      row.ondragleave=()=>{row.classList.remove('drag-over');};
+      row.ondrop=(e)=>{e.preventDefault();row.classList.remove('drag-over');reorderByDrop(dragSrcUrl,c.url);};
+    }
+    const num=document.createElement('span');num.className='ch-num';num.textContent=String(idx+1);
+    const wrap=document.createElement('div');wrap.className='ch-main';
     const nm=document.createElement('div');nm.className='ch-name';nm.textContent=c.name;
-    const ct=document.createElement('div');ct.className='ch-cat';ct.textContent=c.category;
-    wrap.appendChild(nm);wrap.appendChild(ct);d.appendChild(wrap);
-    if(playing){const dot=document.createElement('span');dot.className='ch-dot';d.appendChild(dot);}
-    d.onclick=()=>playUrl(c.url);
-    el.appendChild(d);
+    const ct=document.createElement('div');ct.className='ch-cat';ct.textContent=c.category+(pinSet.has(c.url)?' · Pin':'');
+    wrap.appendChild(nm);wrap.appendChild(ct);
+    row.appendChild(num);row.appendChild(wrap);
+    if(manageMode){
+      const ag=document.createElement('div');ag.className='act-grp';
+      if(!isH&&(selectedCat==='ALL'||selectedCat==='FAV')){
+        const up=document.createElement('button');up.className='mini';up.textContent='↑';up.onclick=(e)=>{e.stopPropagation();moveChannelInList(c.url,-1);};
+        const dn=document.createElement('button');dn.className='mini';dn.textContent='↓';dn.onclick=(e)=>{e.stopPropagation();moveChannelInList(c.url,1);};
+        ag.appendChild(up);ag.appendChild(dn);
+      }
+      const pinB=document.createElement('button');pinB.className='mini'+(pinSet.has(c.url)?' on':'');pinB.textContent='Pin';pinB.onclick=(e)=>{e.stopPropagation();togglePin(c.url);};
+      const favB=document.createElement('button');favB.className='mini'+(favSet.has(c.url)?' on':'');favB.textContent='Fav';favB.onclick=(e)=>{e.stopPropagation();toggleFav(c.url);};
+      const hidB=document.createElement('button');hidB.className='mini'+(isH?' on':'');hidB.textContent=isH?'Show':'Hide';hidB.onclick=(e)=>{e.stopPropagation();toggleHideCh(c.url,isH);};
+      ag.appendChild(pinB);ag.appendChild(favB);ag.appendChild(hidB);
+      row.appendChild(ag);
+    }else{
+      if(playing){const dot=document.createElement('span');dot.className='ch-dot';row.appendChild(dot);}
+      row.onclick=()=>playUrl(c.url);
+    }
+    el.appendChild(row);
   });
 }
 async function loadState(){
@@ -686,10 +938,10 @@ async function loadState(){
   document.getElementById('nowState').textContent=s.isPlaying?'უყურებთ':'პაუზა';
   document.getElementById('liveBadgeTxt').textContent=s.isCast?'CAST':'LIVE';
   document.getElementById('hdrStatus').textContent=(s.channels?s.channels.length:0)+' არხი';
-  renderTabs();renderChannels();
+  renderTabs();if(manageMode)renderCatVis();renderChannels();
 }
 if(authToken){loadState().catch(()=>showPin());}else{showPin();}
-setInterval(()=>{if(authToken&&document.getElementById('appBox').style.display==='block')loadState().catch(()=>{});},3500);
+setInterval(()=>{if(authToken&&document.getElementById('appBox').style.display==='block'&&!manageMode)loadState().catch(()=>{});},3500);
 </script>
 </body>
 </html>

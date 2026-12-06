@@ -1,5 +1,7 @@
 {
-  "epgUrls": [],
+  "epgUrls": [
+    "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/epg.xml.gz"
+  ],
   "m3uUrls": [],
   "channels": [
     {

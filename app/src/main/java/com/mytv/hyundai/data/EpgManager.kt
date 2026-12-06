@@ -25,11 +25,13 @@ class EpgManager {
             return
         }
 
-        val allowedLower = HashSet<String>(allowedEpgIds.size)
+        val allowedLower = HashSet<String>(allowedEpgIds.size * 2)
         for (id in allowedEpgIds) {
-            val trimmed = id.trim()
+            val trimmed = id.trim().lowercase(Locale.ROOT)
             if (trimmed.isNotEmpty()) {
-                allowedLower.add(trimmed.lowercase(Locale.ROOT))
+                allowedLower.add(trimmed)
+                val base = trimmed.substringBefore('@')
+                if (base.isNotEmpty()) allowedLower.add(base)
             }
         }
         if (allowedLower.isEmpty()) return
@@ -37,7 +39,7 @@ class EpgManager {
         val nowMs = System.currentTimeMillis()
         val pastHours = maxPastHours.coerceIn(1, 72)
         val windowStartMs = nowMs - pastHours * ONE_HOUR_MS
-        val windowEndMs = nowMs + SIX_HOURS_MS
+        val windowEndMs = nowMs + TWELVE_HOURS_MS
 
         val collected = HashMap<String, MutableList<EpgProgram>>()
 
@@ -68,12 +70,14 @@ class EpgManager {
 
     fun getProgramsForChannel(epgId: String?): List<EpgProgram> {
         val key = epgId?.trim()?.lowercase(Locale.ROOT) ?: return emptyList()
-        return programsByChannelLower[key] ?: emptyList()
+        return programsByChannelLower[key]
+            ?: programsByChannelLower[key.substringBefore('@')]
+            ?: emptyList()
     }
 
     fun getCurrentAndNext(epgId: String?, nowMs: Long = System.currentTimeMillis()): Pair<EpgProgram?, EpgProgram?> {
-        val key = epgId?.trim()?.lowercase(Locale.ROOT) ?: return Pair(null, null)
-        val programs = programsByChannelLower[key] ?: return Pair(null, null)
+        val programs = getProgramsForChannel(epgId)
+        if (programs.isEmpty()) return Pair(null, null)
 
         var current: EpgProgram? = null
         var next: EpgProgram? = null
@@ -106,7 +110,7 @@ class EpgManager {
                 readTimeout = READ_TIMEOUT_MS
                 useCaches = false
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "CurlyPlay/2.0 (Android TV)")
+                setRequestProperty("User-Agent", "CurlyPlay/2.5 (Android TV)")
             }
 
             if (connection.responseCode !in 200..299) return
@@ -118,15 +122,8 @@ class EpgManager {
             buffered.reset()
 
             val isGzipMagic = (b1 == 0x1F && b2 == 0x8B)
-            val isGzipHeader = connection.contentEncoding.equals("gzip", ignoreCase = true) ||
-                epgUrl.lowercase(Locale.ROOT).contains(".gz")
-
-            val inputStream: InputStream = if (isGzipMagic || isGzipHeader) {
-                try {
-                    GZIPInputStream(buffered, STREAM_BUFFER_BYTES)
-                } catch (_: Exception) {
-                    buffered
-                }
+            val inputStream: InputStream = if (isGzipMagic) {
+                GZIPInputStream(buffered, STREAM_BUFFER_BYTES)
             } else {
                 buffered
             }
@@ -282,6 +279,6 @@ class EpgManager {
         private const val STREAM_BUFFER_BYTES = 16 * 1024
         private const val MAX_EPG_STREAM_BYTES = 25L * 1024L * 1024L
         private const val ONE_HOUR_MS = 60L * 60L * 1000L
-        private const val SIX_HOURS_MS = 6L * 60L * 60L * 1000L
+        private const val TWELVE_HOURS_MS = 12L * 60L * 60L * 1000L
     }
 }

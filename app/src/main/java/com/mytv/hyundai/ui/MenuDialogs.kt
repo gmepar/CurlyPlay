@@ -7,11 +7,13 @@ import android.os.Handler
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -28,6 +30,8 @@ import com.mytv.hyundai.model.AppUpdateInfo
 import com.mytv.hyundai.model.Channel
 import com.mytv.hyundai.remote.QrCodeGenerator
 import com.mytv.hyundai.remote.WebRemoteServer
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ExecutorService
 
@@ -37,6 +41,7 @@ object MenuDialogs {
         val title: String,
         val value: String? = null,
         val toggleState: Boolean? = null,
+        val swatchColor: Int? = null,
         val iconRes: Int = 0,
         val isHeader: Boolean = false,
         val isSelected: Boolean = false,
@@ -51,7 +56,8 @@ object MenuDialogs {
         options: List<MenuOption>,
         initialFocusIndex: Int = -1,
         titleIconRes: Int = 0,
-        footerText: String? = null
+        footerText: String? = null,
+        accentColor: Int = 0xFFFFFFFF.toInt()
     ): Dialog {
         val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_list_menu, null)
@@ -99,7 +105,13 @@ object MenuDialogs {
                 val toggleTrack: FrameLayout = row.findViewById(R.id.togglePillTrack)
                 val toggleThumb: View = row.findViewById(R.id.togglePillThumb)
 
-                if (opt.iconRes != 0) {
+                row.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = false)
+
+                if (opt.swatchColor != null) {
+                    ivIcon.setImageDrawable(AccentTheme.createColorDotDrawable(activity, opt.swatchColor))
+                    ivIcon.visibility = View.VISIBLE
+                    ivIcon.alpha = 1.0f
+                } else if (opt.iconRes != 0) {
                     ivIcon.setImageResource(opt.iconRes)
                     ivIcon.visibility = View.VISIBLE
                     ivIcon.alpha = if (opt.isSelected) 1.0f else 0.85f
@@ -109,7 +121,7 @@ object MenuDialogs {
                 if (opt.isDestructive) {
                     tvOptTitle.setTextColor(ContextCompat.getColor(activity, R.color.error_red))
                 } else if (opt.isSelected) {
-                    tvOptTitle.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
+                    tvOptTitle.setTextColor(accentColor)
                     tvOptTitle.setTypeface(null, Typeface.BOLD)
                 }
 
@@ -117,9 +129,7 @@ object MenuDialogs {
                 if (toggleVal != null) {
                     tvOptValue.visibility = View.GONE
                     toggleTrack.visibility = View.VISIBLE
-                    toggleTrack.setBackgroundResource(
-                        if (toggleVal) R.drawable.bg_toggle_on else R.drawable.bg_toggle_off
-                    )
+                    toggleTrack.background = AccentTheme.createToggleTrackDrawable(activity, accentColor, toggleVal)
                     toggleThumb.setBackgroundResource(
                         if (toggleVal) R.drawable.bg_toggle_thumb_on else R.drawable.bg_toggle_thumb_off
                     )
@@ -164,13 +174,186 @@ object MenuDialogs {
         return dialog
     }
 
-    fun showCreditsDialog(activity: Activity): Dialog {
+    fun showEpgGridDialog(
+        activity: Activity,
+        categories: List<Pair<String, List<Channel>>>,
+        initialCategoryIndex: Int,
+        logoLoader: LogoLoader,
+        epgManager: EpgManager,
+        playingUrl: String?,
+        accentColor: Int,
+        largeText: Boolean,
+        onChannelSelected: (Channel) -> Unit,
+        onChannelArchive: (Channel) -> Unit
+    ): Dialog {
+        val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
+        val root = LayoutInflater.from(activity).inflate(R.layout.dialog_epg_grid, null)
+        val tvClock: TextView = root.findViewById(R.id.tvEpgGridClock)
+        val tabsScroll: HorizontalScrollView = root.findViewById(R.id.epgTabsScroll)
+        val tabsContainer: LinearLayout = root.findViewById(R.id.epgTabsContainer)
+        val rvGrid: RecyclerView = root.findViewById(R.id.rvEpgGrid)
+        val tvEmpty: TextView = root.findViewById(R.id.tvEpgGridEmpty)
+
+        tvClock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+
+        val safeCats = categories.ifEmpty { listOf(activity.getString(R.string.category_all) to emptyList()) }
+        var activeTabIdx = initialCategoryIndex.coerceIn(0, safeCats.lastIndex)
+        var focusedChannel: Channel? = null
+        val tabViews = ArrayList<TextView>(safeCats.size)
+
+        val adapter = EpgGridAdapter(
+            logoLoader = logoLoader,
+            epgManager = epgManager,
+            onChannelClick = { ch ->
+                dialog.dismiss()
+                onChannelSelected(ch)
+            },
+            onChannelArchive = { ch ->
+                onChannelArchive(ch)
+            },
+            onRowFocused = { ch, pos ->
+                focusedChannel = ch
+                val holder = rvGrid.findViewHolderForAdapterPosition(pos)
+                if (holder != null && rvGrid.height > 0) {
+                    val child = holder.itemView
+                    val dy = (child.top + child.bottom) / 2 - rvGrid.height / 2
+                    val thresh = (32 * activity.resources.displayMetrics.density).toInt()
+                    if (kotlin.math.abs(dy) > thresh) {
+                        rvGrid.smoothScrollBy(0, dy)
+                    }
+                }
+            }
+        )
+
+        rvGrid.layoutManager = LinearLayoutManager(activity)
+        rvGrid.adapter = adapter
+        rvGrid.itemAnimator = null
+
+        fun selectTab(index: Int, focusRows: Boolean) {
+            activeTabIdx = index.coerceIn(0, safeCats.lastIndex)
+            for (i in tabViews.indices) {
+                val tv = tabViews[i]
+                val sel = i == activeTabIdx
+                tv.isSelected = sel
+                tv.setTextColor(
+                    if (sel || tv.hasFocus()) ContextCompat.getColor(activity, R.color.text_primary)
+                    else ContextCompat.getColor(activity, R.color.text_secondary)
+                )
+                tv.setTypeface(null, if (sel || tv.hasFocus()) Typeface.BOLD else Typeface.NORMAL)
+            }
+            val list = safeCats[activeTabIdx].second
+            adapter.submitList(list, playingUrl, accentColor, largeText)
+            tvEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+            if (focusRows && list.isNotEmpty()) {
+                val targetIdx = adapter.indexOfUrl(playingUrl).coerceAtLeast(0)
+                rvGrid.scrollToPosition(targetIdx)
+                rvGrid.post {
+                    rvGrid.findViewHolderForAdapterPosition(targetIdx)?.itemView?.requestFocus()
+                }
+            }
+        }
+
+        val density = activity.resources.displayMetrics.density
+        safeCats.forEachIndexed { idx, (catName, chList) ->
+            val tab = TextView(activity).apply {
+                text = "$catName (${chList.size})"
+                textSize = if (largeText) 14f else 13f
+                isFocusable = true
+                isClickable = true
+                background = AccentTheme.createTabPillDrawable(activity, accentColor)
+                setPadding(
+                    (14 * density).toInt(),
+                    (7 * density).toInt(),
+                    (14 * density).toInt(),
+                    (7 * density).toInt()
+                )
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginEnd = (8 * density).toInt()
+                }
+            }
+            TvFocusAnimator.attach(tab, scale = 1.04f) { hasFocus ->
+                if (hasFocus) {
+                    if (activeTabIdx != idx) {
+                        selectTab(idx, focusRows = false)
+                    }
+                    tabsScroll.post {
+                        val scrollX = (tab.left - (tabsScroll.width / 2) + (tab.width / 2)).coerceAtLeast(0)
+                        tabsScroll.smoothScrollTo(scrollX, 0)
+                    }
+                }
+                tab.setTextColor(
+                    if (hasFocus || activeTabIdx == idx) ContextCompat.getColor(activity, R.color.text_primary)
+                    else ContextCompat.getColor(activity, R.color.text_secondary)
+                )
+            }
+            tab.setOnClickListener {
+                selectTab(idx, focusRows = true)
+            }
+            tabViews.add(tab)
+            tabsContainer.addView(tab)
+        }
+
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                when (keyCode) {
+                    KeyEvent.KEYCODE_MENU -> {
+                        val ch = focusedChannel
+                        if (ch != null) {
+                            onChannelArchive(ch)
+                            return@setOnKeyListener true
+                        }
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        val focusedChild = rvGrid.focusedChild
+                        if (focusedChild != null && rvGrid.getChildAdapterPosition(focusedChild) == 0) {
+                            tabViews.getOrNull(activeTabIdx)?.requestFocus()
+                            return@setOnKeyListener true
+                        }
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        if (tabViews.any { it.hasFocus() } && adapter.itemCount > 0) {
+                            rvGrid.scrollToPosition(0)
+                            rvGrid.post {
+                                rvGrid.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+                            }
+                            return@setOnKeyListener true
+                        }
+                    }
+                }
+            }
+            false
+        }
+
+        val dm = activity.resources.displayMetrics
+        val dialogW = (dm.widthPixels * 0.94f).toInt()
+        val dialogH = (dm.heightPixels * 0.90f).toInt()
+
+        dialog.setContentView(root)
+        dialog.window?.setLayout(dialogW, dialogH)
+        dialog.show()
+        TvFocusAnimator.animateDialogEnter(root)
+
+        selectTab(activeTabIdx, focusRows = true)
+        if (safeCats[activeTabIdx].second.isEmpty()) {
+            tabViews.getOrNull(activeTabIdx)?.post { tabViews.getOrNull(activeTabIdx)?.requestFocus() }
+        }
+        return dialog
+    }
+
+    fun showCreditsDialog(
+        activity: Activity,
+        accentColor: Int = 0xFFFFFFFF.toInt()
+    ): Dialog {
         val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_credits, null)
         val tvVersion: TextView = root.findViewById(R.id.tvCreditsVersion)
         val btnClose: TextView = root.findViewById(R.id.btnCreditsClose)
 
         tvVersion.text = "v${BuildConfig.VERSION_NAME}"
+        btnClose.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
         TvFocusAnimator.attach(btnClose)
         btnClose.setOnClickListener { dialog.dismiss() }
 
@@ -192,7 +375,9 @@ object MenuDialogs {
         epgManager: EpgManager? = null,
         playingUrl: String?,
         favoriteUrls: Set<String>,
+        pinnedUrls: Set<String> = emptySet(),
         largeText: Boolean = false,
+        accentColor: Int = 0xFFFFFFFF.toInt(),
         onChannelSelected: (Channel) -> Unit
     ): Dialog {
         val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
@@ -211,6 +396,7 @@ object MenuDialogs {
             onChannelLongClick = { _, _ -> }
         )
         adapter.setLargeText(largeText)
+        adapter.setAccentColor(accentColor)
 
         rvResults.layoutManager = LinearLayoutManager(activity)
         rvResults.adapter = adapter
@@ -226,7 +412,7 @@ object MenuDialogs {
                         it.category.lowercase(Locale.ROOT).contains(q)
                 }
             }
-            adapter.submitList(filtered, playingUrl, favoriteUrls)
+            adapter.submitList(filtered, playingUrl, favoriteUrls, pinnedUrls)
             tvEmpty.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
         }
 
@@ -253,6 +439,7 @@ object MenuDialogs {
 
     fun showM3uInputDialog(
         activity: Activity,
+        accentColor: Int = 0xFFFFFFFF.toInt(),
         onAddUrl: (String) -> Unit
     ): Dialog {
         val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
@@ -261,6 +448,8 @@ object MenuDialogs {
         val btnCancel: TextView = root.findViewById(R.id.btnM3uCancel)
         val btnAdd: TextView = root.findViewById(R.id.btnM3uAdd)
 
+        btnCancel.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
+        btnAdd.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
         TvFocusAnimator.attach(btnCancel)
         TvFocusAnimator.attach(btnAdd)
 
@@ -288,6 +477,7 @@ object MenuDialogs {
         updateManager: UpdateManager,
         executor: ExecutorService,
         mainHandler: Handler,
+        accentColor: Int = 0xFFFFFFFF.toInt(),
         onMessage: (String, Boolean) -> Unit
     ): Dialog {
         val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
@@ -301,6 +491,9 @@ object MenuDialogs {
 
         tvTitle.text = activity.getString(R.string.update_title, updateInfo.versionName)
         tvNotes.text = updateInfo.notes.ifEmpty { updateInfo.versionName }
+        pbDownload.progressDrawable = AccentTheme.createProgressDrawable(activity, accentColor)
+        btnLater.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
+        btnNow.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
 
         TvFocusAnimator.attach(btnLater)
         TvFocusAnimator.attach(btnNow)
@@ -332,7 +525,7 @@ object MenuDialogs {
             pbDownload.visibility = View.VISIBLE
             pbDownload.progress = 0
             tvStatus.visibility = View.VISIBLE
-            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
+            tvStatus.setTextColor(accentColor)
             tvStatus.text = activity.getString(R.string.update_downloading, 0)
 
             executor.execute {
@@ -408,6 +601,7 @@ object MenuDialogs {
         isEnabled: Boolean,
         sessionToken: String?,
         sessionPin: String?,
+        accentColor: Int = 0xFFFFFFFF.toInt(),
         onToggleEnabled: (Boolean) -> Unit
     ): Dialog {
         val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
@@ -418,6 +612,8 @@ object MenuDialogs {
         val btnToggle: TextView = root.findViewById(R.id.btnQrToggle)
         val btnClose: TextView = root.findViewById(R.id.btnQrClose)
 
+        btnToggle.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
+        btnClose.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
         TvFocusAnimator.attach(btnToggle)
         TvFocusAnimator.attach(btnClose)
 

@@ -26,12 +26,21 @@ class ChannelAdapter(
     private var channels: List<Channel> = emptyList()
     private var playingUrl: String? = null
     private var favoriteUrls: Set<String> = emptySet()
+    private var pinnedUrls: Set<String> = emptySet()
+    private var reorderingUrl: String? = null
     private var largeText: Boolean = false
+    private var accentColor: Int = 0xFFFFFFFF.toInt()
 
-    fun submitList(newChannels: List<Channel>, currentPlayingUrl: String?, favorites: Set<String>) {
+    fun submitList(
+        newChannels: List<Channel>,
+        currentPlayingUrl: String?,
+        favorites: Set<String>,
+        pinned: Set<String> = pinnedUrls
+    ) {
         channels = newChannels
         playingUrl = currentPlayingUrl
         favoriteUrls = favorites
+        pinnedUrls = pinned
         notifyDataSetChanged()
     }
 
@@ -39,6 +48,21 @@ class ChannelAdapter(
         if (largeText == enabled) return
         largeText = enabled
         notifyDataSetChanged()
+    }
+
+    fun setAccentColor(color: Int) {
+        if (accentColor == color) return
+        accentColor = color
+        notifyDataSetChanged()
+    }
+
+    fun setReorderingUrl(url: String?) {
+        if (reorderingUrl == url) return
+        val oldIdx = channels.indexOfFirst { it.url == reorderingUrl }
+        val newIdx = channels.indexOfFirst { it.url == url }
+        reorderingUrl = url
+        if (oldIdx >= 0) notifyItemChanged(oldIdx, PAYLOAD_STATE)
+        if (newIdx >= 0) notifyItemChanged(newIdx, PAYLOAD_STATE)
     }
 
     fun setPlayingUrl(newPlayingUrl: String?) {
@@ -80,7 +104,7 @@ class ChannelAdapter(
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: MutableList<Any>) {
         if (payloads.isNotEmpty()) {
-            holder.updateState(channels[position])
+            holder.updateState(channels[position], position)
         } else {
             holder.bind(channels[position], position)
         }
@@ -99,8 +123,12 @@ class ChannelAdapter(
         private val tvName: TextView = itemView.findViewById(R.id.tvChannelName)
         private val tvEpg: TextView = itemView.findViewById(R.id.tvChannelEpg)
         private val pbEpg: ProgressBar = itemView.findViewById(R.id.pbChannelEpg)
+        private val ivReorder: ImageView = itemView.findViewById(R.id.ivChannelReorder)
+        private val ivPin: ImageView = itemView.findViewById(R.id.ivChannelPin)
         private val ivFavorite: ImageView = itemView.findViewById(R.id.ivChannelFavorite)
         private val eqPlaying: EqualizerIndicatorView = itemView.findViewById(R.id.eqChannelPlaying)
+
+        private var appliedAccent: Int = 0
 
         init {
             itemView.setOnClickListener {
@@ -131,6 +159,15 @@ class ChannelAdapter(
         }
 
         fun bind(channel: Channel, position: Int) {
+            val ctx = itemView.context
+            if (appliedAccent != accentColor) {
+                appliedAccent = accentColor
+                itemView.background = AccentTheme.createFocusItemDrawable(ctx, accentColor, 14f, isChip = false)
+                pbEpg.progressDrawable = AccentTheme.createProgressDrawable(ctx, accentColor)
+                eqPlaying.setBarColor(accentColor)
+                ivReorder.setColorFilter(accentColor)
+            }
+
             tvNumber.text = (position + 1).toString()
             tvName.text = channel.name
             tvName.setTextSize(
@@ -149,15 +186,21 @@ class ChannelAdapter(
             if (!itemView.hasFocus()) {
                 TvFocusAnimator.resetImmediate(itemView)
             }
-            updateState(channel)
+            updateState(channel, position)
         }
 
-        fun updateState(channel: Channel) {
+        fun updateState(channel: Channel, position: Int) {
+            tvNumber.text = (position + 1).toString()
             val isPlaying = channel.url == playingUrl
             val isFav = favoriteUrls.contains(channel.url)
-            itemView.isSelected = isPlaying
-            ivFavorite.visibility = if (isFav) View.VISIBLE else View.GONE
-            eqPlaying.visibility = if (isPlaying) View.VISIBLE else View.GONE
+            val isPinned = pinnedUrls.contains(channel.url)
+            val isReordering = channel.url == reorderingUrl
+
+            itemView.isSelected = isPlaying || isReordering
+            ivReorder.visibility = if (isReordering) View.VISIBLE else View.GONE
+            ivPin.visibility = if (isPinned && !isReordering) View.VISIBLE else View.GONE
+            ivFavorite.visibility = if (isFav && !isReordering) View.VISIBLE else View.GONE
+            eqPlaying.visibility = if (isPlaying && !isReordering) View.VISIBLE else View.GONE
 
             val nowMs = System.currentTimeMillis()
             val currentProg = epgManager?.getCurrentAndNext(channel.epgId, nowMs)?.first
@@ -183,19 +226,23 @@ class ChannelAdapter(
         private fun applyTextStyle(channel: Channel, hasFocus: Boolean) {
             val ctx = itemView.context
             val isPlaying = channel.url == playingUrl
+            val isReordering = channel.url == reorderingUrl
 
             val numberColor = when {
-                isPlaying || hasFocus -> R.color.text_primary
-                else -> R.color.text_secondary
+                isReordering || (isPlaying && !hasFocus) -> accentColor
+                hasFocus || isPlaying -> ContextCompat.getColor(ctx, R.color.text_primary)
+                else -> ContextCompat.getColor(ctx, R.color.text_secondary)
             }
             val nameColor = when {
-                hasFocus || isPlaying -> R.color.text_primary
-                else -> R.color.text_secondary
+                isReordering -> accentColor
+                hasFocus -> ContextCompat.getColor(ctx, R.color.text_primary)
+                isPlaying -> accentColor
+                else -> ContextCompat.getColor(ctx, R.color.text_secondary)
             }
 
-            tvNumber.setTextColor(ContextCompat.getColor(ctx, numberColor))
-            tvName.setTextColor(ContextCompat.getColor(ctx, nameColor))
-            tvName.setTypeface(null, if (hasFocus || isPlaying) Typeface.BOLD else Typeface.NORMAL)
+            tvNumber.setTextColor(numberColor)
+            tvName.setTextColor(nameColor)
+            tvName.setTypeface(null, if (hasFocus || isPlaying || isReordering) Typeface.BOLD else Typeface.NORMAL)
         }
     }
 

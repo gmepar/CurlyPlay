@@ -7,6 +7,7 @@
     <string name="category_favorites">ფავორიტები</string>
     <string name="category_recent">ბოლოს ნანახი</string>
     <string name="action_search">ძებნა</string>
+    <string name="action_epg_guide">პროგრამა (EPG)</string>
     <string name="action_refresh">განახლება</string>
     <string name="action_settings">პარამეტრები</string>
 
@@ -15,6 +16,7 @@
     <string name="empty_recent">ბოლოს ნანახი ცარიელია</string>
     <string name="empty_channels">არხები არ მოიძებნა</string>
     <string name="hint_drawer_controls">OK: ყურება  ·  გრძელი OK: მენიუ  ·  Menu: სწრაფი პანელი</string>
+    <string name="reorder_mode_banner">გადაადგილება: ↑/↓, დამახსოვრება: OK</string>
 
     <!-- Banner & Status Messages -->
     <string name="msg_press_back_again">გასასვლელად კიდევ დააჭირეთ Back-ს</string>
@@ -25,6 +27,10 @@
     <string name="msg_channel_not_found">არხი #%1$d არ მოიძებნა</string>
     <string name="msg_favorite_added">დაემატა ფავორიტებში</string>
     <string name="msg_favorite_removed">ამოშლილია ფავორიტებიდან</string>
+    <string name="msg_channel_pinned">არხი მიმაგრებულია ზევით</string>
+    <string name="msg_channel_unpinned">არხის მიმაგრება მოიხსნა</string>
+    <string name="msg_order_saved">არხების რიგითობა შენახულია</string>
+    <string name="msg_backup_restored">სარეზერვო ასლი წარმატებით აღდგა</string>
     <string name="msg_channel_hidden">არხი დაიმალა</string>
     <string name="msg_hidden_restored">აღდგენილია %1$d დამალული არხი</string>
     <string name="msg_no_hidden_channels">დამალული არხები არ არის</string>
@@ -39,6 +45,9 @@
     <string name="epg_now_prefix">ახლა: %1$s</string>
     <string name="epg_next_prefix">შემდეგ: %1$s</string>
     <string name="epg_archive_title">გადაცემების პროგრამა / არქივი</string>
+    <string name="epg_grid_title">პროგრამა (EPG ცხრილი)</string>
+    <string name="epg_grid_hint">OK: ყურება  ·  გრძელი OK / Menu: არქივი  ·  Back: დახურვა</string>
+    <string name="epg_grid_unavailable">პროგრამა მიუწვდომელია</string>
     <string name="epg_no_data">ამ არხის პროგრამა მიუწვდომელია</string>
     <string name="epg_no_catchup">ამ არხს არქივის მხარდაჭერა არ აქვს</string>
     <string name="epg_tag_live">LIVE</string>
@@ -56,6 +65,7 @@
     <string name="dvr_archive_badge">არქივი</string>
 
     <!-- Quick Action Chips -->
+    <string name="quick_epg">პროგრამა (EPG)</string>
     <string name="quick_aspect">მასშტაბი</string>
     <string name="quick_quality">ხარისხი</string>
     <string name="quick_volume">ხმა</string>
@@ -70,6 +80,9 @@
     <!-- Channel Context Menu -->
     <string name="ctx_add_favorite">ფავორიტში დამატება</string>
     <string name="ctx_remove_favorite">ფავორიტიდან წაშლა</string>
+    <string name="ctx_pin_channel">მიმაგრება ზევით (Pin)</string>
+    <string name="ctx_unpin_channel">მოხსნა (Unpin)</string>
+    <string name="ctx_reorder_channel">რიგითობის შეცვლა (ზევით / ქვევით)</string>
     <string name="ctx_quick_controls">სწრაფი პანელი (Quick Controls)</string>
     <string name="ctx_epg_archive">გადაცემების პროგრამა / არქივი</string>
     <string name="ctx_hide_channel">არხის დამალვა</string>
@@ -77,6 +90,7 @@
 
     <!-- Settings Menu -->
     <string name="settings_title">პარამეტრები</string>
+    <string name="settings_epg_grid">პროგრამა (EPG ცხრილი)</string>
     <string name="settings_dvr_controls">სწრაფი პანელი / გადახვევა</string>
     <string name="settings_epg_archive">გადაცემების პროგრამა / არქივი</string>
     <string name="settings_audio_only">ეკრანის ჩაქრობა (მხოლოდ ხმა)</string>
@@ -86,6 +100,7 @@
     <string name="settings_audio_subtitles">აუდიო და სუბტიტრები</string>
     <string name="settings_audio_boost">ხმის გაძლიერება</string>
     <string name="settings_night_dimmer">ღამის დაბნელება</string>
+    <string name="settings_accent_color">აქცენტის ფერი</string>
     <string name="settings_text_size">ტექსტის ზომა</string>
     <string name="settings_buffer_mode">ბუფერის რეჟიმი</string>
     <string name="settings_hide_categories">კატეგორიების დამალვა</string>
@@ -97,6 +112,13 @@
     <string name="settings_check_update">განახლების შემოწმება</string>
     <string name="settings_credits">შესახებ / კრედიტები</string>
     <string name="settings_footer_credit">CurlyPlay v%1$s  ·  გიგი მეფარიშვილი</string>
+
+    <!-- Accent Color Themes -->
+    <string name="accent_white">კლასიკური თეთრი</string>
+    <string name="accent_blue">ელექტრო ლურჯი</string>
+    <string name="accent_emerald">ზურმუხტი</string>
+    <string name="accent_amber">ქარვა</string>
+    <string name="accent_violet">იისფერი</string>
 
     <!-- Per-Channel Audio Boost & Trim Dialog -->
     <string name="audio_header_channel_boost">ამ არხის გაძლიერება</string>

@@ -21,6 +21,7 @@ class CategoryAdapter(
     private var items: List<CategoryItem> = emptyList()
     private var activeCategoryKey: String = ""
     private var largeText: Boolean = false
+    private var accentColor: Int = 0xFFFFFFFF.toInt()
 
     fun submitList(newItems: List<CategoryItem>, activeKey: String) {
         items = newItems
@@ -31,6 +32,12 @@ class CategoryAdapter(
     fun setLargeText(enabled: Boolean) {
         if (largeText == enabled) return
         largeText = enabled
+        notifyDataSetChanged()
+    }
+
+    fun setAccentColor(color: Int) {
+        if (accentColor == color) return
+        accentColor = color
         notifyDataSetChanged()
     }
 
@@ -71,13 +78,17 @@ class CategoryAdapter(
     override fun getItemCount(): Int = items.size
 
     private fun isAction(type: CategoryType): Boolean =
-        type == CategoryType.SEARCH || type == CategoryType.REFRESH || type == CategoryType.SETTINGS
+        type == CategoryType.SEARCH ||
+            type == CategoryType.GUIDE ||
+            type == CategoryType.REFRESH ||
+            type == CategoryType.SETTINGS
 
     private fun iconForItem(item: CategoryItem): Int = when (item.type) {
         CategoryType.ALL -> R.drawable.ic_tv
         CategoryType.FAVORITES -> R.drawable.ic_star_outline
         CategoryType.RECENT -> R.drawable.ic_clock
         CategoryType.SEARCH -> R.drawable.ic_search
+        CategoryType.GUIDE -> R.drawable.ic_guide
         CategoryType.REFRESH -> R.drawable.ic_refresh
         CategoryType.SETTINGS -> R.drawable.ic_settings
         CategoryType.CATEGORY -> when (item.title) {
@@ -92,6 +103,8 @@ class CategoryAdapter(
         private val ivIcon: ImageView = itemView.findViewById(R.id.ivCategoryIcon)
         private val tvTitle: TextView = itemView.findViewById(R.id.tvCategoryTitle)
         private val tvCount: TextView = itemView.findViewById(R.id.tvCategoryCount)
+
+        private var appliedAccent: Int = 0
 
         init {
             rowCard.setOnClickListener {
@@ -113,6 +126,11 @@ class CategoryAdapter(
         }
 
         fun bind(item: CategoryItem, position: Int) {
+            if (appliedAccent != accentColor) {
+                appliedAccent = accentColor
+                rowCard.background = AccentTheme.createFocusItemDrawable(itemView.context, accentColor, 14f, isChip = false)
+            }
+
             ivIcon.setImageResource(iconForItem(item))
             tvTitle.text = item.title
             tvTitle.setTextSize(
@@ -153,21 +171,20 @@ class CategoryAdapter(
             val ctx = itemView.context
             val action = isAction(item.type)
             val isActive = !action && item.key == activeCategoryKey
-            val colorRes = when {
-                hasFocus || isActive || action -> R.color.text_primary
-                else -> R.color.text_secondary
+            val textColor = when {
+                hasFocus -> ContextCompat.getColor(ctx, R.color.text_primary)
+                isActive -> accentColor
+                action -> ContextCompat.getColor(ctx, R.color.text_primary)
+                else -> ContextCompat.getColor(ctx, R.color.text_secondary)
             }
-            tvTitle.setTextColor(ContextCompat.getColor(ctx, colorRes))
+            tvTitle.setTextColor(textColor)
             tvTitle.setTypeface(
                 null,
                 if (hasFocus || isActive) Typeface.BOLD else Typeface.NORMAL
             )
             ivIcon.alpha = if (hasFocus || isActive || action) 1.0f else 0.62f
             tvCount.setTextColor(
-                ContextCompat.getColor(
-                    ctx,
-                    if (hasFocus || isActive) R.color.text_primary else R.color.text_secondary
-                )
+                if (hasFocus || isActive) accentColor else ContextCompat.getColor(ctx, R.color.text_secondary)
             )
         }
     }

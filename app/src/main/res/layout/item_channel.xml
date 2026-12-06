@@ -88,19 +88,42 @@
             android:visibility="gone" />
     </LinearLayout>
 
+    <!-- Reorder Arrows Indicator (Active Reorder Mode Only) -->
+    <ImageView
+        android:id="@+id/ivChannelReorder"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_marginStart="6dp"
+        android:contentDescription="@null"
+        android:focusable="false"
+        android:src="@drawable/ic_reorder"
+        android:visibility="gone" />
+
+    <!-- Pinned Indicator -->
+    <ImageView
+        android:id="@+id/ivChannelPin"
+        android:layout_width="14dp"
+        android:layout_height="14dp"
+        android:layout_marginStart="6dp"
+        android:alpha="0.82"
+        android:contentDescription="@null"
+        android:focusable="false"
+        android:src="@drawable/ic_pin"
+        android:visibility="gone" />
+
     <!-- Favorite Star -->
     <ImageView
         android:id="@+id/ivChannelFavorite"
         android:layout_width="15dp"
         android:layout_height="15dp"
-        android:layout_marginStart="8dp"
+        android:layout_marginStart="6dp"
         android:alpha="0.9"
         android:contentDescription="@null"
         android:focusable="false"
         android:src="@drawable/ic_star_filled"
         android:visibility="gone" />
 
-    <!-- Minimalist Animated 3-Bar White Equalizer (Currently Playing Only) -->
+    <!-- Minimalist Animated 3-Bar Equalizer (Currently Playing Only) -->
     <com.mytv.hyundai.ui.EqualizerIndicatorView
         android:id="@+id/eqChannelPlaying"
         android:layout_width="16dp"

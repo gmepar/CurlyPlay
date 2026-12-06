@@ -6,6 +6,7 @@ enum class CategoryType {
     RECENT,
     CATEGORY,
     SEARCH,
+    GUIDE,
     REFRESH,
     SETTINGS
 }

@@ -23,6 +23,13 @@ class EqualizerIndicatorView @JvmOverloads constructor(
     private var phase: Float = 0f
     private var animator: ValueAnimator? = null
 
+    fun setBarColor(color: Int) {
+        if (barPaint.color != color) {
+            barPaint.color = color
+            invalidate()
+        }
+    }
+
     private fun syncLoop() {
         if (isAttachedToWindow && isShown) {
             startLoop()
