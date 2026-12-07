@@ -1,6 +1,6 @@
 {
-  "versionCode": 12,
-  "versionName": "2.7.0",
+  "versionCode": 13,
+  "versionName": "2.7.1",
   "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
-  "notes": "CurlyPlay 2.7.0: გადაცემის დეტალური ბარათი, გლობალური EPG ძებნა, „რა გადის ახლა?“, VOD გაგრძელება, ხმოვანი ვებ-პულტი 3.0, სარეზერვო ასლი v2 და გაფართოებული EPG"
+  "notes": "CurlyPlay 2.7.1: გამოსწორდა ტელეფონის პულტში PIN კოდით ავტორიზაცია"
 }

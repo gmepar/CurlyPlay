@@ -1,4 +1,4 @@
-# CurlyPlay (`com.mytv.hyundai`) — v2.7.0
+# CurlyPlay (`com.mytv.hyundai`) — v2.7.1
 
 Lightweight, secure, minimalist Android TV IPTV & Radio player built strictly in Kotlin + XML Views and tuned for low-RAM (1–1.5 GB) 4K TVs such as the **Hyundai 50HY8800SMUHD** running AOSP Android 9.0.
 
@@ -16,6 +16,11 @@ Configure these 4 secrets in **Repository Settings → Secrets and variables →
 - `KEYSTORE_PASSWORD`
 - `KEY_ALIAS`
 - `KEY_PASSWORD`
+
+## Highlights in v2.7.1 (Phone Wi-Fi Web Remote PIN Auth Hotfix)
+- **Fixed Off-Main-Thread ExoPlayer Crash in `/api/state` (`MainActivity`)**: Replaced direct `exoPlayer?.isPlaying` access inside `WebRemoteServer.Controller.buildStateJson()` with a `@Volatile` playback snapshot updated on the Main thread (`onIsPlayingChanged` / `onPlaybackStateChanged` / `onPause` / `releasePlayer`), preventing Media3's `verifyApplicationThread()` from dropping HTTP responses and causing valid PINs and QR scans to fail with `"არასწორი PIN"`.
+- **Dedicated `POST /api/auth` Token Exchange & Bulletproof HTTP Parser (`WebRemoteServer`)**: Added unauthenticated `POST /api/auth` accepting JSON (`{"pin":"1234"}`) and URL-encoded form (`pin=1234`), comparing trimmed UTF-8 bytes in constant time (`MessageDigest.isEqual`), returning `{"ok":true,"token":"<sessionToken>"}`, tracking failed PIN attempts per IP with `429` + `retryAfterSeconds` (resetting immediately on valid PIN or valid QR token), hardening `readLine()` header draining + `SO_REUSEADDR` binding, and returning JSON `500` on unexpected errors instead of silent socket drops.
+- **Live Single-Source-of-Truth PIN/QR Display & Mobile PIN UX (`MenuDialogs`, `WebRemoteServer`)**: Switched `showQrRemoteDialog` to dynamic lambdas reading live `webRemoteServer?.sessionPin` / `sessionToken` so toggling Web Remote ON immediately updates QR `?token=` and PIN; upgraded mobile `#pinInput` (`inputmode="numeric"`, `pattern="[0-9]*"`, `autocomplete="one-time-code"`, Enter-to-submit) with clear distinct messages for `401`, `429`, and Wi-Fi connection errors.
 
 ## Highlights in v2.7.0 (Smart EPG Discovery, VOD Continue Watching, Voice Web Remote 3.0 & Automation 2.0)
 - **Program Detail Card (`dialog_program_detail.xml` + `EpgManager`)**: Parses compact XMLTV `<desc>` (max 260 chars) & `<category>` and presents a dark floating Program Detail Card (`ScrollView`, overscan margins, live `AccentTheme`) with channel logo/name, time range & duration, category badge, full annotation, `"ჩართვა ახლა"` / `"არხზე გადასვლა"`, and `"არქივი"` / `"დახურვა"` — accessible from EPG Grid (`MENU`/`INFO`/Long-OK), Global Search, and the On Now Hub.

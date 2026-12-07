@@ -5,11 +5,14 @@ import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.Inet4Address
+import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URI
+import java.net.URLDecoder
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.text.SimpleDateFormat
@@ -61,8 +64,10 @@ class WebRemoteServer(
     }
 
     private data class RateWindow(var windowStartMs: Long, var count: Int)
+    private data class PinFailWindow(var windowStartMs: Long, var failedAttempts: Int, var lockedUntilMs: Long)
 
     private val rateLimits = ConcurrentHashMap<String, RateWindow>()
+    private val pinFailures = ConcurrentHashMap<String, PinFailWindow>()
     private val running = AtomicBoolean(false)
 
     @Volatile
@@ -77,8 +82,9 @@ class WebRemoteServer(
         workerPool = Executors.newFixedThreadPool(3)
         acceptThread = Thread({
             try {
-                val socket = ServerSocket(port).apply {
+                val socket = ServerSocket().apply {
                     reuseAddress = true
+                    bind(InetSocketAddress(port))
                 }
                 serverSocket = socket
                 while (running.get() && !socket.isClosed) {
@@ -110,33 +116,105 @@ class WebRemoteServer(
         workerPool = null
         acceptThread = null
         rateLimits.clear()
+        pinFailures.clear()
     }
 
-    private fun checkRateLimit(remoteIp: String): Boolean {
+    private fun checkRateLimitRetryAfterSeconds(remoteIp: String): Int {
         val now = System.currentTimeMillis()
         val entry = rateLimits.getOrPut(remoteIp) { RateWindow(now, 0) }
         synchronized(entry) {
             if (now - entry.windowStartMs > RATE_WINDOW_MS) {
                 entry.windowStartMs = now
                 entry.count = 1
-                return true
+                return 0
             }
             entry.count++
-            return entry.count <= RATE_MAX_REQUESTS
+            if (entry.count <= RATE_MAX_REQUESTS) return 0
+            val remainingMs = (entry.windowStartMs + RATE_WINDOW_MS) - now
+            return ((remainingMs + 999L) / 1000L).toInt().coerceAtLeast(1)
         }
     }
 
-    private fun isAuthorized(providedToken: String?): Boolean {
-        if (providedToken.isNullOrBlank()) return false
-        val trimmed = providedToken.trim().toByteArray(Charsets.UTF_8)
-        return MessageDigest.isEqual(trimmed, sessionToken.toByteArray(Charsets.UTF_8)) ||
-            MessageDigest.isEqual(trimmed, sessionPin.toByteArray(Charsets.UTF_8))
+    private fun getPinThrottleRemainingSeconds(remoteIp: String): Int {
+        val entry = pinFailures[remoteIp] ?: return 0
+        val now = System.currentTimeMillis()
+        synchronized(entry) {
+            if (entry.lockedUntilMs > now) {
+                return ((entry.lockedUntilMs - now + 999L) / 1000L).toInt().coerceAtLeast(1)
+            }
+            if (entry.lockedUntilMs > 0L) {
+                entry.lockedUntilMs = 0L
+                entry.failedAttempts = 0
+                entry.windowStartMs = now
+            }
+            return 0
+        }
+    }
+
+    private fun recordPinFailure(remoteIp: String): Int {
+        val now = System.currentTimeMillis()
+        val entry = pinFailures.getOrPut(remoteIp) { PinFailWindow(now, 0, 0L) }
+        synchronized(entry) {
+            if (entry.lockedUntilMs > now) {
+                return ((entry.lockedUntilMs - now + 999L) / 1000L).toInt().coerceAtLeast(1)
+            }
+            if (now - entry.windowStartMs > PIN_FAIL_WINDOW_MS) {
+                entry.windowStartMs = now
+                entry.failedAttempts = 0
+                entry.lockedUntilMs = 0L
+            }
+            entry.failedAttempts++
+            if (entry.failedAttempts >= PIN_MAX_FAILED_ATTEMPTS) {
+                entry.lockedUntilMs = now + PIN_COOLDOWN_MS
+                return (PIN_COOLDOWN_MS / 1000L).toInt().coerceAtLeast(1)
+            }
+            return 0
+        }
+    }
+
+    private fun resetPinFailures(remoteIp: String) {
+        pinFailures.remove(remoteIp)
+    }
+
+    private fun isValidSessionToken(providedToken: String?): Boolean {
+        val clean = providedToken?.trim() ?: return false
+        if (clean.isEmpty()) return false
+        return MessageDigest.isEqual(
+            clean.toByteArray(Charsets.UTF_8),
+            sessionToken.toByteArray(Charsets.UTF_8)
+        )
+    }
+
+    private fun isValidPin(providedPin: String?): Boolean {
+        val clean = providedPin?.trim() ?: return false
+        if (clean.isEmpty()) return false
+        return MessageDigest.isEqual(
+            clean.toByteArray(Charsets.UTF_8),
+            sessionPin.toByteArray(Charsets.UTF_8)
+        )
     }
 
     private fun maxBodyBytesForPath(rawPath: String): Int = when (rawPath) {
         "/api/restore" -> MAX_RESTORE_BODY_BYTES
         "/api/order" -> MAX_ORDER_BODY_BYTES
         else -> MAX_BODY_BYTES
+    }
+
+    private fun writeRateLimitResponse(output: BufferedOutputStream, retryAfterSeconds: Int) {
+        val secs = retryAfterSeconds.coerceAtLeast(1)
+        val payload = JSONObject()
+            .put("ok", false)
+            .put("error", "rate_limit")
+            .put("retryAfterSeconds", secs)
+            .put("message", "ძალიან ბევრი მცდელობა — სცადეთ $secs წამში")
+            .toString()
+        writeResponse(
+            output = output,
+            status = 429,
+            contentType = "application/json; charset=utf-8",
+            body = payload.toByteArray(Charsets.UTF_8),
+            extraHeaders = "Retry-After: $secs\r\n"
+        )
     }
 
     private fun handleClient(socket: Socket) {
@@ -146,14 +224,15 @@ class WebRemoteServer(
             val output = BufferedOutputStream(socket.getOutputStream())
             val clientIp = socket.inetAddress?.hostAddress ?: "unknown"
 
-            if (!checkRateLimit(clientIp)) {
-                writeResponse(output, 429, "application/json; charset=utf-8", """{"ok":false,"error":"rate_limit"}""".toByteArray(Charsets.UTF_8))
+            val generalRetrySecs = checkRateLimitRetryAfterSeconds(clientIp)
+            if (generalRetrySecs > 0) {
+                writeRateLimitResponse(output, generalRetrySecs)
                 output.flush()
                 return
             }
 
             val requestLine = readLine(input) ?: return
-            val parts = requestLine.split(" ")
+            val parts = requestLine.trim().split(Regex("\\s+"))
             if (parts.size < 2) return
             val method = parts[0].uppercase(Locale.ROOT)
             val fullTarget = parts[1]
@@ -162,10 +241,18 @@ class WebRemoteServer(
             val maxAllowedBytes = maxBodyBytesForPath(rawPath)
 
             var contentLength = 0
+            var contentTypeHeader = ""
             var authTokenHeader: String? = null
+            var headerCount = 0
             while (true) {
                 val headerLine = readLine(input) ?: break
                 if (headerLine.isEmpty()) break
+                headerCount++
+                if (headerCount > MAX_HEADER_COUNT) {
+                    writeResponse(output, 400, "application/json; charset=utf-8", """{"ok":false,"error":"too_many_headers"}""".toByteArray(Charsets.UTF_8))
+                    output.flush()
+                    return
+                }
                 val colon = headerLine.indexOf(':')
                 if (colon > 0) {
                     val key = headerLine.substring(0, colon).trim().lowercase(Locale.ROOT)
@@ -180,6 +267,7 @@ class WebRemoteServer(
                             }
                             contentLength = parsedLen
                         }
+                        "content-type" -> contentTypeHeader = value
                         "x-auth-token" -> authTokenHeader = value
                         "authorization" -> {
                             if (value.startsWith("Bearer ", ignoreCase = true)) {
@@ -218,144 +306,197 @@ class WebRemoteServer(
                 return
             }
 
-            // All /api/* endpoints strictly require valid session token or 4-digit PIN
+            // Dedicated PIN -> Session Token exchange endpoint (unauthenticated entry)
+            if (method == "POST" && rawPath == "/api/auth") {
+                val lockedSecs = getPinThrottleRemainingSeconds(clientIp)
+                if (lockedSecs > 0) {
+                    writeRateLimitResponse(output, lockedSecs)
+                    output.flush()
+                    return
+                }
+                val submittedPin = extractPinFromRequest(bodyString, contentTypeHeader, queryString, authTokenHeader)
+                if (isValidPin(submittedPin)) {
+                    resetPinFailures(clientIp)
+                    val okResp = JSONObject()
+                        .put("ok", true)
+                        .put("token", sessionToken)
+                        .toString()
+                    writeResponse(output, 200, "application/json; charset=utf-8", okResp.toByteArray(Charsets.UTF_8))
+                } else {
+                    val newLockSecs = recordPinFailure(clientIp)
+                    if (newLockSecs > 0) {
+                        writeRateLimitResponse(output, newLockSecs)
+                    } else {
+                        val errResp = JSONObject()
+                            .put("ok", false)
+                            .put("error", "invalid_pin")
+                            .put("message", "არასწორი PIN კოდი")
+                            .toString()
+                        writeResponse(output, 401, "application/json; charset=utf-8", errResp.toByteArray(Charsets.UTF_8))
+                    }
+                }
+                output.flush()
+                return
+            }
+
+            // All other /api/* endpoints strictly require valid session token (or unlocked PIN)
             if (rawPath.startsWith("/api/")) {
-                if (!isAuthorized(candidateAuth)) {
-                    writeResponse(output, 401, "application/json; charset=utf-8", """{"ok":false,"error":"unauthorized"}""".toByteArray(Charsets.UTF_8))
+                val authorizedByToken = isValidSessionToken(candidateAuth)
+                val authorizedByPin = !authorizedByToken &&
+                    getPinThrottleRemainingSeconds(clientIp) == 0 &&
+                    isValidPin(candidateAuth)
+                if (authorizedByToken || authorizedByPin) {
+                    resetPinFailures(clientIp)
+                } else {
+                    val errResp = JSONObject()
+                        .put("ok", false)
+                        .put("error", "unauthorized")
+                        .put("message", "სესია ამოიწურა — შეიყვანეთ PIN კოდი")
+                        .toString()
+                    writeResponse(output, 401, "application/json; charset=utf-8", errResp.toByteArray(Charsets.UTF_8))
                     output.flush()
                     return
                 }
             }
 
-            when {
-                method == "GET" && rawPath == "/api/state" -> {
-                    val json = controller.buildStateJson().toString()
-                    writeResponse(output, 200, "application/json; charset=utf-8", json.toByteArray(Charsets.UTF_8))
-                }
-                method == "GET" && rawPath == "/api/last-crash" -> {
-                    val report = controller.getLastCrashReport() ?: "No crash recorded.\n"
-                    writeResponse(output, 200, "text/plain; charset=utf-8", report.toByteArray(Charsets.UTF_8))
-                }
-                method == "GET" && rawPath == "/api/backup" -> {
-                    val dateStamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
-                    val filename = "curlyplay-backup-$dateStamp.json"
-                    val json = controller.onExportBackupJson().toString(2)
-                    writeResponse(
-                        output = output,
-                        status = 200,
-                        contentType = "application/json; charset=utf-8",
-                        body = json.toByteArray(Charsets.UTF_8),
-                        extraHeaders = "Content-Disposition: attachment; filename=\"$filename\"\r\n"
-                    )
-                }
-                method == "POST" && rawPath == "/api/restore" -> {
-                    val req = parseJsonObjectStrict(bodyString)
-                    val ok = req != null && controller.onImportBackupJson(req)
-                    val resp = JSONObject()
-                        .put("ok", ok)
-                        .put(
-                            "message",
-                            if (ok) "სარეზერვო ასლი წარმატებით აღდგა"
-                            else "ფაილის ფორმატი არასწორია ან დაზიანებულია"
+            try {
+                when {
+                    method == "GET" && rawPath == "/api/state" -> {
+                        val json = controller.buildStateJson().toString()
+                        writeResponse(output, 200, "application/json; charset=utf-8", json.toByteArray(Charsets.UTF_8))
+                    }
+                    method == "GET" && rawPath == "/api/last-crash" -> {
+                        val report = controller.getLastCrashReport() ?: "No crash recorded.\n"
+                        writeResponse(output, 200, "text/plain; charset=utf-8", report.toByteArray(Charsets.UTF_8))
+                    }
+                    method == "GET" && rawPath == "/api/backup" -> {
+                        val dateStamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+                        val filename = "curlyplay-backup-$dateStamp.json"
+                        val json = controller.onExportBackupJson().toString(2)
+                        writeResponse(
+                            output = output,
+                            status = 200,
+                            contentType = "application/json; charset=utf-8",
+                            body = json.toByteArray(Charsets.UTF_8),
+                            extraHeaders = "Content-Disposition: attachment; filename=\"$filename\"\r\n"
                         )
-                        .toString()
-                    writeResponse(output, if (ok) 200 else 400, "application/json; charset=utf-8", resp.toByteArray(Charsets.UTF_8))
-                }
-                method == "POST" && rawPath == "/api/cmd" -> {
-                    val req = parseJsonObject(bodyString)
-                    val action = req.optString("action", "").trim()
-                    if (action in ALLOWED_COMMANDS) {
-                        controller.onRemoteCommand(action)
-                        writeJsonOk(output, true)
-                    } else {
-                        writeJsonOk(output, false)
                     }
-                }
-                method == "POST" && rawPath == "/api/play" -> {
-                    val req = parseJsonObject(bodyString)
-                    val url = req.optString("url", "").trim()
-                    val ok = isSafeExternalStreamUrl(url) && controller.onPlayChannelByUrl(url)
-                    writeJsonOk(output, ok)
-                }
-                method == "POST" && rawPath == "/api/cast" -> {
-                    val req = parseJsonObject(bodyString)
-                    val url = req.optString("url", "").trim()
-                    val title = sanitizeText(req.optString("title", ""), 80).ifEmpty { null }
-                    val ok = isSafeExternalStreamUrl(url) && controller.onCastStreamUrl(url, title)
-                    writeJsonOk(output, ok)
-                }
-                method == "POST" && rawPath == "/api/favorite" -> {
-                    val req = parseJsonObject(bodyString)
-                    val url = req.optString("url", "").trim()
-                    val ok = isSafeExternalStreamUrl(url) && controller.onToggleFavoriteByUrl(url)
-                    writeJsonOk(output, ok)
-                }
-                method == "POST" && rawPath == "/api/order" -> {
-                    val req = parseJsonObject(bodyString)
-                    val pinned = parseSafeUrlList(req.optJSONArray("pinnedUrls"))
-                    val customOrder = parseSafeUrlList(req.optJSONArray("customOrder"))
-                    val favOrder = parseSafeUrlList(req.optJSONArray("favoritesOrder"))
-                    val ok = (pinned != null || customOrder != null || favOrder != null) &&
-                        controller.onUpdateChannelOrder(pinned, customOrder, favOrder)
-                    writeJsonOk(output, ok)
-                }
-                method == "POST" && rawPath == "/api/visibility" -> {
-                    val req = parseJsonObject(bodyString)
-                    val type = req.optString("type", "").trim()
-                    val hidden = req.optBoolean("hidden", false)
-                    val ok = when (type) {
-                        "channel" -> {
-                            val url = req.optString("target", "").trim()
-                            isSafeExternalStreamUrl(url) && controller.onSetVisibility("channel", url, hidden)
-                        }
-                        "category" -> {
-                            val cat = sanitizeText(req.optString("target", ""), 60)
-                            cat.isNotEmpty() && controller.onSetVisibility("category", cat, hidden)
-                        }
-                        else -> false
-                    }
-                    writeJsonOk(output, ok)
-                }
-                method == "POST" && rawPath == "/api/channel/add" -> {
-                    val req = parseJsonObject(bodyString)
-                    val name = sanitizeText(req.optString("name", ""), 80)
-                    val category = sanitizeText(req.optString("category", ""), 40).ifEmpty { "ქართული" }
-                    val url = req.optString("url", "").trim()
-                    val refererRaw = req.optString("referer", "").trim()
-                    val referer = if (refererRaw.isNotEmpty() && isSafeExternalStreamUrl(refererRaw)) refererRaw else null
-                    val ok = name.isNotEmpty() && isSafeExternalStreamUrl(url) &&
-                        controller.onAddCustomChannel(name, category, url, referer)
-                    writeJsonOk(output, ok)
-                }
-                method == "POST" && rawPath == "/api/voice" -> {
-                    val req = parseJsonObject(bodyString)
-                    val query = sanitizeText(req.optString("query", ""), 120)
-                    val rawLang = req.optString("lang", "ka-GE").trim()
-                    val lang = when (rawLang) {
-                        "ka-GE", "ru-RU", "en-US" -> rawLang
-                        else -> "ka-GE"
-                    }
-                    if (query.isEmpty()) {
-                        val emptyResp = JSONObject()
-                            .put("ok", false)
-                            .put("type", "empty")
-                            .put("message", "მოთხოვნა ცარიელია")
+                    method == "POST" && rawPath == "/api/restore" -> {
+                        val req = parseJsonObjectStrict(bodyString)
+                        val ok = req != null && controller.onImportBackupJson(req)
+                        val resp = JSONObject()
+                            .put("ok", ok)
+                            .put(
+                                "message",
+                                if (ok) "სარეზერვო ასლი წარმატებით აღდგა"
+                                else "ფაილის ფორმატი არასწორია ან დაზიანებულია"
+                            )
                             .toString()
-                        writeResponse(output, 400, "application/json; charset=utf-8", emptyResp.toByteArray(Charsets.UTF_8))
-                    } else {
-                        val result = controller.onVoiceQuery(query, lang).toString()
-                        writeResponse(output, 200, "application/json; charset=utf-8", result.toByteArray(Charsets.UTF_8))
+                        writeResponse(output, if (ok) 200 else 400, "application/json; charset=utf-8", resp.toByteArray(Charsets.UTF_8))
+                    }
+                    method == "POST" && rawPath == "/api/cmd" -> {
+                        val req = parseJsonObject(bodyString)
+                        val action = req.optString("action", "").trim()
+                        if (action in ALLOWED_COMMANDS) {
+                            controller.onRemoteCommand(action)
+                            writeJsonOk(output, true)
+                        } else {
+                            writeJsonOk(output, false)
+                        }
+                    }
+                    method == "POST" && rawPath == "/api/play" -> {
+                        val req = parseJsonObject(bodyString)
+                        val url = req.optString("url", "").trim()
+                        val ok = isSafeExternalStreamUrl(url) && controller.onPlayChannelByUrl(url)
+                        writeJsonOk(output, ok)
+                    }
+                    method == "POST" && rawPath == "/api/cast" -> {
+                        val req = parseJsonObject(bodyString)
+                        val url = req.optString("url", "").trim()
+                        val title = sanitizeText(req.optString("title", ""), 80).ifEmpty { null }
+                        val ok = isSafeExternalStreamUrl(url) && controller.onCastStreamUrl(url, title)
+                        writeJsonOk(output, ok)
+                    }
+                    method == "POST" && rawPath == "/api/favorite" -> {
+                        val req = parseJsonObject(bodyString)
+                        val url = req.optString("url", "").trim()
+                        val ok = isSafeExternalStreamUrl(url) && controller.onToggleFavoriteByUrl(url)
+                        writeJsonOk(output, ok)
+                    }
+                    method == "POST" && rawPath == "/api/order" -> {
+                        val req = parseJsonObject(bodyString)
+                        val pinned = parseSafeUrlList(req.optJSONArray("pinnedUrls"))
+                        val customOrder = parseSafeUrlList(req.optJSONArray("customOrder"))
+                        val favOrder = parseSafeUrlList(req.optJSONArray("favoritesOrder"))
+                        val ok = (pinned != null || customOrder != null || favOrder != null) &&
+                            controller.onUpdateChannelOrder(pinned, customOrder, favOrder)
+                        writeJsonOk(output, ok)
+                    }
+                    method == "POST" && rawPath == "/api/visibility" -> {
+                        val req = parseJsonObject(bodyString)
+                        val type = req.optString("type", "").trim()
+                        val hidden = req.optBoolean("hidden", false)
+                        val ok = when (type) {
+                            "channel" -> {
+                                val url = req.optString("target", "").trim()
+                                isSafeExternalStreamUrl(url) && controller.onSetVisibility("channel", url, hidden)
+                            }
+                            "category" -> {
+                                val cat = sanitizeText(req.optString("target", ""), 60)
+                                cat.isNotEmpty() && controller.onSetVisibility("category", cat, hidden)
+                            }
+                            else -> false
+                        }
+                        writeJsonOk(output, ok)
+                    }
+                    method == "POST" && rawPath == "/api/channel/add" -> {
+                        val req = parseJsonObject(bodyString)
+                        val name = sanitizeText(req.optString("name", ""), 80)
+                        val category = sanitizeText(req.optString("category", ""), 40).ifEmpty { "ქართული" }
+                        val url = req.optString("url", "").trim()
+                        val refererRaw = req.optString("referer", "").trim()
+                        val referer = if (refererRaw.isNotEmpty() && isSafeExternalStreamUrl(refererRaw)) refererRaw else null
+                        val ok = name.isNotEmpty() && isSafeExternalStreamUrl(url) &&
+                            controller.onAddCustomChannel(name, category, url, referer)
+                        writeJsonOk(output, ok)
+                    }
+                    method == "POST" && rawPath == "/api/voice" -> {
+                        val req = parseJsonObject(bodyString)
+                        val query = sanitizeText(req.optString("query", ""), 120)
+                        val rawLang = req.optString("lang", "ka-GE").trim()
+                        val lang = when (rawLang) {
+                            "ka-GE", "ru-RU", "en-US" -> rawLang
+                            else -> "ka-GE"
+                        }
+                        if (query.isEmpty()) {
+                            val emptyResp = JSONObject()
+                                .put("ok", false)
+                                .put("type", "empty")
+                                .put("message", "მოთხოვნა ცარიელია")
+                                .toString()
+                            writeResponse(output, 400, "application/json; charset=utf-8", emptyResp.toByteArray(Charsets.UTF_8))
+                        } else {
+                            val result = controller.onVoiceQuery(query, lang).toString()
+                            writeResponse(output, 200, "application/json; charset=utf-8", result.toByteArray(Charsets.UTF_8))
+                        }
+                    }
+                    method == "POST" && rawPath == "/api/m3u/add" -> {
+                        val req = parseJsonObject(bodyString)
+                        val url = req.optString("url", "").trim()
+                        val ok = isSafeExternalStreamUrl(url) && controller.onAddCustomM3u(url)
+                        writeJsonOk(output, ok)
+                    }
+                    else -> {
+                        writeResponse(output, 404, "text/plain; charset=utf-8", "Not Found".toByteArray(Charsets.UTF_8))
                     }
                 }
-                method == "POST" && rawPath == "/api/m3u/add" -> {
-                    val req = parseJsonObject(bodyString)
-                    val url = req.optString("url", "").trim()
-                    val ok = isSafeExternalStreamUrl(url) && controller.onAddCustomM3u(url)
-                    writeJsonOk(output, ok)
-                }
-                else -> {
-                    writeResponse(output, 404, "text/plain; charset=utf-8", "Not Found".toByteArray(Charsets.UTF_8))
-                }
+            } catch (_: Exception) {
+                val errResp = JSONObject()
+                    .put("ok", false)
+                    .put("error", "server_error")
+                    .put("message", "სერვერის შეცდომა")
+                    .toString()
+                writeResponse(output, 500, "application/json; charset=utf-8", errResp.toByteArray(Charsets.UTF_8))
             }
             output.flush()
         } catch (_: Exception) {
@@ -381,15 +522,48 @@ class WebRemoteServer(
         return out
     }
 
+    private fun decodeUrlComponent(raw: String): String {
+        return try {
+            URLDecoder.decode(raw, "UTF-8")
+        } catch (_: Exception) {
+            raw
+        }
+    }
+
     private fun extractQueryParam(query: String, name: String): String? {
         if (query.isBlank()) return null
         for (pair in query.split('&')) {
             val eq = pair.indexOf('=')
             if (eq > 0 && pair.substring(0, eq) == name) {
-                return pair.substring(eq + 1).trim().ifEmpty { null }
+                return decodeUrlComponent(pair.substring(eq + 1)).trim().ifEmpty { null }
             }
         }
         return null
+    }
+
+    private fun extractPinFromRequest(
+        body: String,
+        contentType: String,
+        queryString: String,
+        authHeader: String?
+    ): String? {
+        val trimmedBody = body.trim()
+        if (trimmedBody.isNotEmpty()) {
+            val lowerType = contentType.lowercase(Locale.ROOT)
+            if (trimmedBody.startsWith("{") || lowerType.contains("json")) {
+                val obj = parseJsonObjectStrict(trimmedBody)
+                if (obj != null && obj.has("pin")) {
+                    val jsonPin = obj.optString("pin", "").trim()
+                    if (jsonPin.isNotEmpty()) return jsonPin
+                }
+            }
+            if (lowerType.contains("application/x-www-form-urlencoded") || trimmedBody.contains("=")) {
+                val formPin = extractQueryParam(trimmedBody, "pin")
+                if (!formPin.isNullOrEmpty()) return formPin
+            }
+        }
+        return extractQueryParam(queryString, "pin")
+            ?: authHeader?.trim()?.ifEmpty { null }
     }
 
     private fun parseJsonObject(raw: String): JSONObject {
@@ -427,6 +601,7 @@ class WebRemoteServer(
             401 -> "Unauthorized"
             413 -> "Payload Too Large"
             429 -> "Too Many Requests"
+            500 -> "Internal Server Error"
             else -> "Not Found"
         }
         val headers = buildString {
@@ -447,16 +622,25 @@ class WebRemoteServer(
 
     private fun readLine(input: BufferedInputStream): String? {
         val out = ByteArrayOutputStream()
-        var count = 0
-        while (count < 2048) {
+        var stored = 0
+        var drained = 0
+        var sawAny = false
+        while (true) {
             val b = input.read()
             if (b == -1) {
-                return if (out.size() == 0) null else out.toString("UTF-8")
+                return if (!sawAny) null else out.toString("UTF-8")
             }
+            sawAny = true
             if (b == '\n'.code) break
             if (b != '\r'.code) {
-                out.write(b)
-                count++
+                if (stored < MAX_HEADER_LINE_BYTES) {
+                    out.write(b)
+                    stored++
+                }
+                drained++
+                if (drained > MAX_HEADER_DRAIN_BYTES) {
+                    throw IOException("HTTP header line too long")
+                }
             }
         }
         return out.toString("UTF-8")
@@ -467,8 +651,14 @@ class WebRemoteServer(
         private const val MAX_BODY_BYTES = 8 * 1024
         private const val MAX_ORDER_BODY_BYTES = 64 * 1024
         private const val MAX_RESTORE_BODY_BYTES = 128 * 1024
+        private const val MAX_HEADER_LINE_BYTES = 8 * 1024
+        private const val MAX_HEADER_DRAIN_BYTES = 64 * 1024
+        private const val MAX_HEADER_COUNT = 100
         private const val RATE_WINDOW_MS = 10_000L
-        private const val RATE_MAX_REQUESTS = 50
+        private const val RATE_MAX_REQUESTS = 60
+        private const val PIN_FAIL_WINDOW_MS = 60_000L
+        private const val PIN_MAX_FAILED_ATTEMPTS = 5
+        private const val PIN_COOLDOWN_MS = 30_000L
 
         private val ALLOWED_COMMANDS = setOf(
             "ch_up", "ch_down", "play_pause", "live", "recall",
@@ -647,8 +837,9 @@ svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-l
 <div class="pin-box" id="pinBox">
   <div style="font-size:18px;font-weight:700;margin-bottom:8px">შეიყვანეთ 4-ნიშნა PIN</div>
   <div style="font-size:13px;color:var(--sub);margin-bottom:16px">PIN კოდი ნაჩვენებია TV-ის Wi-Fi პულტის ფანჯარაში</div>
-  <input id="pinInput" type="tel" maxlength="4" placeholder="0000" style="text-align:center;font-size:24px;letter-spacing:8px">
-  <button class="full-btn primary" onclick="submitPin()">შესვლა</button>
+  <input id="pinInput" type="tel" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="4" placeholder="0000" onkeydown="if(event.key==='Enter')submitPin()" oninput="clearPinError()" style="text-align:center;font-size:24px;letter-spacing:8px">
+  <div id="pinError" style="font-size:13px;color:var(--red);margin:-2px 0 12px;min-height:18px;font-weight:600"></div>
+  <button class="full-btn primary" id="btnPinSubmit" onclick="submitPin()">შესვლა</button>
 </div>
 
 <div id="appBox" style="display:none">
@@ -893,9 +1084,17 @@ function startVoiceSearch(){
     if(st)st.textContent='მიკროფონზე წვდომა დაბლოკილია (HTTPS ან ბრაუზერის ნებართვა) — გამოიყენეთ ტექსტური ველი';
   }
 }
-function showToast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display='none',2400);}
-function showPin(){document.getElementById('pinBox').style.display='block';document.getElementById('appBox').style.display='none';}
-function showApp(){document.getElementById('pinBox').style.display='none';document.getElementById('appBox').style.display='block';}
+function showToast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display='none',2600);}
+function setPinError(m){const e=document.getElementById('pinError');if(e)e.textContent=m||'';}
+function clearPinError(){setPinError('');}
+function showPin(errMsg){
+  document.getElementById('pinBox').style.display='block';
+  document.getElementById('appBox').style.display='none';
+  if(typeof errMsg==='string')setPinError(errMsg);
+  const inp=document.getElementById('pinInput');
+  if(inp)setTimeout(()=>{try{inp.focus();}catch(e){}},60);
+}
+function showApp(){clearPinError();document.getElementById('pinBox').style.display='none';document.getElementById('appBox').style.display='block';}
 function switchTab(t){
   ['remote','channels','cast'].forEach(k=>{
     const cap=k.charAt(0).toUpperCase()+k.slice(1);
@@ -913,15 +1112,81 @@ async function api(path,body){
   const headers={'X-Auth-Token':authToken};
   if(body)headers['Content-Type']='application/json';
   const r=await fetch(path,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined});
-  if(r.status===401){showPin();throw new Error('auth');}
+  if(r.status===401){
+    authToken='';
+    sessionStorage.removeItem('cp_token');
+    showPin('სესია ამოიწურა — შეიყვანეთ PIN კოდი');
+    throw new Error('auth');
+  }
+  if(r.status===429){
+    let data={};
+    try{data=await r.json();}catch(e){}
+    const secs=data.retryAfterSeconds||10;
+    showToast('ძალიან ბევრი მცდელობა — სცადეთ '+secs+' წამში');
+    throw new Error('rate_limit');
+  }
+  if(!r.ok){
+    throw new Error('http_'+r.status);
+  }
   return r.json();
 }
 async function submitPin(){
-  const pin=document.getElementById('pinInput').value.trim();
-  if(!pin)return;
-  authToken=pin;
-  try{await loadState();sessionStorage.setItem('cp_token',authToken);showApp();}
-  catch(e){showToast('არასწორი PIN');}
+  const inp=document.getElementById('pinInput');
+  const btn=document.getElementById('btnPinSubmit');
+  const pin=(inp?inp.value:'').replace(/\D/g,'').trim();
+  if(pin.length<4){
+    setPinError('შეიყვანეთ 4-ნიშნა PIN კოდი');
+    if(inp)inp.focus();
+    return;
+  }
+  clearPinError();
+  if(btn)btn.disabled=true;
+  try{
+    const r=await fetch('/api/auth',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({pin:pin})
+    });
+    let data={};
+    try{data=await r.json();}catch(e){}
+    if(r.status===401){
+      const msg=data.message||'არასწორი PIN კოდი';
+      setPinError(msg);
+      showToast(msg);
+      if(inp){inp.focus();inp.select();}
+      return;
+    }
+    if(r.status===429){
+      const secs=data.retryAfterSeconds||30;
+      const msg=data.message||('ძალიან ბევრი მცდელობა — სცადეთ '+secs+' წამში');
+      setPinError(msg);
+      showToast(msg);
+      return;
+    }
+    if(!r.ok||!data.ok||!data.token){
+      const msg=data.message||'ავტორიზაციის შეცდომა ('+r.status+')';
+      setPinError(msg);
+      showToast(msg);
+      return;
+    }
+    authToken=data.token;
+    sessionStorage.setItem('cp_token',authToken);
+    if(inp)inp.value='';
+    try{
+      await loadState();
+    }catch(stateErr){
+      if(stateErr&&stateErr.message==='auth')return;
+      const msg='ტელევიზორიდან მონაცემების წაკითხვა ვერ მოხერხდა';
+      setPinError(msg);
+      showToast(msg);
+    }
+  }catch(e){
+    const msg='ტელევიზორთან კავშირი ვერ დამყარდა — შეამოწმეთ Wi-Fi';
+    setPinError(msg);
+    showToast(msg);
+  }finally{
+    if(btn)btn.disabled=false;
+  }
 }
 async function cmd(action){try{await api('/api/cmd',{action});setTimeout(loadState,300);}catch(e){}}
 async function playUrl(url){try{await api('/api/play',{url});showToast('არხი გადაირთო');setTimeout(loadState,300);}catch(e){}}
@@ -938,7 +1203,9 @@ async function castUrl(){
 async function downloadBackup(){
   try{
     const r=await fetch('/api/backup',{headers:{'X-Auth-Token':authToken}});
-    if(r.status===401){showPin();return;}
+    if(r.status===401){authToken='';sessionStorage.removeItem('cp_token');showPin('სესია ამოიწურა — შეიყვანეთ PIN კოდი');return;}
+    if(r.status===429){let d={};try{d=await r.json();}catch(e){}showToast('ძალიან ბევრი მცდელობა — სცადეთ '+(d.retryAfterSeconds||10)+' წამში');return;}
+    if(!r.ok){showToast('ჩამოტვირთვა ვერ მოხერხდა');return;}
     const text=await r.text();
     const d=new Date();
     const pad=n=>String(n).padStart(2,'0');
@@ -1117,7 +1384,14 @@ async function loadState(){
   document.getElementById('hdrStatus').textContent=(s.channels?s.channels.length:0)+' არხი';
   renderTabs();if(manageMode)renderCatVis();renderChannels();
 }
-if(authToken){loadState().catch(()=>showPin());}else{showPin();}
+if(authToken){
+  loadState().catch(e=>{
+    if(e&&e.message==='auth')return;
+    showPin('ტელევიზორთან კავშირი ვერ დამყარდა — შეიყვანეთ PIN კოდი');
+  });
+}else{
+  showPin('');
+}
 setInterval(()=>{if(authToken&&document.getElementById('appBox').style.display==='block'&&!manageMode)loadState().catch(()=>{});},3500);
 </script>
 </body>

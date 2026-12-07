@@ -1292,8 +1292,8 @@ object MenuDialogs {
     fun showQrRemoteDialog(
         activity: Activity,
         isEnabled: Boolean,
-        sessionToken: String?,
-        sessionPin: String?,
+        getSessionToken: () -> String?,
+        getSessionPin: () -> String?,
         accentColor: Int = 0xFFFFFFFF.toInt(),
         onToggleEnabled: (Boolean) -> Unit
     ): Dialog {
@@ -1314,6 +1314,8 @@ object MenuDialogs {
 
         fun renderState() {
             val ip = WebRemoteServer.getLocalIpAddress()
+            val liveToken = getSessionToken()?.trim().orEmpty()
+            val livePin = getSessionPin()?.trim().orEmpty()
             if (!enabled) {
                 ivQr.visibility = View.GONE
                 tvPin.visibility = View.GONE
@@ -1328,8 +1330,8 @@ object MenuDialogs {
                 btnToggle.text = activity.getString(R.string.qr_toggle_off)
             } else {
                 val displayUrl = "http://$ip:${WebRemoteServer.DEFAULT_PORT}"
-                val qrPayload = if (!sessionToken.isNullOrBlank()) {
-                    "$displayUrl/?token=$sessionToken"
+                val qrPayload = if (liveToken.isNotEmpty()) {
+                    "$displayUrl/?token=$liveToken"
                 } else {
                     displayUrl
                 }
@@ -1342,8 +1344,8 @@ object MenuDialogs {
                 }
                 tvUrl.text = displayUrl
                 tvUrl.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
-                if (!sessionPin.isNullOrBlank()) {
-                    tvPin.text = activity.getString(R.string.qr_pin_label, sessionPin)
+                if (livePin.isNotEmpty()) {
+                    tvPin.text = activity.getString(R.string.qr_pin_label, livePin)
                     tvPin.visibility = View.VISIBLE
                 } else {
                     tvPin.visibility = View.GONE

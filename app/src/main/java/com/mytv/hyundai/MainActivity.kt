@@ -233,13 +233,17 @@ class MainActivity : AppCompatActivity() {
     private var currentPlaybackList: List<Channel> = emptyList()
     private var browsingChannels: List<Channel> = emptyList()
 
+    @Volatile
     private var currentChannel: Channel? = null
     private var pendingZapChannel: Channel? = null
     private var reorderingChannelUrl: String? = null
     private var currentAccentColor: Int = 0xFFFFFFFF.toInt()
     private var activeStreamUrl: String = ""
     private var isArchiveMode: Boolean = false
+    @Volatile
     private var isCastMode: Boolean = false
+    @Volatile
+    private var isPlayerPlayingSnapshot: Boolean = false
     private var isCurrentPlaybackVod: Boolean = false
     private var pendingVodResumeUrl: String? = null
     private var pendingVodResumePositionMs: Long = 0L
@@ -262,6 +266,7 @@ class MainActivity : AppCompatActivity() {
     private var isDrawerOpen: Boolean = false
     private var isDvrVisible: Boolean = false
     private var isAvSyncVisible: Boolean = false
+    @Volatile
     private var isAmbientMode: Boolean = false
     private var ambientShiftStep: Int = 0
     private var isLoadingPlaylist: Boolean = false
@@ -420,12 +425,14 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                     }
+                    isPlayerPlayingSnapshot = exoPlayer?.isPlaying == true
                     updateKeepScreenOn(exoPlayer?.playWhenReady == true)
                     updateBackupSourcePill()
                     markIntroContentReady()
                     if (isDvrVisible) updateDvrUi()
                 }
                 Player.STATE_ENDED -> {
+                    isPlayerPlayingSnapshot = false
                     failoverManager.cancelBufferingMonitor()
                     cancelStallWatchdog()
                     saveActiveVodProgressIfNeeded(forceCompletedCheck = true)
@@ -436,6 +443,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 Player.STATE_IDLE -> {
+                    isPlayerPlayingSnapshot = false
                     failoverManager.cancelBufferingMonitor()
                     cancelStallWatchdog()
                     if (!isRetryPending) {
@@ -451,6 +459,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            isPlayerPlayingSnapshot = isPlaying
             val buffering = exoPlayer?.playbackState == Player.STATE_BUFFERING
             updateKeepScreenOn(isPlaying || buffering)
             if (isDvrVisible) {
@@ -523,7 +532,7 @@ class MainActivity : AppCompatActivity() {
             root.put("currentName", cur?.name.orEmpty())
             root.put("currentCategory", cur?.category.orEmpty())
             root.put("currentUrl", cur?.url.orEmpty())
-            root.put("isPlaying", exoPlayer?.isPlaying == true)
+            root.put("isPlaying", isPlayerPlayingSnapshot)
             root.put("audioOnly", isAmbientMode)
             root.put("isCast", isCastMode)
 
@@ -926,6 +935,7 @@ class MainActivity : AppCompatActivity() {
         eqAmbientWave.stop()
         releaseIntroSound()
         isRetryPending = false
+        isPlayerPlayingSnapshot = false
         exoPlayer?.let { player ->
             player.playWhenReady = false
             player.pause()
@@ -1655,6 +1665,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun releasePlayer() {
+        isPlayerPlayingSnapshot = false
         releaseAudioBoost()
         nightAudioController.release()
         exoPlayer?.removeListener(playerListener)
@@ -4136,11 +4147,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openQrRemoteDialog() {
+        if (preferencesManager.isWebRemoteEnabled()) {
+            syncWebRemoteServer()
+        }
         MenuDialogs.showQrRemoteDialog(
             activity = this,
             isEnabled = preferencesManager.isWebRemoteEnabled(),
-            sessionToken = webRemoteServer?.sessionToken,
-            sessionPin = webRemoteServer?.sessionPin,
+            getSessionToken = { webRemoteServer?.sessionToken },
+            getSessionPin = { webRemoteServer?.sessionPin },
             accentColor = currentAccentColor,
             onToggleEnabled = { enabled ->
                 preferencesManager.setWebRemoteEnabled(enabled)
