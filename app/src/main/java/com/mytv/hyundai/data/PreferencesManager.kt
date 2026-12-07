@@ -290,6 +290,100 @@ class PreferencesManager(context: Context) {
         prefs.edit().putInt(KEY_NIGHT_DIMMER_PERCENT, percent.coerceIn(0, 60)).apply()
     }
 
+    // Per-channel A/V sync offset (-500ms to +500ms in 50ms steps, default 0)
+    fun getChannelAvSyncOffsetMs(url: String?): Int {
+        val key = url?.trim()
+        if (key.isNullOrEmpty()) return 0
+        val map = readIntMap(KEY_CHANNEL_AV_SYNC_MAP)
+        val raw = map[key] ?: return 0
+        return normalizeAvSyncOffset(raw)
+    }
+
+    fun setChannelAvSyncOffsetMs(url: String, offsetMs: Int) {
+        val key = url.trim()
+        if (key.isEmpty()) return
+        val normalized = normalizeAvSyncOffset(offsetMs)
+        val map = readIntMap(KEY_CHANNEL_AV_SYNC_MAP)
+        if (normalized == 0) {
+            map.remove(key)
+        } else {
+            map[key] = normalized
+        }
+        writeIntMap(KEY_CHANNEL_AV_SYNC_MAP, map)
+    }
+
+    private fun normalizeAvSyncOffset(raw: Int): Int {
+        val clamped = raw.coerceIn(-500, 500)
+        return (clamped / 50) * 50
+    }
+
+    // Night Audio Compressor / Clear Dialogue
+    fun isNightAudioEnabled(): Boolean = prefs.getBoolean(KEY_NIGHT_AUDIO_ENABLED, false)
+
+    fun setNightAudioEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NIGHT_AUDIO_ENABLED, enabled).apply()
+    }
+
+    // Warm Eye-Care Filter (0 = Off, 1 = Soft, 2 = Warm)
+    fun getWarmFilterMode(): Int = prefs.getInt(KEY_WARM_FILTER_MODE, WARM_FILTER_OFF)
+
+    fun setWarmFilterMode(mode: Int) {
+        prefs.edit().putInt(KEY_WARM_FILTER_MODE, mode.coerceIn(WARM_FILTER_OFF, WARM_FILTER_WARM)).apply()
+    }
+
+    // Low Internet Mode — Auto-Cap 720p / 3 Mbps
+    fun isLowInternetModeEnabled(): Boolean = prefs.getBoolean(KEY_LOW_INTERNET_MODE, false)
+
+    fun setLowInternetModeEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_LOW_INTERNET_MODE, enabled).apply()
+    }
+
+    // Subtitle Style Customization
+    fun getSubtitleSizeMode(): Int = prefs.getInt(KEY_SUB_SIZE_MODE, SUB_SIZE_MEDIUM)
+
+    fun setSubtitleSizeMode(mode: Int) {
+        prefs.edit().putInt(KEY_SUB_SIZE_MODE, mode.coerceIn(SUB_SIZE_SMALL, SUB_SIZE_LARGE)).apply()
+    }
+
+    fun getSubtitleColorMode(): Int = prefs.getInt(KEY_SUB_COLOR_MODE, SUB_COLOR_WHITE)
+
+    fun setSubtitleColorMode(mode: Int) {
+        prefs.edit().putInt(KEY_SUB_COLOR_MODE, mode.coerceIn(SUB_COLOR_WHITE, SUB_COLOR_YELLOW)).apply()
+    }
+
+    fun getSubtitleBgMode(): Int = prefs.getInt(KEY_SUB_BG_MODE, SUB_BG_SEMI)
+
+    fun setSubtitleBgMode(mode: Int) {
+        prefs.edit().putInt(KEY_SUB_BG_MODE, mode.coerceIn(SUB_BG_SEMI, SUB_BG_NONE)).apply()
+    }
+
+    // Remote Color Keys Remapping (Red, Green, Yellow, Blue)
+    fun getColorKeyAction(colorKeyId: Int): String {
+        val key = colorKeyPrefKey(colorKeyId)
+        val defaultAction = defaultColorKeyAction(colorKeyId)
+        val saved = prefs.getString(key, defaultAction) ?: defaultAction
+        return if (ALL_COLOR_KEY_ACTIONS.contains(saved)) saved else defaultAction
+    }
+
+    fun setColorKeyAction(colorKeyId: Int, action: String) {
+        val safe = if (ALL_COLOR_KEY_ACTIONS.contains(action)) action else defaultColorKeyAction(colorKeyId)
+        prefs.edit().putString(colorKeyPrefKey(colorKeyId), safe).apply()
+    }
+
+    private fun colorKeyPrefKey(colorKeyId: Int): String = when (colorKeyId) {
+        COLOR_KEY_RED -> KEY_COLOR_KEY_RED
+        COLOR_KEY_GREEN -> KEY_COLOR_KEY_GREEN
+        COLOR_KEY_YELLOW -> KEY_COLOR_KEY_YELLOW
+        else -> KEY_COLOR_KEY_BLUE
+    }
+
+    private fun defaultColorKeyAction(colorKeyId: Int): String = when (colorKeyId) {
+        COLOR_KEY_RED -> ACTION_FAVORITES
+        COLOR_KEY_GREEN -> ACTION_EPG_GRID
+        COLOR_KEY_YELLOW -> ACTION_RECALL
+        else -> ACTION_NIGHT_DIMMER
+    }
+
     fun isLargeTextEnabled(): Boolean = prefs.getBoolean(KEY_LARGE_TEXT_ENABLED, false)
 
     fun setLargeTextEnabled(enabled: Boolean) {
@@ -438,12 +532,28 @@ class PreferencesManager(context: Context) {
         }
         root.put("channelVolumeTrims", trimMapObj)
 
+        val avSyncMapObj = JSONObject()
+        for ((k, v) in readIntMap(KEY_CHANNEL_AV_SYNC_MAP)) {
+            avSyncMapObj.put(k, v)
+        }
+        root.put("channelAvSyncOffsets", avSyncMapObj)
+
         val prefsObj = JSONObject()
             .put("aspectRatioMode", getAspectRatioMode())
             .put("maxVideoHeight", getMaxVideoHeight())
             .put("bufferMode", getBufferMode())
             .put("audioBoostDb", getAudioBoostDb())
             .put("nightDimmerPercent", getNightDimmerPercent())
+            .put("nightAudioEnabled", isNightAudioEnabled())
+            .put("warmFilterMode", getWarmFilterMode())
+            .put("lowInternetMode", isLowInternetModeEnabled())
+            .put("subtitleSizeMode", getSubtitleSizeMode())
+            .put("subtitleColorMode", getSubtitleColorMode())
+            .put("subtitleBgMode", getSubtitleBgMode())
+            .put("colorKeyRed", getColorKeyAction(COLOR_KEY_RED))
+            .put("colorKeyGreen", getColorKeyAction(COLOR_KEY_GREEN))
+            .put("colorKeyYellow", getColorKeyAction(COLOR_KEY_YELLOW))
+            .put("colorKeyBlue", getColorKeyAction(COLOR_KEY_BLUE))
             .put("largeTextEnabled", isLargeTextEnabled())
             .put("accentColorId", getAccentColorId())
             .put("statsEnabled", isStatsEnabled())
@@ -558,6 +668,18 @@ class PreferencesManager(context: Context) {
             }
         }
 
+        val avSyncMap = LinkedHashMap<String, Int>()
+        root.optJSONObject("channelAvSyncOffsets")?.let { obj ->
+            val keys = obj.keys()
+            while (keys.hasNext() && avSyncMap.size < MAX_PER_CHANNEL_AUDIO_ENTRIES) {
+                val k = keys.next().trim()
+                if (WebRemoteServer.isSafeExternalStreamUrl(k)) {
+                    val v = normalizeAvSyncOffset(obj.optInt(k, 0))
+                    if (v != 0) avSyncMap[k] = v
+                }
+            }
+        }
+
         prefs.edit()
             .putStringSet(KEY_FAVORITE_URLS, favs)
             .putStringSet(KEY_HIDDEN_URLS, hiddenCh)
@@ -570,6 +692,7 @@ class PreferencesManager(context: Context) {
         saveCustomChannelsList(customChannels)
         writeIntMap(KEY_CHANNEL_AUDIO_BOOST_MAP, boostMap)
         writeIntMap(KEY_CHANNEL_VOLUME_TRIM_MAP, trimMap)
+        writeIntMap(KEY_CHANNEL_AV_SYNC_MAP, avSyncMap)
 
         root.optJSONObject("preferences")?.let { p ->
             if (p.has("aspectRatioMode")) setAspectRatioMode(p.optInt("aspectRatioMode", ASPECT_FIT))
@@ -577,6 +700,16 @@ class PreferencesManager(context: Context) {
             if (p.has("bufferMode")) setBufferMode(p.optInt("bufferMode", BUFFER_FAST))
             if (p.has("audioBoostDb")) setAudioBoostDb(p.optInt("audioBoostDb", 0))
             if (p.has("nightDimmerPercent")) setNightDimmerPercent(p.optInt("nightDimmerPercent", 0))
+            if (p.has("nightAudioEnabled")) setNightAudioEnabled(p.optBoolean("nightAudioEnabled", false))
+            if (p.has("warmFilterMode")) setWarmFilterMode(p.optInt("warmFilterMode", WARM_FILTER_OFF))
+            if (p.has("lowInternetMode")) setLowInternetModeEnabled(p.optBoolean("lowInternetMode", false))
+            if (p.has("subtitleSizeMode")) setSubtitleSizeMode(p.optInt("subtitleSizeMode", SUB_SIZE_MEDIUM))
+            if (p.has("subtitleColorMode")) setSubtitleColorMode(p.optInt("subtitleColorMode", SUB_COLOR_WHITE))
+            if (p.has("subtitleBgMode")) setSubtitleBgMode(p.optInt("subtitleBgMode", SUB_BG_SEMI))
+            if (p.has("colorKeyRed")) setColorKeyAction(COLOR_KEY_RED, p.optString("colorKeyRed", ACTION_FAVORITES))
+            if (p.has("colorKeyGreen")) setColorKeyAction(COLOR_KEY_GREEN, p.optString("colorKeyGreen", ACTION_EPG_GRID))
+            if (p.has("colorKeyYellow")) setColorKeyAction(COLOR_KEY_YELLOW, p.optString("colorKeyYellow", ACTION_RECALL))
+            if (p.has("colorKeyBlue")) setColorKeyAction(COLOR_KEY_BLUE, p.optString("colorKeyBlue", ACTION_NIGHT_DIMMER))
             if (p.has("largeTextEnabled")) setLargeTextEnabled(p.optBoolean("largeTextEnabled", false))
             if (p.has("accentColorId")) setAccentColorId(p.optInt("accentColorId", AccentTheme.ACCENT_WHITE))
             if (p.has("statsEnabled")) setStatsEnabled(p.optBoolean("statsEnabled", false))
@@ -656,7 +789,18 @@ class PreferencesManager(context: Context) {
         private const val KEY_AUDIO_BOOST_DB = "audio_boost_db"
         private const val KEY_CHANNEL_AUDIO_BOOST_MAP = "channel_audio_boost_map"
         private const val KEY_CHANNEL_VOLUME_TRIM_MAP = "channel_volume_trim_map"
+        private const val KEY_CHANNEL_AV_SYNC_MAP = "channel_av_sync_map"
         private const val KEY_NIGHT_DIMMER_PERCENT = "night_dimmer_percent"
+        private const val KEY_NIGHT_AUDIO_ENABLED = "night_audio_enabled"
+        private const val KEY_WARM_FILTER_MODE = "warm_filter_mode"
+        private const val KEY_LOW_INTERNET_MODE = "low_internet_mode"
+        private const val KEY_SUB_SIZE_MODE = "subtitle_size_mode"
+        private const val KEY_SUB_COLOR_MODE = "subtitle_color_mode"
+        private const val KEY_SUB_BG_MODE = "subtitle_bg_mode"
+        private const val KEY_COLOR_KEY_RED = "color_key_red"
+        private const val KEY_COLOR_KEY_GREEN = "color_key_green"
+        private const val KEY_COLOR_KEY_YELLOW = "color_key_yellow"
+        private const val KEY_COLOR_KEY_BLUE = "color_key_blue"
         private const val KEY_LARGE_TEXT_ENABLED = "large_text_enabled"
         private const val KEY_STATS_ENABLED = "stats_enabled"
         private const val KEY_WEB_REMOTE_ENABLED = "web_remote_enabled"
@@ -679,5 +823,51 @@ class PreferencesManager(context: Context) {
 
         const val BUFFER_FAST = 0
         const val BUFFER_STABLE = 1
+
+        const val WARM_FILTER_OFF = 0
+        const val WARM_FILTER_SOFT = 1
+        const val WARM_FILTER_WARM = 2
+
+        const val SUB_SIZE_SMALL = 0
+        const val SUB_SIZE_MEDIUM = 1
+        const val SUB_SIZE_LARGE = 2
+
+        const val SUB_COLOR_WHITE = 0
+        const val SUB_COLOR_YELLOW = 1
+
+        const val SUB_BG_SEMI = 0
+        const val SUB_BG_SOLID = 1
+        const val SUB_BG_NONE = 2
+
+        const val COLOR_KEY_RED = 0
+        const val COLOR_KEY_GREEN = 1
+        const val COLOR_KEY_YELLOW = 2
+        const val COLOR_KEY_BLUE = 3
+
+        const val ACTION_FAVORITES = "favorites"
+        const val ACTION_EPG_GRID = "epg_grid"
+        const val ACTION_RECALL = "recall"
+        const val ACTION_NIGHT_DIMMER = "night_dimmer"
+        const val ACTION_WARM_FILTER = "warm_filter"
+        const val ACTION_NIGHT_AUDIO = "night_audio"
+        const val ACTION_LOW_INTERNET = "low_internet"
+        const val ACTION_AUDIO_ONLY = "audio_only"
+        const val ACTION_ASPECT_RATIO = "aspect_ratio"
+        const val ACTION_WEB_REMOTE = "web_remote"
+        const val ACTION_DISABLED = "disabled"
+
+        val ALL_COLOR_KEY_ACTIONS = listOf(
+            ACTION_FAVORITES,
+            ACTION_EPG_GRID,
+            ACTION_RECALL,
+            ACTION_NIGHT_DIMMER,
+            ACTION_WARM_FILTER,
+            ACTION_NIGHT_AUDIO,
+            ACTION_LOW_INTERNET,
+            ACTION_AUDIO_ONLY,
+            ACTION_ASPECT_RATIO,
+            ACTION_WEB_REMOTE,
+            ACTION_DISABLED
+        )
     }
 }

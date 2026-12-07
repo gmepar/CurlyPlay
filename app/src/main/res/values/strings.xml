@@ -38,8 +38,10 @@
     <string name="msg_archive_playing">არქივი: %1$s</string>
     <string name="msg_cast_playing">Cast: %1$s</string>
     <string name="msg_audio_hint">რადიო/მუსიკა — ეკრანის ჩაქრობა შესაძლებელია სწრაფი პანელიდან</string>
-    <string name="msg_network_lost">ინტერნეტთან კავშირი გაწყდა…</string>
+    <string name="msg_network_lost">ინტერნეტი გაითიშა — მიმდინარეობს ლოდინი...</string>
     <string name="msg_network_restored">კავშირი აღდგა — არხი გრძელდება</string>
+    <string name="msg_backup_source">სათადარიგო წყარო</string>
+    <string name="msg_no_previous_channel">წინა არხი არ არის</string>
 
     <!-- EPG & Catch-up -->
     <string name="epg_now_prefix">ახლა: %1$s</string>
@@ -65,14 +67,25 @@
     <string name="dvr_archive_badge">არქივი</string>
 
     <!-- Quick Action Chips -->
+    <string name="quick_recall">წინა არხი</string>
     <string name="quick_epg">პროგრამა (EPG)</string>
     <string name="quick_aspect">მასშტაბი</string>
     <string name="quick_quality">ხარისხი</string>
+    <string name="quick_low_internet">720p რეჟიმი</string>
     <string name="quick_volume">ხმა</string>
+    <string name="quick_night_audio">ღამის ხმა</string>
+    <string name="quick_av_sync">A/V სინქრ.</string>
     <string name="quick_night">ღამე</string>
+    <string name="quick_warm_filter">თბილი ფილტრი</string>
     <string name="quick_audio_only">მხოლოდ ხმა</string>
     <string name="quick_tracks">აუდიო / სუბტ.</string>
     <string name="quick_remote">პულტი (QR)</string>
+
+    <!-- A/V Sync Compact Adjuster -->
+    <string name="av_sync_title">A/V სინქრონიზაცია</string>
+    <string name="av_sync_minus">-50ms</string>
+    <string name="av_sync_plus">+50ms</string>
+    <string name="av_sync_reset">განულება</string>
 
     <!-- Ambient Audio-Only Mode -->
     <string name="ambient_label">აუდიო რეჟიმი</string>
@@ -97,15 +110,20 @@
     <string name="settings_web_remote">ტელეფონიდან მართვა (Wi-Fi)</string>
     <string name="settings_aspect_ratio">ეკრანის მასშტაბი</string>
     <string name="settings_quality">ხარისხი</string>
+    <string name="settings_low_internet">დაბალი ინტერნეტი (720p რეჟიმი)</string>
     <string name="settings_audio_subtitles">აუდიო და სუბტიტრები</string>
+    <string name="settings_subtitle_style">სუბტიტრების სტილი</string>
     <string name="settings_audio_boost">ხმის გაძლიერება</string>
+    <string name="settings_night_audio">ღამის ხმა</string>
     <string name="settings_night_dimmer">ღამის დაბნელება</string>
+    <string name="settings_warm_filter">თბილი ფილტრი</string>
     <string name="settings_accent_color">აქცენტის ფერი</string>
     <string name="settings_text_size">ტექსტის ზომა</string>
+    <string name="settings_color_keys">პულტის ფერადი ღილაკები</string>
     <string name="settings_buffer_mode">ბუფერის რეჟიმი</string>
     <string name="settings_hide_categories">კატეგორიების დამალვა</string>
     <string name="settings_stats">სტრიმის დიაგნოსტიკა (Stats)</string>
-    <string name="settings_launch_on_boot">ტელევიზორის ჩართვაზე გაშვება</string>
+    <string name="settings_launch_on_boot">ავტომატური გაშვება ჩართვისას</string>
     <string name="settings_intro">ინტრო ანიმაცია და ხმა</string>
     <string name="settings_manage_m3u">გარე M3U პლეილისტების მართვა</string>
     <string name="settings_restore_hidden">დამალული არხების აღდგენა</string>
@@ -151,6 +169,41 @@
 
     <string name="state_on">ჩართულია</string>
     <string name="state_off">გამორთულია</string>
+
+    <!-- Warm Eye-Care Filter -->
+    <string name="warm_filter_off">გამორთული</string>
+    <string name="warm_filter_soft">რბილი</string>
+    <string name="warm_filter_warm">თბილი</string>
+
+    <!-- Subtitle Style Customization -->
+    <string name="sub_header_size">ზომა</string>
+    <string name="sub_size_small">პატარა</string>
+    <string name="sub_size_medium">საშუალო</string>
+    <string name="sub_size_large">დიდი</string>
+    <string name="sub_header_color">ტექსტის ფერი</string>
+    <string name="sub_color_white">თეთრი</string>
+    <string name="sub_color_yellow">ყვითელი</string>
+    <string name="sub_header_bg">ფონი</string>
+    <string name="sub_bg_semi">გამჭვირვალე შავი</string>
+    <string name="sub_bg_solid">მყარი შავი</string>
+    <string name="sub_bg_none">ფონის გარეშე</string>
+
+    <!-- Remote Color Keys -->
+    <string name="color_key_red">წითელი ღილაკი</string>
+    <string name="color_key_green">მწვანე ღილაკი</string>
+    <string name="color_key_yellow">ყვითელი ღილაკი</string>
+    <string name="color_key_blue">ლურჯი ღილაკი</string>
+    <string name="color_action_favorites">ფავორიტები</string>
+    <string name="color_action_epg_grid">EPG ცხრილი</string>
+    <string name="color_action_recall">წინა არხი (Recall)</string>
+    <string name="color_action_night_dimmer">ღამის ფილტრი</string>
+    <string name="color_action_warm_filter">თბილი ფილტრი</string>
+    <string name="color_action_night_audio">ღამის ხმა</string>
+    <string name="color_action_low_internet">720p რეჟიმი</string>
+    <string name="color_action_audio_only">მხოლოდ ხმა</string>
+    <string name="color_action_aspect_ratio">ეკრანის მასშტაბი</string>
+    <string name="color_action_web_remote">ტელეფონის პულტი (QR)</string>
+    <string name="color_action_disabled">გამორთული</string>
 
     <!-- Wi-Fi Web Remote QR Dialog -->
     <string name="qr_dialog_title">ტელეფონიდან მართვა (Wi-Fi)</string>

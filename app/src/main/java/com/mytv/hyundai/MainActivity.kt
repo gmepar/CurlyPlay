@@ -5,13 +5,11 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.audiofx.LoudnessEnhancer
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -47,12 +45,16 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.mytv.hyundai.data.CrashGuard
@@ -64,11 +66,17 @@ import com.mytv.hyundai.data.UpdateManager
 import com.mytv.hyundai.model.CategoryItem
 import com.mytv.hyundai.model.CategoryType
 import com.mytv.hyundai.model.Channel
+import com.mytv.hyundai.player.AvSyncAudioProcessor
+import com.mytv.hyundai.player.FailoverManager
+import com.mytv.hyundai.player.NetworkWatchdog
+import com.mytv.hyundai.player.NightAudioController
+import com.mytv.hyundai.player.RecallManager
 import com.mytv.hyundai.remote.WebRemoteServer
 import com.mytv.hyundai.ui.AccentTheme
 import com.mytv.hyundai.ui.CategoryAdapter
 import com.mytv.hyundai.ui.ChannelAdapter
 import com.mytv.hyundai.ui.CurlyPlayIntroView
+import com.mytv.hyundai.ui.EqualizerIndicatorView
 import com.mytv.hyundai.ui.MenuDialogs
 import com.mytv.hyundai.ui.SafeLinearLayoutManager
 import com.mytv.hyundai.ui.TvFocusAnimator
@@ -85,6 +93,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var playerView: PlayerView
     private lateinit var nightDimmerOverlay: View
+    private lateinit var warmFilterOverlay: View
     private lateinit var drawerScrim: View
     private lateinit var bottomScrim: View
     private lateinit var bufferingProgress: ProgressBar
@@ -92,7 +101,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var ambientContent: LinearLayout
     private lateinit var tvAmbientClock: TextView
     private lateinit var tvAmbientChannel: TextView
+    private lateinit var tvAmbientEpg: TextView
+    private lateinit var eqAmbientWave: EqualizerIndicatorView
     private lateinit var tvStatsOverlay: TextView
+    private lateinit var pillBackupSource: LinearLayout
+    private lateinit var pillNetworkOffline: LinearLayout
 
     private lateinit var drawerContainer: LinearLayout
     private lateinit var tvDrawerTotalCount: TextView
@@ -144,18 +157,34 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnDvrFwd10: LinearLayout
     private lateinit var btnDvrLive: LinearLayout
 
+    private lateinit var btnQuickRecall: LinearLayout
     private lateinit var btnQuickEpg: LinearLayout
     private lateinit var btnQuickAspect: LinearLayout
     private lateinit var tvQuickAspectValue: TextView
     private lateinit var btnQuickQuality: LinearLayout
     private lateinit var tvQuickQualityValue: TextView
+    private lateinit var btnQuickLowInternet: LinearLayout
+    private lateinit var tvQuickLowInternetValue: TextView
     private lateinit var btnQuickVolume: LinearLayout
     private lateinit var tvQuickVolumeValue: TextView
+    private lateinit var btnQuickNightAudio: LinearLayout
+    private lateinit var tvQuickNightAudioValue: TextView
+    private lateinit var btnQuickAvSync: LinearLayout
+    private lateinit var tvQuickAvSyncValue: TextView
     private lateinit var btnQuickNight: LinearLayout
     private lateinit var tvQuickNightValue: TextView
+    private lateinit var btnQuickWarmFilter: LinearLayout
+    private lateinit var tvQuickWarmFilterValue: TextView
     private lateinit var btnQuickAudioOnly: LinearLayout
     private lateinit var btnQuickTracks: LinearLayout
     private lateinit var btnQuickRemote: LinearLayout
+
+    private lateinit var avSyncOverlay: LinearLayout
+    private lateinit var tvAvSyncChannel: TextView
+    private lateinit var btnAvSyncMinus: TextView
+    private lateinit var tvAvSyncValue: TextView
+    private lateinit var btnAvSyncPlus: TextView
+    private lateinit var btnAvSyncReset: TextView
 
     private lateinit var tvNumberEntry: TextView
     private lateinit var introOverlay: CurlyPlayIntroView
@@ -164,13 +193,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var logoLoader: LogoLoader
     private lateinit var updateManager: UpdateManager
     private lateinit var audioManager: AudioManager
-    private lateinit var connectivityManager: ConnectivityManager
+    private lateinit var failoverManager: FailoverManager
+    private lateinit var networkWatchdog: NetworkWatchdog
+    private val recallManager = RecallManager()
+    private val avSyncAudioProcessor = AvSyncAudioProcessor()
+    private val nightAudioController = NightAudioController()
     private val playlistRepository = PlaylistRepository()
     private val epgManager = EpgManager()
     private var webRemoteServer: WebRemoteServer? = null
     private var introMediaPlayer: MediaPlayer? = null
-    private var networkCallbackRegistered: Boolean = false
-    private var isNetworkLost: Boolean = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val networkExecutor: ExecutorService = Executors.newSingleThreadExecutor()
@@ -194,12 +225,9 @@ class MainActivity : AppCompatActivity() {
     private var browsingChannels: List<Channel> = emptyList()
 
     private var currentChannel: Channel? = null
-    private var previousChannel: Channel? = null
     private var pendingZapChannel: Channel? = null
-    private var zapOriginChannel: Channel? = null
     private var reorderingChannelUrl: String? = null
     private var currentAccentColor: Int = 0xFFFFFFFF.toInt()
-    private var currentStreamUrlIndex: Int = 0
     private var activeStreamUrl: String = ""
     private var isArchiveMode: Boolean = false
     private var isCastMode: Boolean = false
@@ -213,12 +241,14 @@ class MainActivity : AppCompatActivity() {
     private var isRetryPending: Boolean = false
     private var stallReconnectAttempted: Boolean = false
     private var hasTerminalPlaybackError: Boolean = false
+    private var isUserSeeking: Boolean = false
     private var isIntroVisible: Boolean = false
     private var isIntroDismissing: Boolean = false
     private var introCoreFinished: Boolean = false
     private var introContentReady: Boolean = false
     private var isDrawerOpen: Boolean = false
     private var isDvrVisible: Boolean = false
+    private var isAvSyncVisible: Boolean = false
     private var isAmbientMode: Boolean = false
     private var ambientShiftStep: Int = 0
     private var isLoadingPlaylist: Boolean = false
@@ -233,7 +263,7 @@ class MainActivity : AppCompatActivity() {
         TvFocusAnimator.animateGlideDownOut(
             view = channelBanner,
             scrim = bottomScrim,
-            keepScrimVisible = isDvrVisible
+            keepScrimVisible = isDvrVisible || isAvSyncVisible
         )
     }
 
@@ -241,6 +271,10 @@ class MainActivity : AppCompatActivity() {
         if (exoPlayer?.isPlaying == true) {
             hideDvrOverlay()
         }
+    }
+
+    private val clearUserSeekingRunnable = Runnable {
+        isUserSeeking = false
     }
 
     private val zapCommitRunnable = Runnable {
@@ -276,7 +310,7 @@ class MainActivity : AppCompatActivity() {
     private val ambientShiftRunnable = object : Runnable {
         override fun run() {
             if (isAmbientMode && !isFinishing && !isDestroyed) {
-                updateAmbientClockAndShift()
+                updateAmbientClockAndShift(animateDrift = true)
                 mainHandler.postDelayed(this, AMBIENT_SHIFT_INTERVAL_MS)
             }
         }
@@ -289,13 +323,13 @@ class MainActivity : AppCompatActivity() {
     private val retryPlaybackRunnable = Runnable {
         isRetryPending = false
         val channel = currentChannel ?: return@Runnable
-        if (!isFinishing && !isDestroyed && !wasPausedByLifecycle) {
-            prepareAndPlay(channel, currentStreamUrlIndex)
+        if (!isFinishing && !isDestroyed && !wasPausedByLifecycle && !networkWatchdog.isOffline()) {
+            prepareAndPlay(channel, failoverManager.streamUrlIndex)
         }
     }
 
     private val stallWatchdogRunnable = Runnable {
-        if (isFinishing || isDestroyed || wasPausedByLifecycle) return@Runnable
+        if (isFinishing || isDestroyed || wasPausedByLifecycle || networkWatchdog.isOffline()) return@Runnable
         val player = exoPlayer ?: return@Runnable
         val channel = currentChannel ?: return@Runnable
         if (player.playbackState != Player.STATE_BUFFERING || !player.playWhenReady) return@Runnable
@@ -307,64 +341,21 @@ class MainActivity : AppCompatActivity() {
             return@Runnable
         }
 
+        if (!isCastMode && failoverManager.tryImmediateFailover()) {
+            return@Runnable
+        }
+
         if (!stallReconnectAttempted) {
             stallReconnectAttempted = true
-            prepareAndPlay(channel, currentStreamUrlIndex)
+            prepareAndPlay(channel, failoverManager.streamUrlIndex)
         } else {
             stallReconnectAttempted = false
-            val urls = channel.allStreamUrls()
-            if (currentStreamUrlIndex + 1 < urls.size) {
-                currentStreamUrlIndex++
-                retryCount = 0
-                prepareAndPlay(channel, currentStreamUrlIndex)
-            } else {
-                handlePlaybackFailure()
-            }
+            handlePlaybackFailure()
         }
     }
 
     private val introHardCapRunnable = Runnable {
         dismissIntroOverlay(force = true)
-    }
-
-    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onLost(network: Network) {
-            isNetworkLost = true
-            mainHandler.post {
-                if (!isFinishing && !isDestroyed && !isIntroVisible) {
-                    showBannerMessage(
-                        message = getString(R.string.msg_network_lost),
-                        isError = true,
-                        autoHideMs = 3_500L
-                    )
-                }
-            }
-        }
-
-        override fun onAvailable(network: Network) {
-            if (!isNetworkLost) return
-            isNetworkLost = false
-            mainHandler.post {
-                if (isFinishing || isDestroyed || wasPausedByLifecycle) return@post
-                if (!isIntroVisible) {
-                    showBannerMessage(
-                        message = getString(R.string.msg_network_restored),
-                        isError = false,
-                        autoHideMs = 3_000L
-                    )
-                }
-                if (rawAllChannels.size <= 1) {
-                    loadPlaylist(isManualRefresh = false)
-                } else {
-                    currentChannel?.let { ch ->
-                        retryCount = 0
-                        stallReconnectAttempted = false
-                        hasTerminalPlaybackError = false
-                        prepareAndPlay(ch, currentStreamUrlIndex)
-                    }
-                }
-            }
-        }
     }
 
     private val playerListener = object : Player.Listener {
@@ -375,9 +366,15 @@ class MainActivity : AppCompatActivity() {
                         bufferingProgress.visibility = View.VISIBLE
                     }
                     updateKeepScreenOn(true)
+                    failoverManager.onBufferingStarted(
+                        isPlayWhenReady = exoPlayer?.playWhenReady == true && !wasPausedByLifecycle && !networkWatchdog.isOffline(),
+                        isArchiveOrCast = isArchiveMode || isCastMode,
+                        isUserSeeking = isUserSeeking
+                    )
                     scheduleStallWatchdog()
                 }
                 Player.STATE_READY -> {
+                    failoverManager.cancelBufferingMonitor()
                     cancelStallWatchdog()
                     bufferingProgress.visibility = View.GONE
                     retryCount = 0
@@ -385,10 +382,12 @@ class MainActivity : AppCompatActivity() {
                     stallReconnectAttempted = false
                     hasTerminalPlaybackError = false
                     updateKeepScreenOn(exoPlayer?.playWhenReady == true)
+                    updateBackupSourcePill()
                     markIntroContentReady()
                     if (isDvrVisible) updateDvrUi()
                 }
                 Player.STATE_ENDED -> {
+                    failoverManager.cancelBufferingMonitor()
                     cancelStallWatchdog()
                     bufferingProgress.visibility = View.GONE
                     updateKeepScreenOn(false)
@@ -397,6 +396,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 Player.STATE_IDLE -> {
+                    failoverManager.cancelBufferingMonitor()
                     cancelStallWatchdog()
                     if (!isRetryPending) {
                         bufferingProgress.visibility = View.GONE
@@ -561,6 +561,22 @@ class MainActivity : AppCompatActivity() {
                     "night" -> {
                         exitAmbientModeIfActive()
                         cycleNightDimmerQuick(showToastBanner = !isDvrVisible)
+                        if (isDvrVisible) updateQuickChipsUi()
+                    }
+                    "warm_filter" -> {
+                        exitAmbientModeIfActive()
+                        cycleWarmFilterQuick(showToastBanner = !isDvrVisible)
+                        if (isDvrVisible) updateQuickChipsUi()
+                    }
+                    "night_audio" -> {
+                        exitAmbientModeIfActive()
+                        toggleNightAudioQuick(showToastBanner = !isDvrVisible)
+                        if (isDvrVisible) updateQuickChipsUi()
+                    }
+                    "low_internet" -> {
+                        exitAmbientModeIfActive()
+                        toggleLowInternetModeQuick(showToastBanner = !isDvrVisible)
+                        if (isDvrVisible) updateQuickChipsUi()
                     }
                     "quick_bar" -> {
                         exitAmbientModeIfActive()
@@ -709,13 +725,15 @@ class MainActivity : AppCompatActivity() {
                 applyAccentTheme()
                 applyTextSizeScale(preferencesManager.isLargeTextEnabled())
                 applyNightDimmer(preferencesManager.getNightDimmerPercent())
+                applyWarmFilter(preferencesManager.getWarmFilterMode())
+                applySubtitleStyle()
                 applyStatsVisibility(preferencesManager.isStatsEnabled())
                 applyAspectRatioMode(preferencesManager.getAspectRatioMode())
                 applyVideoQualityConstraint(preferencesManager.getMaxVideoHeight())
                 applyChannelAudioSettings(currentChannel?.url)
                 if (preferencesManager.getBufferMode() != prevBufferMode) {
                     initializePlayer()
-                    currentChannel?.let { prepareAndPlay(it, currentStreamUrlIndex) }
+                    currentChannel?.let { prepareAndPlay(it, failoverManager.streamUrlIndex) }
                 }
                 loadPlaylist(isManualRefresh = true)
                 showBannerMessage(
@@ -741,7 +759,58 @@ class MainActivity : AppCompatActivity() {
         logoLoader = LogoLoader(this)
         updateManager = UpdateManager(this)
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+
+        failoverManager = FailoverManager(
+            mainHandler = mainHandler,
+            onSwitchToBackupUrl = { channel, _, url ->
+                if (!isFinishing && !isDestroyed && !wasPausedByLifecycle && currentChannel?.url == channel.url) {
+                    retryCount = 0
+                    isRetryPending = false
+                    stallReconnectAttempted = false
+                    updateBackupSourcePill()
+                    prepareUrl(channel, url)
+                }
+            },
+            onNoBackupAvailable = {}
+        )
+
+        networkWatchdog = NetworkWatchdog(
+            context = this,
+            mainHandler = mainHandler,
+            onNetworkLost = {
+                if (!isFinishing && !isDestroyed) {
+                    failoverManager.cancelBufferingMonitor()
+                    cancelStallWatchdog()
+                    mainHandler.removeCallbacks(retryPlaybackRunnable)
+                    isRetryPending = false
+                    if (!isIntroVisible) {
+                        pillNetworkOffline.visibility = View.VISIBLE
+                    }
+                }
+            },
+            onNetworkRecovered = {
+                if (isFinishing || isDestroyed) return@NetworkWatchdog
+                pillNetworkOffline.visibility = View.GONE
+                if (wasPausedByLifecycle) return@NetworkWatchdog
+                if (!isIntroVisible && !isAmbientMode) {
+                    showBannerMessage(
+                        message = getString(R.string.msg_network_restored),
+                        isError = false,
+                        autoHideMs = 3_000L
+                    )
+                }
+                if (rawAllChannels.size <= 1) {
+                    loadPlaylist(isManualRefresh = false)
+                } else {
+                    currentChannel?.let { ch ->
+                        retryCount = 0
+                        stallReconnectAttempted = false
+                        hasTerminalPlaybackError = false
+                        prepareAndPlay(ch, failoverManager.streamUrlIndex)
+                    }
+                }
+            }
+        )
 
         bindViews()
         setupDrawerLists()
@@ -751,9 +820,10 @@ class MainActivity : AppCompatActivity() {
         applyAccentTheme()
         applyTextSizeScale(preferencesManager.isLargeTextEnabled())
         applyNightDimmer(preferencesManager.getNightDimmerPercent())
+        applyWarmFilter(preferencesManager.getWarmFilterMode())
         applyStatsVisibility(preferencesManager.isStatsEnabled())
         initializePlayer()
-        registerNetworkRecoveryCallback()
+        networkWatchdog.start()
         syncWebRemoteServer()
         startIntroIfEnabled()
 
@@ -768,15 +838,20 @@ class MainActivity : AppCompatActivity() {
             wasPausedByLifecycle = false
             val channel = currentChannel
             val player = exoPlayer
-            if (channel != null && player != null && !hasTerminalPlaybackError) {
+            if (channel != null && player != null && !hasTerminalPlaybackError && !networkWatchdog.isOffline()) {
                 if (player.playbackState == Player.STATE_IDLE) {
-                    prepareAndPlay(channel, currentStreamUrlIndex)
+                    prepareAndPlay(channel, failoverManager.streamUrlIndex)
                 } else {
                     player.playWhenReady = true
                     player.play()
                 }
                 updateKeepScreenOn(true)
             }
+        }
+        if (isAmbientMode) {
+            updateAmbientMetadata()
+            mainHandler.removeCallbacks(ambientShiftRunnable)
+            mainHandler.postDelayed(ambientShiftRunnable, AMBIENT_SHIFT_INTERVAL_MS)
         }
         if (preferencesManager.isStatsEnabled()) {
             mainHandler.removeCallbacks(statsTickRunnable)
@@ -789,10 +864,16 @@ class MainActivity : AppCompatActivity() {
         wasPausedByLifecycle = true
         cancelPendingZap()
         cancelPendingCategoryFocusSwitch()
+        failoverManager.cancelBufferingMonitor()
+        mainHandler.removeCallbacks(clearUserSeekingRunnable)
+        isUserSeeking = false
         mainHandler.removeCallbacks(retryPlaybackRunnable)
         mainHandler.removeCallbacks(stallWatchdogRunnable)
         mainHandler.removeCallbacks(statsTickRunnable)
         mainHandler.removeCallbacks(dvrProgressTickRunnable)
+        mainHandler.removeCallbacks(ambientShiftRunnable)
+        ambientContent.animate().cancel()
+        eqAmbientWave.stop()
         releaseIntroSound()
         isRetryPending = false
         exoPlayer?.let { player ->
@@ -804,12 +885,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
-        unregisterNetworkRecoveryCallback()
+        networkWatchdog.stop()
+        failoverManager.clear()
         releaseIntroSound()
         introOverlay.stopAnimations()
+        eqAmbientWave.stop()
         webRemoteServer?.stop()
         webRemoteServer = null
         releaseAudioBoost()
+        nightAudioController.release()
         networkExecutor.shutdownNow()
         backgroundExecutor.shutdownNow()
         logoLoader.shutdown()
@@ -827,6 +911,7 @@ class MainActivity : AppCompatActivity() {
     private fun bindViews() {
         playerView = findViewById(R.id.playerView)
         nightDimmerOverlay = findViewById(R.id.nightDimmerOverlay)
+        warmFilterOverlay = findViewById(R.id.warmFilterOverlay)
         drawerScrim = findViewById(R.id.drawerScrim)
         bottomScrim = findViewById(R.id.bottomScrim)
         bufferingProgress = findViewById(R.id.bufferingProgress)
@@ -834,7 +919,11 @@ class MainActivity : AppCompatActivity() {
         ambientContent = findViewById(R.id.ambientContent)
         tvAmbientClock = findViewById(R.id.tvAmbientClock)
         tvAmbientChannel = findViewById(R.id.tvAmbientChannel)
+        tvAmbientEpg = findViewById(R.id.tvAmbientEpg)
+        eqAmbientWave = findViewById(R.id.eqAmbientWave)
         tvStatsOverlay = findViewById(R.id.tvStatsOverlay)
+        pillBackupSource = findViewById(R.id.pillBackupSource)
+        pillNetworkOffline = findViewById(R.id.pillNetworkOffline)
 
         drawerContainer = findViewById(R.id.drawerContainer)
         tvDrawerTotalCount = findViewById(R.id.tvDrawerTotalCount)
@@ -886,18 +975,34 @@ class MainActivity : AppCompatActivity() {
         btnDvrFwd10 = findViewById(R.id.btnDvrFwd10)
         btnDvrLive = findViewById(R.id.btnDvrLive)
 
+        btnQuickRecall = findViewById(R.id.btnQuickRecall)
         btnQuickEpg = findViewById(R.id.btnQuickEpg)
         btnQuickAspect = findViewById(R.id.btnQuickAspect)
         tvQuickAspectValue = findViewById(R.id.tvQuickAspectValue)
         btnQuickQuality = findViewById(R.id.btnQuickQuality)
         tvQuickQualityValue = findViewById(R.id.tvQuickQualityValue)
+        btnQuickLowInternet = findViewById(R.id.btnQuickLowInternet)
+        tvQuickLowInternetValue = findViewById(R.id.tvQuickLowInternetValue)
         btnQuickVolume = findViewById(R.id.btnQuickVolume)
         tvQuickVolumeValue = findViewById(R.id.tvQuickVolumeValue)
+        btnQuickNightAudio = findViewById(R.id.btnQuickNightAudio)
+        tvQuickNightAudioValue = findViewById(R.id.tvQuickNightAudioValue)
+        btnQuickAvSync = findViewById(R.id.btnQuickAvSync)
+        tvQuickAvSyncValue = findViewById(R.id.tvQuickAvSyncValue)
         btnQuickNight = findViewById(R.id.btnQuickNight)
         tvQuickNightValue = findViewById(R.id.tvQuickNightValue)
+        btnQuickWarmFilter = findViewById(R.id.btnQuickWarmFilter)
+        tvQuickWarmFilterValue = findViewById(R.id.tvQuickWarmFilterValue)
         btnQuickAudioOnly = findViewById(R.id.btnQuickAudioOnly)
         btnQuickTracks = findViewById(R.id.btnQuickTracks)
         btnQuickRemote = findViewById(R.id.btnQuickRemote)
+
+        avSyncOverlay = findViewById(R.id.avSyncOverlay)
+        tvAvSyncChannel = findViewById(R.id.tvAvSyncChannel)
+        btnAvSyncMinus = findViewById(R.id.btnAvSyncMinus)
+        tvAvSyncValue = findViewById(R.id.tvAvSyncValue)
+        btnAvSyncPlus = findViewById(R.id.btnAvSyncPlus)
+        btnAvSyncReset = findViewById(R.id.btnAvSyncReset)
 
         tvNumberEntry = findViewById(R.id.tvNumberEntry)
         introOverlay = findViewById(R.id.introOverlay)
@@ -977,8 +1082,9 @@ class MainActivity : AppCompatActivity() {
     private fun setupDvrControls() {
         val dvrControls = listOf(
             btnDvrRew60, btnDvrRew10, btnDvrPlayPause, btnDvrFwd10, btnDvrLive,
-            btnQuickEpg, btnQuickAspect, btnQuickQuality, btnQuickVolume, btnQuickNight,
-            btnQuickAudioOnly, btnQuickTracks, btnQuickRemote
+            btnQuickRecall, btnQuickEpg, btnQuickAspect, btnQuickQuality, btnQuickLowInternet,
+            btnQuickTracks, btnQuickVolume, btnQuickNightAudio, btnQuickAvSync,
+            btnQuickNight, btnQuickWarmFilter, btnQuickAudioOnly, btnQuickRemote
         )
         for (btn in dvrControls) {
             TvFocusAnimator.attach(btn) { hasFocus ->
@@ -986,6 +1092,29 @@ class MainActivity : AppCompatActivity() {
                     scheduleDvrAutoHide()
                 }
             }
+        }
+
+        TvFocusAnimator.attach(btnAvSyncMinus)
+        TvFocusAnimator.attach(btnAvSyncPlus)
+        TvFocusAnimator.attach(btnAvSyncReset)
+
+        btnAvSyncMinus.setOnClickListener {
+            TvFocusAnimator.pulse(btnAvSyncMinus)
+            adjustCurrentChannelAvSync(-AvSyncAudioProcessor.STEP_MS)
+        }
+        btnAvSyncPlus.setOnClickListener {
+            TvFocusAnimator.pulse(btnAvSyncPlus)
+            adjustCurrentChannelAvSync(AvSyncAudioProcessor.STEP_MS)
+        }
+        btnAvSyncReset.setOnClickListener {
+            TvFocusAnimator.pulse(btnAvSyncReset)
+            adjustCurrentChannelAvSync(0, reset = true)
+        }
+
+        btnQuickRecall.setOnClickListener {
+            TvFocusAnimator.pulse(btnQuickRecall)
+            hideDvrOverlay()
+            recallPreviousChannel()
         }
 
         btnQuickEpg.setOnClickListener {
@@ -1028,15 +1157,37 @@ class MainActivity : AppCompatActivity() {
             hideDvrOverlay()
             openVideoQualityDialog()
         }
+        btnQuickLowInternet.setOnClickListener {
+            TvFocusAnimator.pulse(btnQuickLowInternet)
+            toggleLowInternetModeQuick(showToastBanner = false)
+            updateQuickChipsUi()
+            scheduleDvrAutoHide()
+        }
         btnQuickVolume.setOnClickListener {
             TvFocusAnimator.pulse(btnQuickVolume)
             cycleChannelVolumeBoostQuick()
             updateQuickChipsUi()
             scheduleDvrAutoHide()
         }
+        btnQuickNightAudio.setOnClickListener {
+            TvFocusAnimator.pulse(btnQuickNightAudio)
+            toggleNightAudioQuick(showToastBanner = false)
+            updateQuickChipsUi()
+            scheduleDvrAutoHide()
+        }
+        btnQuickAvSync.setOnClickListener {
+            hideDvrOverlay()
+            showAvSyncOverlay()
+        }
         btnQuickNight.setOnClickListener {
             TvFocusAnimator.pulse(btnQuickNight)
             cycleNightDimmerQuick(showToastBanner = false)
+            updateQuickChipsUi()
+            scheduleDvrAutoHide()
+        }
+        btnQuickWarmFilter.setOnClickListener {
+            TvFocusAnimator.pulse(btnQuickWarmFilter)
+            cycleWarmFilterQuick(showToastBanner = false)
             updateQuickChipsUi()
             scheduleDvrAutoHide()
         }
@@ -1109,7 +1260,55 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun toggleNightAudioQuick(showToastBanner: Boolean) {
+        val next = !preferencesManager.isNightAudioEnabled()
+        preferencesManager.setNightAudioEnabled(next)
+        applyChannelAudioSettings(currentChannel?.url)
+        if (showToastBanner) {
+            val stateLabel = getString(if (next) R.string.state_on else R.string.state_off)
+            showBannerMessage(
+                message = "${getString(R.string.settings_night_audio)}: $stateLabel",
+                isError = false,
+                autoHideMs = 2_000L
+            )
+        }
+    }
+
+    private fun cycleWarmFilterQuick(showToastBanner: Boolean) {
+        val current = preferencesManager.getWarmFilterMode()
+        val next = when (current) {
+            PreferencesManager.WARM_FILTER_OFF -> PreferencesManager.WARM_FILTER_SOFT
+            PreferencesManager.WARM_FILTER_SOFT -> PreferencesManager.WARM_FILTER_WARM
+            else -> PreferencesManager.WARM_FILTER_OFF
+        }
+        preferencesManager.setWarmFilterMode(next)
+        applyWarmFilter(next)
+        if (showToastBanner) {
+            showBannerMessage(
+                message = "${getString(R.string.settings_warm_filter)}: ${warmFilterLabel(next)}",
+                isError = false,
+                autoHideMs = 2_000L
+            )
+        }
+    }
+
+    private fun toggleLowInternetModeQuick(showToastBanner: Boolean) {
+        val next = !preferencesManager.isLowInternetModeEnabled()
+        preferencesManager.setLowInternetModeEnabled(next)
+        applyVideoQualityConstraint(preferencesManager.getMaxVideoHeight())
+        if (showToastBanner) {
+            val stateLabel = getString(if (next) R.string.state_on else R.string.state_off)
+            showBannerMessage(
+                message = "${getString(R.string.settings_low_internet)}: $stateLabel",
+                isError = false,
+                autoHideMs = 2_200L
+            )
+        }
+    }
+
     private fun updateQuickChipsUi() {
+        btnQuickRecall.alpha = if (recallManager.hasRecallTarget(currentChannel?.url, isCastMode)) 1.0f else 0.55f
+
         val aspectMode = preferencesManager.getAspectRatioMode()
         tvQuickAspectValue.text = aspectRatioLabel(aspectMode)
         btnQuickAspect.isSelected = aspectMode != PreferencesManager.ASPECT_FIT
@@ -1117,6 +1316,10 @@ class MainActivity : AppCompatActivity() {
         val maxH = preferencesManager.getMaxVideoHeight()
         tvQuickQualityValue.text = videoQualityLabel(maxH)
         btnQuickQuality.isSelected = maxH > 0
+
+        val lowNet = preferencesManager.isLowInternetModeEnabled()
+        tvQuickLowInternetValue.text = getString(if (lowNet) R.string.state_on else R.string.state_off)
+        btnQuickLowInternet.isSelected = lowNet
 
         val url = currentChannel?.url
         val boostDb = preferencesManager.getEffectiveAudioBoostDb(url)
@@ -1129,9 +1332,21 @@ class MainActivity : AppCompatActivity() {
         }
         btnQuickVolume.isSelected = boostDb > 0 || trimPct < 100
 
+        val nightAudio = preferencesManager.isNightAudioEnabled()
+        tvQuickNightAudioValue.text = getString(if (nightAudio) R.string.state_on else R.string.state_off)
+        btnQuickNightAudio.isSelected = nightAudio
+
+        val avSyncMs = preferencesManager.getChannelAvSyncOffsetMs(url)
+        tvQuickAvSyncValue.text = formatAvSyncMs(avSyncMs)
+        btnQuickAvSync.isSelected = avSyncMs != 0
+
         val dimmer = preferencesManager.getNightDimmerPercent()
         tvQuickNightValue.text = if (dimmer > 0) "$dimmer%" else getString(R.string.dimmer_off)
         btnQuickNight.isSelected = dimmer > 0
+
+        val warmMode = preferencesManager.getWarmFilterMode()
+        tvQuickWarmFilterValue.text = warmFilterLabel(warmMode)
+        btnQuickWarmFilter.isSelected = warmMode != PreferencesManager.WARM_FILTER_OFF
     }
 
     private fun applyAccentTheme() {
@@ -1140,6 +1355,7 @@ class MainActivity : AppCompatActivity() {
 
         categoryAdapter.setAccentColor(accent)
         channelAdapter.setAccentColor(accent)
+        eqAmbientWave.setBarColor(accent)
 
         btnDrawerRefresh.background = AccentTheme.createFocusItemDrawable(this, accent, 14f, isChip = false)
         btnDrawerSettings.background = AccentTheme.createFocusItemDrawable(this, accent, 14f, isChip = false)
@@ -1152,8 +1368,10 @@ class MainActivity : AppCompatActivity() {
 
         val chipButtons = listOf(
             btnDvrRew60, btnDvrRew10, btnDvrPlayPause, btnDvrFwd10, btnDvrLive,
-            btnQuickEpg, btnQuickAspect, btnQuickQuality, btnQuickVolume, btnQuickNight,
-            btnQuickAudioOnly, btnQuickTracks, btnQuickRemote
+            btnQuickRecall, btnQuickEpg, btnQuickAspect, btnQuickQuality, btnQuickLowInternet,
+            btnQuickTracks, btnQuickVolume, btnQuickNightAudio, btnQuickAvSync,
+            btnQuickNight, btnQuickWarmFilter, btnQuickAudioOnly, btnQuickRemote,
+            btnAvSyncMinus, btnAvSyncPlus, btnAvSyncReset
         )
         for (btn in chipButtons) {
             btn.background = AccentTheme.createFocusItemDrawable(this, accent, 14f, isChip = true)
@@ -1211,7 +1429,19 @@ class MainActivity : AppCompatActivity() {
         applyVideoQualityConstraint(preferencesManager.getMaxVideoHeight())
 
         val loadControl = buildLoadControl(preferencesManager.getBufferMode())
-        val renderersFactory = DefaultRenderersFactory(this).setEnableDecoderFallback(true)
+        val renderersFactory = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink {
+                return DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setAudioProcessors(arrayOf(avSyncAudioProcessor))
+                    .build()
+            }
+        }.setEnableDecoderFallback(true)
+
         val player = ExoPlayer.Builder(this, renderersFactory)
             .setTrackSelector(selector)
             .setLoadControl(loadControl)
@@ -1227,40 +1457,18 @@ class MainActivity : AppCompatActivity() {
         }
         applyChannelAudioSettings(currentChannel?.url)
         applyAspectRatioMode(preferencesManager.getAspectRatioMode())
+        applySubtitleStyle()
     }
 
     private fun scheduleStallWatchdog() {
         mainHandler.removeCallbacks(stallWatchdogRunnable)
-        if (exoPlayer?.playWhenReady == true && !wasPausedByLifecycle) {
+        if (exoPlayer?.playWhenReady == true && !wasPausedByLifecycle && !networkWatchdog.isOffline()) {
             mainHandler.postDelayed(stallWatchdogRunnable, STALL_WATCHDOG_MS)
         }
     }
 
     private fun cancelStallWatchdog() {
         mainHandler.removeCallbacks(stallWatchdogRunnable)
-    }
-
-    private fun registerNetworkRecoveryCallback() {
-        if (networkCallbackRegistered) return
-        try {
-            val request = NetworkRequest.Builder()
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .build()
-            connectivityManager.registerNetworkCallback(request, networkCallback)
-            networkCallbackRegistered = true
-        } catch (_: Exception) {
-            networkCallbackRegistered = false
-        }
-    }
-
-    private fun unregisterNetworkRecoveryCallback() {
-        if (!networkCallbackRegistered) return
-        try {
-            connectivityManager.unregisterNetworkCallback(networkCallback)
-        } catch (_: Exception) {
-            // Ignore if already unregistered
-        }
-        networkCallbackRegistered = false
     }
 
     private fun startIntroIfEnabled() {
@@ -1336,6 +1544,8 @@ class MainActivity : AppCompatActivity() {
                     introOverlay.scaleY = 1f
                     isIntroVisible = false
                     isIntroDismissing = false
+                    pillNetworkOffline.visibility = if (networkWatchdog.isOffline()) View.VISIBLE else View.GONE
+                    updateBackupSourcePill()
                     if (currentChannel != null && !isDrawerOpen && !isAmbientMode) {
                         showChannelInfoBanner(errorMessage = null, autoHideMs = BANNER_HIDE_DELAY_MS)
                     }
@@ -1358,6 +1568,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun releasePlayer() {
         releaseAudioBoost()
+        nightAudioController.release()
         exoPlayer?.removeListener(playerListener)
         playerView.player = null
         exoPlayer?.release()
@@ -1368,6 +1579,9 @@ class MainActivity : AppCompatActivity() {
     private fun applyChannelAudioSettings(channelUrl: String?) {
         val trimPct = preferencesManager.getChannelVolumeTrimPercent(channelUrl)
         exoPlayer?.volume = (trimPct / 100f).coerceIn(0.1f, 1.0f)
+
+        val avSyncMs = preferencesManager.getChannelAvSyncOffsetMs(channelUrl)
+        avSyncAudioProcessor.setOffsetMs(avSyncMs)
 
         val boostDb = preferencesManager.getEffectiveAudioBoostDb(channelUrl)
         if (boostDb <= 0) {
@@ -1387,11 +1601,18 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val sessionId = exoPlayer?.audioSessionId?.takeIf { it != C.AUDIO_SESSION_ID_UNSET && it != 0 }
+            ?: currentAudioSessionId
+        nightAudioController.apply(sessionId, preferencesManager.isNightAudioEnabled())
+
         if (channelBanner.visibility == View.VISIBLE) {
             refreshLiveBannerMetadata()
         }
         if (isDvrVisible) {
             updateQuickChipsUi()
+        }
+        if (isAvSyncVisible) {
+            updateAvSyncOverlayUi()
         }
     }
 
@@ -1429,6 +1650,116 @@ class MainActivity : AppCompatActivity() {
             nightDimmerOverlay.visibility = View.VISIBLE
         }
     }
+
+    private fun applyWarmFilter(mode: Int) {
+        when (mode) {
+            PreferencesManager.WARM_FILTER_SOFT -> {
+                warmFilterOverlay.setBackgroundColor(0x1EFF9E44)
+                warmFilterOverlay.visibility = View.VISIBLE
+            }
+            PreferencesManager.WARM_FILTER_WARM -> {
+                warmFilterOverlay.setBackgroundColor(0x33FF8C2A)
+                warmFilterOverlay.visibility = View.VISIBLE
+            }
+            else -> {
+                warmFilterOverlay.setBackgroundColor(Color.TRANSPARENT)
+                warmFilterOverlay.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun applySubtitleStyle() {
+        val subView = playerView.subtitleView ?: return
+        val sizeScale = when (preferencesManager.getSubtitleSizeMode()) {
+            PreferencesManager.SUB_SIZE_SMALL -> 0.85f
+            PreferencesManager.SUB_SIZE_LARGE -> 1.25f
+            else -> 1.0f
+        }
+        val fgColor = when (preferencesManager.getSubtitleColorMode()) {
+            PreferencesManager.SUB_COLOR_YELLOW -> 0xFFFFD54F.toInt()
+            else -> Color.WHITE
+        }
+        val bgMode = preferencesManager.getSubtitleBgMode()
+        val bgColor = when (bgMode) {
+            PreferencesManager.SUB_BG_SOLID -> 0xE6000000.toInt()
+            PreferencesManager.SUB_BG_NONE -> Color.TRANSPARENT
+            else -> 0x99000000.toInt()
+        }
+        val edgeType = if (bgMode == PreferencesManager.SUB_BG_NONE) {
+            CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+        } else {
+            CaptionStyleCompat.EDGE_TYPE_NONE
+        }
+        val style = CaptionStyleCompat(
+            fgColor,
+            bgColor,
+            Color.TRANSPARENT,
+            edgeType,
+            0xE6000000.toInt(),
+            Typeface.SANS_SERIF
+        )
+        subView.setStyle(style)
+        subView.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * sizeScale)
+        subView.setApplyEmbeddedStyles(false)
+        subView.setApplyEmbeddedFontSizes(false)
+    }
+
+    private fun updateBackupSourcePill() {
+        val show = failoverManager.isUsingBackup &&
+            !isIntroVisible &&
+            !isAmbientMode &&
+            !isCastMode &&
+            !isArchiveMode
+        pillBackupSource.visibility = if (show) View.VISIBLE else View.GONE
+    }
+
+    private fun showAvSyncOverlay() {
+        val ch = currentChannel ?: return
+        closeDrawer()
+        hideDvrOverlay()
+        hideBannerImmediate()
+        isAvSyncVisible = true
+        tvAvSyncChannel.text = ch.name
+        updateAvSyncOverlayUi()
+        TvFocusAnimator.animateGlideUpIn(avSyncOverlay, bottomScrim)
+        btnAvSyncPlus.post { btnAvSyncPlus.requestFocus() }
+    }
+
+    private fun hideAvSyncOverlay() {
+        if (!isAvSyncVisible) return
+        isAvSyncVisible = false
+        currentFocus?.clearFocus()
+        TvFocusAnimator.animateGlideDownOut(
+            view = avSyncOverlay,
+            scrim = bottomScrim,
+            keepScrimVisible = isDvrVisible || channelBanner.visibility == View.VISIBLE
+        )
+    }
+
+    private fun adjustCurrentChannelAvSync(deltaMs: Int, reset: Boolean = false) {
+        val chUrl = currentChannel?.url ?: return
+        val next = if (reset) {
+            0
+        } else {
+            (preferencesManager.getChannelAvSyncOffsetMs(chUrl) + deltaMs)
+                .coerceIn(AvSyncAudioProcessor.MIN_OFFSET_MS, AvSyncAudioProcessor.MAX_OFFSET_MS)
+        }
+        preferencesManager.setChannelAvSyncOffsetMs(chUrl, next)
+        avSyncAudioProcessor.setOffsetMs(next)
+        updateAvSyncOverlayUi()
+        if (isDvrVisible) {
+            updateQuickChipsUi()
+        }
+    }
+
+    private fun updateAvSyncOverlayUi() {
+        val ch = currentChannel
+        tvAvSyncChannel.text = ch?.name.orEmpty()
+        val ms = preferencesManager.getChannelAvSyncOffsetMs(ch?.url)
+        tvAvSyncValue.text = formatAvSyncMs(ms)
+    }
+
+    private fun formatAvSyncMs(ms: Int): String = if (ms > 0) "+$ms ms" else "$ms ms"
 
     private fun applyStatsVisibility(enabled: Boolean) {
         mainHandler.removeCallbacks(statsTickRunnable)
@@ -1498,12 +1829,17 @@ class MainActivity : AppCompatActivity() {
         cancelPendingZap()
         closeDrawer()
         hideDvrOverlay()
+        hideAvSyncOverlay()
         hideBannerImmediate()
         isAmbientMode = true
         ambientShiftStep = 0
+        pillBackupSource.visibility = View.GONE
+        ambientContent.animate().cancel()
+        ambientContent.alpha = 1f
+        ambientContent.translationX = 0f
+        ambientContent.translationY = 0f
         ambientOverlay.visibility = View.VISIBLE
-        tvAmbientChannel.text = currentChannel?.name ?: getString(R.string.app_name)
-        updateAmbientClockAndShift()
+        updateAmbientClockAndShift(animateDrift = false)
         mainHandler.removeCallbacks(ambientShiftRunnable)
         mainHandler.postDelayed(ambientShiftRunnable, AMBIENT_SHIFT_INTERVAL_MS)
     }
@@ -1512,34 +1848,77 @@ class MainActivity : AppCompatActivity() {
         if (!isAmbientMode) return false
         isAmbientMode = false
         mainHandler.removeCallbacks(ambientShiftRunnable)
+        ambientContent.animate().cancel()
+        eqAmbientWave.stop()
         ambientOverlay.visibility = View.GONE
+        ambientContent.alpha = 1f
         ambientContent.translationX = 0f
         ambientContent.translationY = 0f
+        updateBackupSourcePill()
         showChannelInfoBanner(errorMessage = null, autoHideMs = BANNER_HIDE_DELAY_MS)
         return true
     }
 
-    private fun updateAmbientClockAndShift() {
+    private fun updateAmbientMetadata() {
         tvAmbientClock.text = formatClock(System.currentTimeMillis())
-        tvAmbientChannel.text = currentChannel?.name ?: getString(R.string.app_name)
+        val ch = currentChannel
+        tvAmbientChannel.text = ch?.name ?: getString(R.string.app_name)
+        val currentProg = if (ch != null) {
+            epgManager.getCurrentAndNext(ch.epgId, System.currentTimeMillis()).first
+        } else {
+            null
+        }
+        if (currentProg != null && currentProg.title.isNotBlank()) {
+            tvAmbientEpg.text = currentProg.title
+            tvAmbientEpg.visibility = View.VISIBLE
+        } else {
+            tvAmbientEpg.visibility = View.GONE
+        }
+    }
+
+    private fun updateAmbientClockAndShift(animateDrift: Boolean) {
+        updateAmbientMetadata()
 
         val offsets = arrayOf(
             0f to 0f,
-            -70f to -45f,
-            75f to -35f,
-            60f to 45f,
-            -65f to 40f
+            -76f to -48f,
+            82f to -36f,
+            64f to 48f,
+            -70f to 42f
         )
         val (dx, dy) = offsets[ambientShiftStep % offsets.size]
         ambientShiftStep++
         val density = resources.displayMetrics.density
-        ambientContent.translationX = dx * density
-        ambientContent.translationY = dy * density
+        val targetX = dx * density
+        val targetY = dy * density
+
+        ambientContent.animate().cancel()
+        if (!animateDrift) {
+            ambientContent.alpha = 1f
+            ambientContent.translationX = targetX
+            ambientContent.translationY = targetY
+            return
+        }
+
+        ambientContent.animate()
+            .alpha(0f)
+            .setDuration(300L)
+            .withEndAction {
+                if (!isAmbientMode || isFinishing || isDestroyed) return@withEndAction
+                ambientContent.translationX = targetX
+                ambientContent.translationY = targetY
+                ambientContent.animate()
+                    .alpha(1f)
+                    .setDuration(420L)
+                    .start()
+            }
+            .start()
     }
 
     private fun showDvrOverlay(focusPlayPause: Boolean = true, focusQuickChips: Boolean = false) {
         if (currentChannel == null) return
         closeDrawer()
+        hideAvSyncOverlay()
         hideBannerImmediate()
         isDvrVisible = true
         TvFocusAnimator.animateGlideUpIn(dvrOverlay, bottomScrim)
@@ -1556,7 +1935,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (focusQuickChips) {
-            btnQuickEpg.post { btnQuickEpg.requestFocus() }
+            btnQuickRecall.post { btnQuickRecall.requestFocus() }
         } else if (focusPlayPause) {
             btnDvrPlayPause.post { btnDvrPlayPause.requestFocus() }
         }
@@ -1571,7 +1950,7 @@ class MainActivity : AppCompatActivity() {
         TvFocusAnimator.animateGlideDownOut(
             view = dvrOverlay,
             scrim = bottomScrim,
-            keepScrimVisible = channelBanner.visibility == View.VISIBLE
+            keepScrimVisible = isAvSyncVisible || channelBanner.visibility == View.VISIBLE
         )
     }
 
@@ -1662,7 +2041,7 @@ class MainActivity : AppCompatActivity() {
             player.pause()
         } else {
             if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
-                currentChannel?.let { prepareAndPlay(it, currentStreamUrlIndex) }
+                currentChannel?.let { prepareAndPlay(it, failoverManager.streamUrlIndex) }
             } else {
                 player.playWhenReady = true
                 player.play()
@@ -1687,6 +2066,10 @@ class MainActivity : AppCompatActivity() {
                 pos.coerceAtLeast(0L)
             }
         }
+        isUserSeeking = true
+        mainHandler.removeCallbacks(clearUserSeekingRunnable)
+        mainHandler.postDelayed(clearUserSeekingRunnable, 3_500L)
+        failoverManager.cancelBufferingMonitor()
         player.seekTo(target)
         showDvrOverlay(focusPlayPause = false, focusQuickChips = false)
     }
@@ -1780,11 +2163,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyVideoQualityConstraint(maxHeight: Int) {
         val selector = trackSelector ?: return
+        val lowInternet = preferencesManager.isLowInternetModeEnabled()
         val builder = selector.buildUponParameters()
-        if (maxHeight > 0) {
-            builder.setMaxVideoSize(Int.MAX_VALUE, maxHeight)
+        if (lowInternet) {
+            val effectiveHeight = if (maxHeight in 1..720) maxHeight else 720
+            val effectiveWidth = if (effectiveHeight == 720) 1280 else Int.MAX_VALUE
+            builder.setMaxVideoSize(effectiveWidth, effectiveHeight)
+            builder.setMaxVideoBitrate(LOW_INTERNET_MAX_BITRATE_BPS)
         } else {
-            builder.clearVideoSizeConstraints()
+            builder.setMaxVideoBitrate(Int.MAX_VALUE)
+            if (maxHeight > 0) {
+                builder.setMaxVideoSize(Int.MAX_VALUE, maxHeight)
+            } else {
+                builder.clearVideoSizeConstraints()
+            }
         }
         selector.setParameters(builder.build())
     }
@@ -1894,6 +2286,9 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (isDrawerOpen) {
                     channelAdapter.refreshEpg()
+                }
+                if (isAmbientMode) {
+                    updateAmbientMetadata()
                 }
             }
         }
@@ -2070,15 +2465,11 @@ class MainActivity : AppCompatActivity() {
         showBanner: Boolean = true
     ) {
         cancelPendingZap()
-        if (recordPrevious) {
-            val previous = currentChannel
-            if (previous != null && previous.url != channel.url && !isCastMode) {
-                previousChannel = previous
-            }
-        }
+        val wasCast = isCastMode
+        recallManager.onChannelCommitted(channel, recordPrevious, wasCast)
 
         currentChannel = channel
-        currentStreamUrlIndex = 0
+        failoverManager.resetForChannel(channel)
         stallReconnectAttempted = false
         isArchiveMode = false
         isCastMode = false
@@ -2089,6 +2480,7 @@ class MainActivity : AppCompatActivity() {
         isRetryPending = false
         hasTerminalPlaybackError = false
         mainHandler.removeCallbacks(retryPlaybackRunnable)
+        updateBackupSourcePill()
 
         preferencesManager.saveLastChannelUrl(channel.url)
         preferencesManager.recordRecentChannel(channel.url)
@@ -2096,7 +2488,7 @@ class MainActivity : AppCompatActivity() {
         applyChannelAudioSettings(channel.url)
 
         if (isAmbientMode) {
-            tvAmbientChannel.text = channel.name
+            updateAmbientMetadata()
         }
 
         prepareAndPlay(channel, 0)
@@ -2118,7 +2510,7 @@ class MainActivity : AppCompatActivity() {
     private fun playCastStream(url: String, title: String?) {
         val prev = currentChannel
         if (prev != null && !isCastMode) {
-            previousChannel = prev
+            recallManager.recordPreviousExplicit(prev)
         }
 
         val displayTitle = title?.takeIf { it.isNotBlank() } ?: "Cast სტრიმი"
@@ -2129,7 +2521,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         currentChannel = tempChannel
-        currentStreamUrlIndex = 0
+        failoverManager.clear()
         stallReconnectAttempted = false
         isArchiveMode = false
         isCastMode = true
@@ -2140,6 +2532,7 @@ class MainActivity : AppCompatActivity() {
         isRetryPending = false
         hasTerminalPlaybackError = false
         mainHandler.removeCallbacks(retryPlaybackRunnable)
+        updateBackupSourcePill()
 
         channelAdapter.setPlayingUrl(null)
         applyChannelAudioSettings(tempChannel.url)
@@ -2155,6 +2548,7 @@ class MainActivity : AppCompatActivity() {
     private fun playArchiveStream(channel: Channel, archiveUrl: String, programTitle: String) {
         cancelPendingZap()
         currentChannel = channel
+        failoverManager.clear()
         isArchiveMode = true
         isCastMode = false
         archiveTitle = programTitle
@@ -2162,6 +2556,7 @@ class MainActivity : AppCompatActivity() {
         isRetryPending = false
         hasTerminalPlaybackError = false
         mainHandler.removeCallbacks(retryPlaybackRunnable)
+        updateBackupSourcePill()
 
         applyChannelAudioSettings(channel.url)
         prepareUrl(channel, archiveUrl)
@@ -2252,10 +2647,19 @@ class MainActivity : AppCompatActivity() {
         }
 
         mainHandler.removeCallbacks(retryPlaybackRunnable)
+        failoverManager.cancelBufferingMonitor()
+
+        if (networkWatchdog.isOffline()) {
+            isRetryPending = false
+            bufferingProgress.visibility = View.GONE
+            return
+        }
 
         if (isArchiveMode) {
             isArchiveMode = false
             archiveTitle = null
+            failoverManager.resetForChannel(channel)
+            updateBackupSourcePill()
             prepareAndPlay(channel, 0)
             showBannerMessage(
                 message = getString(R.string.msg_playback_error),
@@ -2265,20 +2669,16 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        // Smart Live Failover: immediately switch silently to next backupUrl when available
+        if (!isCastMode && failoverManager.tryImmediateFailover()) {
+            return
+        }
+
         if (retryCount < MAX_RETRIES) {
             retryCount++
             isRetryPending = true
             bufferingProgress.visibility = View.VISIBLE
             mainHandler.postDelayed(retryPlaybackRunnable, RETRY_DELAY_MS)
-            return
-        }
-
-        val allUrls = channel.allStreamUrls()
-        if (currentStreamUrlIndex + 1 < allUrls.size) {
-            currentStreamUrlIndex++
-            retryCount = 0
-            isRetryPending = false
-            prepareAndPlay(channel, currentStreamUrlIndex)
             return
         }
 
@@ -2313,9 +2713,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Instant Zapping Debounce (450ms): update floating OSD immediately, debounce ExoPlayer load
-        if (pendingZapChannel == null) {
-            zapOriginChannel = currentChannel
-        }
         pendingZapChannel = target
         showChannelPreviewBanner(target)
 
@@ -2325,30 +2722,31 @@ class MainActivity : AppCompatActivity() {
 
     private fun commitPendingZap() {
         val target = pendingZapChannel ?: return
-        val origin = zapOriginChannel
         pendingZapChannel = null
-        zapOriginChannel = null
         mainHandler.removeCallbacks(zapCommitRunnable)
 
         if (target.url == currentChannel?.url && !isCastMode) {
             return
         }
-        if (origin != null && origin.url != target.url && !isCastMode) {
-            previousChannel = origin
-        }
-        playChannel(target, recordPrevious = false, showBanner = true)
+        playChannel(target, recordPrevious = true, showBanner = true)
     }
 
     private fun cancelPendingZap() {
         mainHandler.removeCallbacks(zapCommitRunnable)
         pendingZapChannel = null
-        zapOriginChannel = null
     }
 
     private fun recallPreviousChannel() {
         cancelPendingZap()
-        val target = previousChannel ?: return
-        if (target.url == currentChannel?.url && !isCastMode) return
+        val target = recallManager.getRecallTarget(currentChannel?.url, isCastMode)
+        if (target == null) {
+            showBannerMessage(
+                message = getString(R.string.msg_no_previous_channel),
+                isError = false,
+                autoHideMs = 1_800L
+            )
+            return
+        }
         playChannel(target, recordPrevious = true, showBanner = true)
     }
 
@@ -2767,6 +3165,8 @@ class MainActivity : AppCompatActivity() {
     private fun openSettingsDialog(initialFocusIndex: Int = 0) {
         val aspectLabel = aspectRatioLabel(preferencesManager.getAspectRatioMode())
         val qualityLabel = videoQualityLabel(preferencesManager.getMaxVideoHeight())
+        val lowInternetEnabled = preferencesManager.isLowInternetModeEnabled()
+        val subtitleStyleLabel = subtitleStyleSummary()
         val curUrl = currentChannel?.url
         val effectiveBoost = preferencesManager.getEffectiveAudioBoostDb(curUrl)
         val trimPct = preferencesManager.getChannelVolumeTrimPercent(curUrl)
@@ -2776,8 +3176,10 @@ class MainActivity : AppCompatActivity() {
             trimPct < 100 -> "$trimPct%"
             else -> getString(R.string.boost_off)
         }
+        val nightAudioEnabled = preferencesManager.isNightAudioEnabled()
         val dimmerPct = preferencesManager.getNightDimmerPercent()
         val dimmerLabel = if (dimmerPct > 0) "$dimmerPct%" else getString(R.string.dimmer_off)
+        val warmFilterLabelText = warmFilterLabel(preferencesManager.getWarmFilterMode())
         val accentLabel = accentColorLabel(preferencesManager.getAccentColorId())
         val textSizeLabel = if (preferencesManager.isLargeTextEnabled()) {
             getString(R.string.text_size_large)
@@ -2805,86 +3207,141 @@ class MainActivity : AppCompatActivity() {
             footerText = getString(R.string.settings_footer_credit, BuildConfig.VERSION_NAME),
             accentColor = currentAccentColor,
             options = listOf(
+                // 0
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_epg_grid),
                     iconRes = R.drawable.ic_guide,
                     onClick = { openEpgGridDialog() }
                 ),
+                // 1
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_dvr_controls),
                     iconRes = R.drawable.ic_play,
                     onClick = { showDvrOverlay(focusPlayPause = false, focusQuickChips = true) }
                 ),
+                // 2
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_epg_archive),
                     iconRes = R.drawable.ic_archive,
                     onClick = { openEpgArchiveDialog(currentChannel) }
                 ),
+                // 3
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_audio_only),
                     iconRes = R.drawable.ic_moon,
                     onClick = { enterAmbientMode() }
                 ),
+                // 4
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_web_remote),
                     value = webRemoteLabel,
                     iconRes = R.drawable.ic_phone,
                     onClick = { openQrRemoteDialog() }
                 ),
+                // 5
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_aspect_ratio),
                     value = aspectLabel,
                     iconRes = R.drawable.ic_aspect,
                     onClick = { openAspectRatioDialog() }
                 ),
+                // 6
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_quality),
                     value = qualityLabel,
                     iconRes = R.drawable.ic_quality,
                     onClick = { openVideoQualityDialog() }
                 ),
+                // 7
+                MenuDialogs.MenuOption(
+                    title = getString(R.string.settings_low_internet),
+                    toggleState = lowInternetEnabled,
+                    iconRes = R.drawable.ic_bandwidth,
+                    onClick = {
+                        toggleLowInternetModeQuick(showToastBanner = false)
+                        openSettingsDialog(initialFocusIndex = 7)
+                    }
+                ),
+                // 8
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_audio_subtitles),
                     value = currentAudioBadge,
                     iconRes = R.drawable.ic_subtitles,
                     onClick = { openTracksDialog() }
                 ),
+                // 9
+                MenuDialogs.MenuOption(
+                    title = getString(R.string.settings_subtitle_style),
+                    value = subtitleStyleLabel,
+                    iconRes = R.drawable.ic_subtitles,
+                    onClick = { openSubtitleStyleDialog() }
+                ),
+                // 10
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_audio_boost),
                     value = boostLabel,
                     iconRes = R.drawable.ic_volume,
                     onClick = { openAudioBoostDialog() }
                 ),
+                // 11
+                MenuDialogs.MenuOption(
+                    title = getString(R.string.settings_night_audio),
+                    toggleState = nightAudioEnabled,
+                    iconRes = R.drawable.ic_night_audio,
+                    onClick = {
+                        toggleNightAudioQuick(showToastBanner = false)
+                        openSettingsDialog(initialFocusIndex = 11)
+                    }
+                ),
+                // 12
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_night_dimmer),
                     value = dimmerLabel,
                     iconRes = R.drawable.ic_moon,
                     onClick = { openNightDimmerDialog() }
                 ),
+                // 13
+                MenuDialogs.MenuOption(
+                    title = getString(R.string.settings_warm_filter),
+                    value = warmFilterLabelText,
+                    iconRes = R.drawable.ic_warm,
+                    onClick = { openWarmFilterDialog() }
+                ),
+                // 14
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_accent_color),
                     value = accentLabel,
                     iconRes = R.drawable.ic_palette,
                     onClick = { openAccentColorDialog() }
                 ),
+                // 15
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_text_size),
                     value = textSizeLabel,
                     iconRes = R.drawable.ic_text_size,
                     onClick = { openTextSizeDialog() }
                 ),
+                // 16
+                MenuDialogs.MenuOption(
+                    title = getString(R.string.settings_color_keys),
+                    iconRes = R.drawable.ic_remote_keys,
+                    onClick = { openColorKeysDialog() }
+                ),
+                // 17
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_buffer_mode),
                     value = bufferLabel,
                     iconRes = R.drawable.ic_buffer,
                     onClick = { openBufferModeDialog() }
                 ),
+                // 18
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_hide_categories),
                     value = if (hiddenCatCount > 0) hiddenCatCount.toString() else null,
                     iconRes = R.drawable.ic_eye_off,
                     onClick = { openHideCategoriesDialog() }
                 ),
+                // 19
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_stats),
                     toggleState = statsEnabled,
@@ -2893,9 +3350,10 @@ class MainActivity : AppCompatActivity() {
                         val next = !preferencesManager.isStatsEnabled()
                         preferencesManager.setStatsEnabled(next)
                         applyStatsVisibility(next)
-                        openSettingsDialog(initialFocusIndex = 14)
+                        openSettingsDialog(initialFocusIndex = 19)
                     }
                 ),
+                // 20
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_launch_on_boot),
                     toggleState = bootEnabled,
@@ -2903,9 +3361,10 @@ class MainActivity : AppCompatActivity() {
                     onClick = {
                         val next = !preferencesManager.isLaunchOnBootEnabled()
                         preferencesManager.setLaunchOnBootEnabled(next)
-                        openSettingsDialog(initialFocusIndex = 15)
+                        openSettingsDialog(initialFocusIndex = 20)
                     }
                 ),
+                // 21
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_intro),
                     toggleState = introEnabled,
@@ -2913,15 +3372,17 @@ class MainActivity : AppCompatActivity() {
                     onClick = {
                         val next = !preferencesManager.isIntroEnabled()
                         preferencesManager.setIntroEnabled(next)
-                        openSettingsDialog(initialFocusIndex = 16)
+                        openSettingsDialog(initialFocusIndex = 21)
                     }
                 ),
+                // 22
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_manage_m3u),
                     value = if (m3uCount > 0) m3uCount.toString() else null,
                     iconRes = R.drawable.ic_playlist,
                     onClick = { openM3uManagerDialog() }
                 ),
+                // 23
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_restore_hidden),
                     value = if (hiddenCount > 0) hiddenCount.toString() else null,
@@ -2945,17 +3406,20 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 ),
+                // 24
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_check_update),
                     value = "v${BuildConfig.VERSION_NAME}",
                     iconRes = R.drawable.ic_update,
                     onClick = { checkAppUpdate(manual = true) }
                 ),
+                // 25
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_system_permission),
                     iconRes = R.drawable.ic_settings,
                     onClick = { openHiddenSystemSettings() }
                 ),
+                // 26
                 MenuDialogs.MenuOption(
                     title = getString(R.string.settings_credits),
                     iconRes = R.drawable.ic_info,
@@ -2964,6 +3428,293 @@ class MainActivity : AppCompatActivity() {
             ),
             initialFocusIndex = initialFocusIndex
         )
+    }
+
+    private fun openWarmFilterDialog() {
+        val current = preferencesManager.getWarmFilterMode()
+        val choices = listOf(
+            PreferencesManager.WARM_FILTER_OFF to getString(R.string.warm_filter_off),
+            PreferencesManager.WARM_FILTER_SOFT to getString(R.string.warm_filter_soft),
+            PreferencesManager.WARM_FILTER_WARM to getString(R.string.warm_filter_warm)
+        )
+        MenuDialogs.showListMenu(
+            activity = this,
+            title = getString(R.string.settings_warm_filter),
+            titleIconRes = R.drawable.ic_warm,
+            accentColor = currentAccentColor,
+            options = choices.map { (mode, label) ->
+                MenuDialogs.MenuOption(
+                    title = label,
+                    iconRes = if (mode == current) R.drawable.ic_check else 0,
+                    isSelected = mode == current,
+                    onClick = {
+                        preferencesManager.setWarmFilterMode(mode)
+                        applyWarmFilter(mode)
+                        showBannerMessage(
+                            message = "${getString(R.string.settings_warm_filter)}: $label",
+                            isError = false,
+                            autoHideMs = 2_500L
+                        )
+                    }
+                )
+            }
+        )
+    }
+
+    private fun openSubtitleStyleDialog(focusIndex: Int = 1) {
+        val sizeMode = preferencesManager.getSubtitleSizeMode()
+        val colorMode = preferencesManager.getSubtitleColorMode()
+        val bgMode = preferencesManager.getSubtitleBgMode()
+
+        val options = listOf(
+            // 0
+            MenuDialogs.MenuOption(title = getString(R.string.sub_header_size), isHeader = true),
+            // 1
+            MenuDialogs.MenuOption(
+                title = getString(R.string.sub_size_small),
+                iconRes = if (sizeMode == PreferencesManager.SUB_SIZE_SMALL) R.drawable.ic_check else 0,
+                isSelected = sizeMode == PreferencesManager.SUB_SIZE_SMALL,
+                onClick = {
+                    preferencesManager.setSubtitleSizeMode(PreferencesManager.SUB_SIZE_SMALL)
+                    applySubtitleStyle()
+                    openSubtitleStyleDialog(focusIndex = 1)
+                }
+            ),
+            // 2
+            MenuDialogs.MenuOption(
+                title = getString(R.string.sub_size_medium),
+                iconRes = if (sizeMode == PreferencesManager.SUB_SIZE_MEDIUM) R.drawable.ic_check else 0,
+                isSelected = sizeMode == PreferencesManager.SUB_SIZE_MEDIUM,
+                onClick = {
+                    preferencesManager.setSubtitleSizeMode(PreferencesManager.SUB_SIZE_MEDIUM)
+                    applySubtitleStyle()
+                    openSubtitleStyleDialog(focusIndex = 2)
+                }
+            ),
+            // 3
+            MenuDialogs.MenuOption(
+                title = getString(R.string.sub_size_large),
+                iconRes = if (sizeMode == PreferencesManager.SUB_SIZE_LARGE) R.drawable.ic_check else 0,
+                isSelected = sizeMode == PreferencesManager.SUB_SIZE_LARGE,
+                onClick = {
+                    preferencesManager.setSubtitleSizeMode(PreferencesManager.SUB_SIZE_LARGE)
+                    applySubtitleStyle()
+                    openSubtitleStyleDialog(focusIndex = 3)
+                }
+            ),
+            // 4
+            MenuDialogs.MenuOption(title = getString(R.string.sub_header_color), isHeader = true),
+            // 5
+            MenuDialogs.MenuOption(
+                title = getString(R.string.sub_color_white),
+                swatchColor = 0xFFFFFFFF.toInt(),
+                value = if (colorMode == PreferencesManager.SUB_COLOR_WHITE) getString(R.string.state_on) else null,
+                isSelected = colorMode == PreferencesManager.SUB_COLOR_WHITE,
+                onClick = {
+                    preferencesManager.setSubtitleColorMode(PreferencesManager.SUB_COLOR_WHITE)
+                    applySubtitleStyle()
+                    openSubtitleStyleDialog(focusIndex = 5)
+                }
+            ),
+            // 6
+            MenuDialogs.MenuOption(
+                title = getString(R.string.sub_color_yellow),
+                swatchColor = 0xFFFFD54F.toInt(),
+                value = if (colorMode == PreferencesManager.SUB_COLOR_YELLOW) getString(R.string.state_on) else null,
+                isSelected = colorMode == PreferencesManager.SUB_COLOR_YELLOW,
+                onClick = {
+                    preferencesManager.setSubtitleColorMode(PreferencesManager.SUB_COLOR_YELLOW)
+                    applySubtitleStyle()
+                    openSubtitleStyleDialog(focusIndex = 6)
+                }
+            ),
+            // 7
+            MenuDialogs.MenuOption(title = getString(R.string.sub_header_bg), isHeader = true),
+            // 8
+            MenuDialogs.MenuOption(
+                title = getString(R.string.sub_bg_semi),
+                iconRes = if (bgMode == PreferencesManager.SUB_BG_SEMI) R.drawable.ic_check else 0,
+                isSelected = bgMode == PreferencesManager.SUB_BG_SEMI,
+                onClick = {
+                    preferencesManager.setSubtitleBgMode(PreferencesManager.SUB_BG_SEMI)
+                    applySubtitleStyle()
+                    openSubtitleStyleDialog(focusIndex = 8)
+                }
+            ),
+            // 9
+            MenuDialogs.MenuOption(
+                title = getString(R.string.sub_bg_solid),
+                iconRes = if (bgMode == PreferencesManager.SUB_BG_SOLID) R.drawable.ic_check else 0,
+                isSelected = bgMode == PreferencesManager.SUB_BG_SOLID,
+                onClick = {
+                    preferencesManager.setSubtitleBgMode(PreferencesManager.SUB_BG_SOLID)
+                    applySubtitleStyle()
+                    openSubtitleStyleDialog(focusIndex = 9)
+                }
+            ),
+            // 10
+            MenuDialogs.MenuOption(
+                title = getString(R.string.sub_bg_none),
+                iconRes = if (bgMode == PreferencesManager.SUB_BG_NONE) R.drawable.ic_check else 0,
+                isSelected = bgMode == PreferencesManager.SUB_BG_NONE,
+                onClick = {
+                    preferencesManager.setSubtitleBgMode(PreferencesManager.SUB_BG_NONE)
+                    applySubtitleStyle()
+                    openSubtitleStyleDialog(focusIndex = 10)
+                }
+            )
+        )
+
+        MenuDialogs.showListMenu(
+            activity = this,
+            title = getString(R.string.settings_subtitle_style),
+            titleIconRes = R.drawable.ic_subtitles,
+            accentColor = currentAccentColor,
+            options = options,
+            initialFocusIndex = focusIndex
+        )
+    }
+
+    private fun openColorKeysDialog(focusIndex: Int = 0) {
+        val keys = listOf(
+            Triple(PreferencesManager.COLOR_KEY_RED, R.string.color_key_red, 0xFFE53935.toInt()),
+            Triple(PreferencesManager.COLOR_KEY_GREEN, R.string.color_key_green, 0xFF43A047.toInt()),
+            Triple(PreferencesManager.COLOR_KEY_YELLOW, R.string.color_key_yellow, 0xFFFDD835.toInt()),
+            Triple(PreferencesManager.COLOR_KEY_BLUE, R.string.color_key_blue, 0xFF1E88E5.toInt())
+        )
+        MenuDialogs.showListMenu(
+            activity = this,
+            title = getString(R.string.settings_color_keys),
+            titleIconRes = R.drawable.ic_remote_keys,
+            accentColor = currentAccentColor,
+            options = keys.mapIndexed { idx, (keyId, titleRes, swatch) ->
+                val assigned = preferencesManager.getColorKeyAction(keyId)
+                MenuDialogs.MenuOption(
+                    title = getString(titleRes),
+                    value = colorKeyActionLabel(assigned),
+                    swatchColor = swatch,
+                    onClick = { openColorKeyActionPicker(keyId, idx) }
+                )
+            },
+            initialFocusIndex = focusIndex
+        )
+    }
+
+    private fun openColorKeyActionPicker(colorKeyId: Int, parentFocusIndex: Int) {
+        val currentAction = preferencesManager.getColorKeyAction(colorKeyId)
+        val selectedIdx = PreferencesManager.ALL_COLOR_KEY_ACTIONS.indexOf(currentAction).coerceAtLeast(0)
+        MenuDialogs.showListMenu(
+            activity = this,
+            title = colorKeyTitle(colorKeyId),
+            titleIconRes = R.drawable.ic_remote_keys,
+            accentColor = currentAccentColor,
+            options = PreferencesManager.ALL_COLOR_KEY_ACTIONS.map { action ->
+                val isSel = action == currentAction
+                MenuDialogs.MenuOption(
+                    title = colorKeyActionLabel(action),
+                    iconRes = if (isSel) R.drawable.ic_check else 0,
+                    isSelected = isSel,
+                    onClick = {
+                        preferencesManager.setColorKeyAction(colorKeyId, action)
+                        openColorKeysDialog(focusIndex = parentFocusIndex)
+                    }
+                )
+            },
+            initialFocusIndex = selectedIdx
+        )
+    }
+
+    private fun executeColorKeyAction(action: String) {
+        when (action) {
+            PreferencesManager.ACTION_FAVORITES -> {
+                hideDvrOverlay()
+                hideAvSyncOverlay()
+                openDrawer(preferredCategoryKey = KEY_FAVORITES)
+            }
+            PreferencesManager.ACTION_EPG_GRID -> {
+                closeDrawer()
+                hideDvrOverlay()
+                hideAvSyncOverlay()
+                openEpgGridDialog()
+            }
+            PreferencesManager.ACTION_RECALL -> {
+                closeDrawer()
+                hideDvrOverlay()
+                hideAvSyncOverlay()
+                recallPreviousChannel()
+            }
+            PreferencesManager.ACTION_NIGHT_DIMMER -> {
+                cycleNightDimmerQuick(showToastBanner = !isDvrVisible)
+                if (isDvrVisible) updateQuickChipsUi()
+            }
+            PreferencesManager.ACTION_WARM_FILTER -> {
+                cycleWarmFilterQuick(showToastBanner = !isDvrVisible)
+                if (isDvrVisible) updateQuickChipsUi()
+            }
+            PreferencesManager.ACTION_NIGHT_AUDIO -> {
+                toggleNightAudioQuick(showToastBanner = !isDvrVisible)
+                if (isDvrVisible) updateQuickChipsUi()
+            }
+            PreferencesManager.ACTION_LOW_INTERNET -> {
+                toggleLowInternetModeQuick(showToastBanner = !isDvrVisible)
+                if (isDvrVisible) updateQuickChipsUi()
+            }
+            PreferencesManager.ACTION_AUDIO_ONLY -> {
+                enterAmbientMode()
+            }
+            PreferencesManager.ACTION_ASPECT_RATIO -> {
+                cycleAspectRatioQuick(showToastBanner = !isDvrVisible)
+                if (isDvrVisible) updateQuickChipsUi()
+            }
+            PreferencesManager.ACTION_WEB_REMOTE -> {
+                hideDvrOverlay()
+                hideAvSyncOverlay()
+                openQrRemoteDialog()
+            }
+            PreferencesManager.ACTION_DISABLED -> {
+                // Disabled intentionally
+            }
+        }
+    }
+
+    private fun warmFilterLabel(mode: Int): String = when (mode) {
+        PreferencesManager.WARM_FILTER_SOFT -> getString(R.string.warm_filter_soft)
+        PreferencesManager.WARM_FILTER_WARM -> getString(R.string.warm_filter_warm)
+        else -> getString(R.string.warm_filter_off)
+    }
+
+    private fun subtitleStyleSummary(): String {
+        val sizeStr = when (preferencesManager.getSubtitleSizeMode()) {
+            PreferencesManager.SUB_SIZE_SMALL -> getString(R.string.sub_size_small)
+            PreferencesManager.SUB_SIZE_LARGE -> getString(R.string.sub_size_large)
+            else -> getString(R.string.sub_size_medium)
+        }
+        val colorStr = when (preferencesManager.getSubtitleColorMode()) {
+            PreferencesManager.SUB_COLOR_YELLOW -> getString(R.string.sub_color_yellow)
+            else -> getString(R.string.sub_color_white)
+        }
+        return "$sizeStr · $colorStr"
+    }
+
+    private fun colorKeyTitle(colorKeyId: Int): String = when (colorKeyId) {
+        PreferencesManager.COLOR_KEY_RED -> getString(R.string.color_key_red)
+        PreferencesManager.COLOR_KEY_GREEN -> getString(R.string.color_key_green)
+        PreferencesManager.COLOR_KEY_YELLOW -> getString(R.string.color_key_yellow)
+        else -> getString(R.string.color_key_blue)
+    }
+
+    private fun colorKeyActionLabel(action: String): String = when (action) {
+        PreferencesManager.ACTION_FAVORITES -> getString(R.string.color_action_favorites)
+        PreferencesManager.ACTION_EPG_GRID -> getString(R.string.color_action_epg_grid)
+        PreferencesManager.ACTION_RECALL -> getString(R.string.color_action_recall)
+        PreferencesManager.ACTION_NIGHT_DIMMER -> getString(R.string.color_action_night_dimmer)
+        PreferencesManager.ACTION_WARM_FILTER -> getString(R.string.color_action_warm_filter)
+        PreferencesManager.ACTION_NIGHT_AUDIO -> getString(R.string.color_action_night_audio)
+        PreferencesManager.ACTION_LOW_INTERNET -> getString(R.string.color_action_low_internet)
+        PreferencesManager.ACTION_AUDIO_ONLY -> getString(R.string.color_action_audio_only)
+        PreferencesManager.ACTION_ASPECT_RATIO -> getString(R.string.color_action_aspect_ratio)
+        PreferencesManager.ACTION_WEB_REMOTE -> getString(R.string.color_action_web_remote)
+        else -> getString(R.string.color_action_disabled)
     }
 
     private fun openTextSizeDialog() {
@@ -3298,7 +4049,7 @@ class MainActivity : AppCompatActivity() {
                         if (mode != current) {
                             preferencesManager.setBufferMode(mode)
                             initializePlayer()
-                            currentChannel?.let { prepareAndPlay(it, currentStreamUrlIndex) }
+                            currentChannel?.let { prepareAndPlay(it, failoverManager.streamUrlIndex) }
                         }
                         showBannerMessage(
                             message = "${getString(R.string.settings_buffer_mode)}: $label",
@@ -3607,21 +4358,31 @@ class MainActivity : AppCompatActivity() {
         if (mode == PreferencesManager.BUFFER_STABLE) getString(R.string.buffer_stable)
         else getString(R.string.buffer_fast)
 
-    private fun openDrawer() {
-        if (isDrawerOpen) return
+    private fun openDrawer(preferredCategoryKey: String? = null) {
+        if (isDrawerOpen) {
+            if (preferredCategoryKey != null && browsingCategoryKey != preferredCategoryKey) {
+                selectBrowsingCategory(preferredCategoryKey)
+                val catIndex = categoryAdapter.indexOfKey(browsingCategoryKey).coerceAtLeast(0)
+                if (browsingChannels.isNotEmpty()) {
+                    focusRecyclerViewPosition(rvChannels, 0)
+                } else {
+                    focusRecyclerViewPosition(rvCategories, catIndex)
+                }
+            }
+            return
+        }
         cancelPendingZap()
         hideDvrOverlay()
+        hideAvSyncOverlay()
         clearNumberEntry()
         hideBannerImmediate()
         lastBackPressTime = 0L
 
-        val initialCatKey = if (
+        val initialCatKey = when {
+            preferredCategoryKey != null -> preferredCategoryKey
             currentChannel != null &&
-            getChannelsForCategory(activeCategoryKey).any { it.url == currentChannel?.url }
-        ) {
-            activeCategoryKey
-        } else {
-            KEY_ALL
+                getChannelsForCategory(activeCategoryKey).any { it.url == currentChannel?.url } -> activeCategoryKey
+            else -> KEY_ALL
         }
 
         browsingCategoryKey = initialCatKey
@@ -3781,9 +4542,54 @@ class MainActivity : AppCompatActivity() {
         ) {
             if (event.repeatCount == 0) {
                 hideDvrOverlay()
+                hideAvSyncOverlay()
                 openEpgGridDialog()
             }
             return true
+        }
+
+        // Global 1-Button Recall hotkeys (Last Channel / TV Input)
+        if (reorderingChannelUrl == null &&
+            event.action == KeyEvent.ACTION_DOWN &&
+            (keyCode == KeyEvent.KEYCODE_LAST_CHANNEL || keyCode == KeyEvent.KEYCODE_TV_INPUT)
+        ) {
+            if (event.repeatCount == 0) {
+                clearNumberEntry()
+                closeDrawer()
+                hideDvrOverlay()
+                hideAvSyncOverlay()
+                recallPreviousChannel()
+            }
+            return true
+        }
+
+        // Global Customizable Remote Color Keys (Red / Green / Yellow / Blue)
+        if (reorderingChannelUrl == null && event.action == KeyEvent.ACTION_DOWN) {
+            val colorKeyId = when (keyCode) {
+                KeyEvent.KEYCODE_PROG_RED -> PreferencesManager.COLOR_KEY_RED
+                KeyEvent.KEYCODE_PROG_GREEN -> PreferencesManager.COLOR_KEY_GREEN
+                KeyEvent.KEYCODE_PROG_YELLOW -> PreferencesManager.COLOR_KEY_YELLOW
+                KeyEvent.KEYCODE_PROG_BLUE -> PreferencesManager.COLOR_KEY_BLUE
+                else -> -1
+            }
+            if (colorKeyId >= 0) {
+                if (event.repeatCount == 0) {
+                    clearNumberEntry()
+                    executeColorKeyAction(preferencesManager.getColorKeyAction(colorKeyId))
+                }
+                return true
+            }
+        }
+
+        // Compact A/V Sync Adjuster open: allow Left/Right/OK inside adjuster
+        if (isAvSyncVisible) {
+            if (event.action == KeyEvent.ACTION_DOWN &&
+                (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_INFO)
+            ) {
+                if (event.repeatCount == 0) hideAvSyncOverlay()
+                return true
+            }
+            return super.dispatchKeyEvent(event)
         }
 
         // Global media keys operate unified Quick Controls + Timeshift/DVR bar
@@ -4043,6 +4849,11 @@ class MainActivity : AppCompatActivity() {
     private fun handleBackAction() {
         if (exitAmbientModeIfActive()) return
 
+        if (isAvSyncVisible) {
+            hideAvSyncOverlay()
+            return
+        }
+
         if (isDvrVisible) {
             hideDvrOverlay()
             return
@@ -4099,7 +4910,12 @@ class MainActivity : AppCompatActivity() {
         tvNumberEntry.visibility = View.VISIBLE
 
         mainHandler.removeCallbacks(commitNumberRunnable)
-        mainHandler.postDelayed(commitNumberRunnable, NUMBER_ENTRY_TIMEOUT_MS)
+        val delayMs = if (numberBuffer.length == 1 && digit == 0) {
+            SINGLE_ZERO_RECALL_MS
+        } else {
+            NUMBER_ENTRY_TIMEOUT_MS
+        }
+        mainHandler.postDelayed(commitNumberRunnable, delayMs)
     }
 
     private fun commitNumberEntry() {
@@ -4107,6 +4923,11 @@ class MainActivity : AppCompatActivity() {
         val raw = numberBuffer.toString()
         numberBuffer.clear()
         tvNumberEntry.visibility = View.GONE
+
+        if (raw == "0") {
+            recallPreviousChannel()
+            return
+        }
 
         val channelNumber = raw.toIntOrNull() ?: return
         if (channelNumber < 1) return
@@ -4162,7 +4983,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showBannerMessage(message: String, isError: Boolean, autoHideMs: Long?) {
         val channel = currentChannel
-        if (channel != null && !isDrawerOpen && !isDvrVisible) {
+        if (channel != null && !isDrawerOpen && !isDvrVisible && !isAvSyncVisible) {
             populateBannerChannelHeader(channel, isPreview = false)
         } else {
             bannerChannelHeader.visibility = View.GONE
@@ -4313,7 +5134,7 @@ class MainActivity : AppCompatActivity() {
         TvFocusAnimator.hideImmediate(
             view = channelBanner,
             scrim = bottomScrim,
-            keepScrimVisible = isDvrVisible
+            keepScrimVisible = isDvrVisible || isAvSyncVisible
         )
     }
 
@@ -4336,7 +5157,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PLAYLIST_URL =
             "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/channels.json"
-        private const val DEFAULT_USER_AGENT = "CurlyPlay/2.5.2 (Android TV; ExoPlayer)"
+        private const val DEFAULT_USER_AGENT = "CurlyPlay/2.6 (Android TV; ExoPlayer)"
         private const val REQ_WRITE_EXTERNAL_STORAGE = 2001
 
         private const val HTTP_CONNECT_TIMEOUT_MS = 6_000
@@ -4350,10 +5171,12 @@ class MainActivity : AppCompatActivity() {
         private const val CATEGORY_FOCUS_DEBOUNCE_MS = 120L
         private const val BANNER_HIDE_DELAY_MS = 4_000L
         private const val DVR_HIDE_DELAY_MS = 5_000L
-        private const val AMBIENT_SHIFT_INTERVAL_MS = 60_000L
+        private const val AMBIENT_SHIFT_INTERVAL_MS = 45_000L
+        private const val SINGLE_ZERO_RECALL_MS = 600L
         private const val NUMBER_ENTRY_TIMEOUT_MS = 1_500L
         private const val BACK_EXIT_WINDOW_MS = 2_000L
         private const val MAX_CHANNEL_DIGITS = 3
+        private const val LOW_INTERNET_MAX_BITRATE_BPS = 3_000_000
 
         private const val KEY_ALL = "__all__"
         private const val KEY_FAVORITES = "__favorites__"

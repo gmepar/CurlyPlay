@@ -1,6 +1,6 @@
 {
-  "versionCode": 10,
-  "versionName": "2.5.2",
+  "versionCode": 11,
+  "versionName": "2.6.0",
   "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
-  "notes": "CurlyPlay 2.5.2: Android 9 ტელევიზორებზე შიდა განახლების ბლოკის მოხსნა და Download-ში შენახვა"
+  "notes": "CurlyPlay 2.6.0: წინა არხი (Recall), ავტომატური Failover და Wi-Fi აღდგენა, A/V სინქრონიზაცია, ღამის ხმა, თბილი ფილტრი, 720p რეჟიმი, სუბტიტრების სტილი, საათის სქრინსეივერი და ფერადი ღილაკების მორგება"
 }

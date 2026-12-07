@@ -452,7 +452,8 @@ class WebRemoteServer(
         private val ALLOWED_COMMANDS = setOf(
             "ch_up", "ch_down", "play_pause", "live", "recall",
             "audio_only", "vol_up", "vol_down", "mute",
-            "aspect", "night", "quick_bar", "epg_grid"
+            "aspect", "night", "warm_filter", "night_audio", "low_internet",
+            "quick_bar", "epg_grid"
         )
 
         fun sanitizeText(raw: String, maxLen: Int): String {
@@ -630,7 +631,7 @@ svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-l
       <button class="btn" onclick="cmd('ch_down')">CH-</button>
       <button class="btn btn-primary" onclick="cmd('play_pause')">Play / Pause</button>
       <button class="btn" onclick="cmd('ch_up')">CH+</button>
-      <button class="btn" onclick="cmd('recall')">Recall</button>
+      <button class="btn" onclick="cmd('recall')">წინა არხი</button>
       <button class="btn btn-live" onclick="cmd('live')">LIVE</button>
       <button class="btn" onclick="cmd('audio_only')">მხოლოდ ხმა</button>
       <button class="btn" onclick="cmd('vol_down')">Vol-</button>
@@ -645,6 +646,9 @@ svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-l
         <button class="chip" onclick="cmd('quick_bar')">სწრაფი პანელი</button>
         <button class="chip" onclick="cmd('aspect')">მასშტაბი</button>
         <button class="chip" onclick="cmd('night')">ღამის რეჟიმი</button>
+        <button class="chip" onclick="cmd('warm_filter')">თბილი ფილტრი</button>
+        <button class="chip" onclick="cmd('night_audio')">ღამის ხმა</button>
+        <button class="chip" onclick="cmd('low_internet')">720p რეჟიმი</button>
       </div>
     </div>
   </div>

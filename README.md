@@ -1,4 +1,4 @@
-# CurlyPlay (`com.mytv.hyundai`) — v2.5.2
+# CurlyPlay (`com.mytv.hyundai`) — v2.6.0
 
 Lightweight, secure, minimalist Android TV IPTV & Radio player built strictly in Kotlin + XML Views and tuned for low-RAM (1–1.5 GB) 4K TVs such as the **Hyundai 50HY8800SMUHD** running AOSP Android 9.0.
 
@@ -16,6 +16,19 @@ Configure these 4 secrets in **Repository Settings → Secrets and variables →
 - `KEYSTORE_PASSWORD`
 - `KEY_ALIAS`
 - `KEY_PASSWORD`
+
+## Highlights in v2.6.0 (Reliability, Audio/Video Polish, Eye-Care & Remote Remapping)
+- **1-Button Recall / Last Channel (`RecallManager`)**: Tracks committed live channels cleanly (ignoring 450ms rapid zapping intermediates); triggered via `KEYCODE_LAST_CHANNEL`, `KEYCODE_TV_INPUT`, single `KEYCODE_0` (600ms recall timer that still allows multi-digit entry like `05`/`10`), Quick Controls Bar (`წინა არხი`), and Phone Wi-Fi Remote (`წინა არხი`).
+- **Smart Live Failover (`FailoverManager`)**: Automatically switches silently to the next `backupUrl` on playback errors or unexpected `> 5s` buffering stalls (capped per session), shows a calm floating `"სათადარიგო წყარო"` pill while active, and resets to primary on the next channel change.
+- **Network Watchdog (`NetworkWatchdog`)**: Lightweight `ConnectivityManager.NetworkCallback` showing `"ინტერნეტი გაითიშა — მიმდინარეობს ლოდინი..."` on drops and waiting 1.2s after `onAvailable` for DHCP/DNS settle before silently resuming playback.
+- **Per-Channel A/V Sync Offset (`AvSyncAudioProcessor`)**: Custom bounded (`<= 512 KB` PCM ring buffer) Media3 `BaseAudioProcessor` wired via `DefaultRenderersFactory.buildAudioSink` for real-time `-500ms..+500ms` (`50ms` steps) lip-sync persisted per channel URL, controlled via a compact floating bottom adjuster while live video stays visible.
+- **Night Audio Compressor (`NightAudioController`)**: Late-night clear dialogue / dynamic leveling (`ღამის ხმა`) using Android 9+ `DynamicsProcessing` (Pre-EQ vocal presence + 3-band MBC + soft peak Limiter) with defensive `Throwable` fallback to gentle `LoudnessEnhancer`.
+- **Warm Eye-Care Filter (`თბილი ფილტრი`)**: Zero-CPU translucent amber overlay cycling `გამორთული` / `რბილი` / `თბილი` in Quick Controls, Settings, and Web Remote.
+- **Low Internet Mode (`720p რეჟიმი`)**: One-click `1280x720` & `3 Mbps` bitrate cap on `DefaultTrackSelector` that integrates cleanly with manual quality limits and restores full adaptive 1080p/4K when off.
+- **Subtitle Style Customization (`სუბტიტრების სტილი`)**: Live `CaptionStyleCompat` & `SubtitleView` styling for Size (`პატარა` / `საშუალო` / `დიდი`), Color (`თეთრი` / `ყვითელი`), and Background (`გამჭვირვალე შავი` / `მყარი შავი` / `ფონის გარეშე` with drop shadow).
+- **Minimalist Ambient Clock Screensaver**: Upgraded `"მხოლოდ ხმა"` screen with large `HH:mm` clock, channel name, live EPG program title, accent-tinted `EqualizerIndicatorView`, and gentle anti-burn-in fade-reposition every 45 seconds (stopped strictly on exit and `onPause`).
+- **Custom Remote Color Key Remapping (`პულტის ფერადი ღილაკები`)**: Remap Red, Green, Yellow, and Blue remote buttons in Settings across 11 quick actions (defaults: Red = Favorites, Green = EPG Grid, Yellow = Recall, Blue = Night Filter).
+- **Optional Auto-Start on TV Boot (`ავტომატური გაშვება ჩართვისას`)**: Persisted toggle (OFF by default) wired to `BootReceiver`.
 
 ## Highlights in v2.5.2 (AOSP Android 9 TV Self-Update Fix)
 - **Direct Package Installer Launch**: Removed the hard `canRequestPackageInstalls()` pre-block in `UpdateManager` (strictly after HTTPS + ZIP `PK` magic + constant-time SHA-256 checksum verification), launching `ACTION_VIEW` directly with automatic fallback to `ACTION_INSTALL_PACKAGE`.

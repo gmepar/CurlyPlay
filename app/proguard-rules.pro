@@ -13,6 +13,9 @@
 -keep class com.mytv.hyundai.ui.SafeLinearLayoutManager { *; }
 -keep class com.mytv.hyundai.data.CrashGuard { *; }
 
+# Keep modular player/audio/network helpers
+-keep class com.mytv.hyundai.player.** { *; }
+
 # Keep data models intact
 -keep class com.mytv.hyundai.model.** { *; }
 
@@ -23,6 +26,8 @@
 # Keep AndroidX FileProvider & AudioFX
 -keep class androidx.core.content.FileProvider { *; }
 -keep class android.media.audiofx.LoudnessEnhancer { *; }
+-keep class android.media.audiofx.DynamicsProcessing** { *; }
+-dontwarn android.media.audiofx.DynamicsProcessing**
 
 # Keep raw startup sound resource
 -keepclassmembers class com.mytv.hyundai.R$raw {

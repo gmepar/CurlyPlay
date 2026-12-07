@@ -34,6 +34,17 @@
         android:focusableInTouchMode="false"
         android:visibility="gone" />
 
+    <!-- Warm Eye-Care Filter Overlay (zero-CPU translucent amber layer above video, below OSD/menus) -->
+    <View
+        android:id="@+id/warmFilterOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#00000000"
+        android:clickable="false"
+        android:focusable="false"
+        android:focusableInTouchMode="false"
+        android:visibility="gone" />
+
     <!-- Soft Gradient Scrims (video stays visible beneath floating glass UI) -->
     <View
         android:id="@+id/drawerScrim"
@@ -90,8 +101,8 @@
                 android:layout_height="wrap_content"
                 android:focusable="false"
                 android:fontFamily="sans-serif-light"
-                android:textColor="#B8FFFFFF"
-                android:textSize="54sp"
+                android:textColor="#C8FFFFFF"
+                android:textSize="60sp"
                 android:typeface="monospace" />
 
             <TextView
@@ -105,13 +116,27 @@
                 android:includeFontPadding="true"
                 android:maxLines="1"
                 android:maxWidth="540dp"
-                android:textColor="#96FFFFFF"
+                android:textColor="#A4FFFFFF"
                 android:textSize="21sp" />
+
+            <TextView
+                android:id="@+id/tvAmbientEpg"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:ellipsize="end"
+                android:focusable="false"
+                android:includeFontPadding="true"
+                android:maxLines="1"
+                android:maxWidth="540dp"
+                android:textColor="#78FFFFFF"
+                android:textSize="14sp"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="12dp"
                 android:background="@drawable/bg_meta_badge"
                 android:focusable="false"
                 android:gravity="center_vertical"
@@ -121,19 +146,17 @@
                 android:paddingEnd="12dp"
                 android:paddingBottom="5dp">
 
-                <ImageView
-                    android:layout_width="14dp"
+                <com.mytv.hyundai.ui.EqualizerIndicatorView
+                    android:id="@+id/eqAmbientWave"
+                    android:layout_width="18dp"
                     android:layout_height="14dp"
-                    android:alpha="0.75"
-                    android:contentDescription="@null"
-                    android:focusable="false"
-                    android:src="@drawable/ic_music" />
+                    android:focusable="false" />
 
                 <TextView
                     android:id="@+id/tvAmbientLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
+                    android:layout_marginStart="8dp"
                     android:focusable="false"
                     android:includeFontPadding="true"
                     android:text="@string/ambient_label"
@@ -162,6 +185,86 @@
         android:textSize="11sp"
         android:typeface="monospace"
         android:visibility="gone" />
+
+    <!-- Top-Center Subtle Status Pills (Backup Source Failover & Network Watchdog) -->
+    <LinearLayout
+        android:id="@+id/statusPillsContainer"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="24dp"
+        android:focusable="false"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:id="@+id/pillBackupSource"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_banner"
+            android:focusable="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="6dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="13dp"
+                android:layout_height="13dp"
+                android:alpha="0.9"
+                android:contentDescription="@null"
+                android:focusable="false"
+                android:src="@drawable/ic_refresh" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="7dp"
+                android:focusable="false"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="true"
+                android:text="@string/msg_backup_source"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/pillNetworkOffline"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_banner"
+            android:focusable="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="8dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="9dp"
+                android:layout_height="9dp"
+                android:contentDescription="@null"
+                android:focusable="false"
+                android:src="@drawable/ic_live_dot" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:focusable="false"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="true"
+                android:text="@string/msg_network_lost"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </LinearLayout>
 
     <!-- Modern Floating 2-Pane Drawer (16dp outer margins, 20dp obsidian cards, strict clipping) -->
     <LinearLayout
@@ -948,7 +1051,7 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:minHeight="42dp"
-                android:nextFocusDown="@+id/btnQuickEpg"
+                android:nextFocusDown="@+id/btnQuickRecall"
                 android:nextFocusLeft="@+id/btnDvrRew60"
                 android:nextFocusRight="@+id/btnDvrRew10"
                 android:nextFocusUp="@+id/btnDvrRew60"
@@ -984,7 +1087,7 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:minHeight="42dp"
-                android:nextFocusDown="@+id/btnQuickQuality"
+                android:nextFocusDown="@+id/btnQuickAspect"
                 android:nextFocusLeft="@+id/btnDvrRew60"
                 android:nextFocusRight="@+id/btnDvrPlayPause"
                 android:nextFocusUp="@+id/btnDvrRew10"
@@ -1020,7 +1123,7 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:minHeight="42dp"
-                android:nextFocusDown="@+id/btnQuickVolume"
+                android:nextFocusDown="@+id/btnQuickQuality"
                 android:nextFocusLeft="@+id/btnDvrRew10"
                 android:nextFocusRight="@+id/btnDvrFwd10"
                 android:nextFocusUp="@+id/btnDvrPlayPause"
@@ -1058,7 +1161,7 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:minHeight="42dp"
-                android:nextFocusDown="@+id/btnQuickAudioOnly"
+                android:nextFocusDown="@+id/btnQuickLowInternet"
                 android:nextFocusLeft="@+id/btnDvrPlayPause"
                 android:nextFocusRight="@+id/btnDvrLive"
                 android:nextFocusUp="@+id/btnDvrFwd10"
@@ -1093,7 +1196,7 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:minHeight="42dp"
-                android:nextFocusDown="@+id/btnQuickRemote"
+                android:nextFocusDown="@+id/btnQuickTracks"
                 android:nextFocusLeft="@+id/btnDvrFwd10"
                 android:nextFocusRight="@+id/btnDvrLive"
                 android:nextFocusUp="@+id/btnDvrLive"
@@ -1128,9 +1231,9 @@
             android:background="@color/divider_subtle"
             android:focusable="false" />
 
-        <!-- Row 2: One-Click Quick Action Chips -->
+        <!-- Row 2A: Quick Action Chips (Navigation & Video) -->
         <LinearLayout
-            android:id="@+id/quickChipsRow"
+            android:id="@+id/quickChipsRow1"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:focusable="false"
@@ -1139,7 +1242,48 @@
             android:paddingTop="2dp"
             android:paddingBottom="2dp">
 
-            <!-- 0. EPG Guide Grid -->
+            <!-- 1. Recall / Previous Channel -->
+            <LinearLayout
+                android:id="@+id/btnQuickRecall"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_quick_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="48dp"
+                android:nextFocusDown="@+id/btnQuickVolume"
+                android:nextFocusLeft="@+id/btnQuickRecall"
+                android:nextFocusRight="@+id/btnQuickEpg"
+                android:nextFocusUp="@+id/btnDvrRew60"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="6dp">
+
+                <ImageView
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_recall" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="true"
+                    android:maxLines="1"
+                    android:text="@string/quick_recall"
+                    android:textColor="@color/text_primary"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <!-- 2. EPG Guide Grid -->
             <LinearLayout
                 android:id="@+id/btnQuickEpg"
                 android:layout_width="0dp"
@@ -1150,9 +1294,9 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:minHeight="52dp"
-                android:nextFocusDown="@+id/btnQuickEpg"
-                android:nextFocusLeft="@+id/btnQuickEpg"
+                android:minHeight="48dp"
+                android:nextFocusDown="@+id/btnQuickNightAudio"
+                android:nextFocusLeft="@+id/btnQuickRecall"
                 android:nextFocusRight="@+id/btnQuickAspect"
                 android:nextFocusUp="@+id/btnDvrRew60"
                 android:orientation="horizontal"
@@ -1170,7 +1314,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
+                    android:layout_marginStart="5dp"
                     android:ellipsize="end"
                     android:fontFamily="sans-serif-medium"
                     android:includeFontPadding="true"
@@ -1180,7 +1324,7 @@
                     android:textSize="11sp" />
             </LinearLayout>
 
-            <!-- 1. Aspect Ratio -->
+            <!-- 3. Aspect Ratio -->
             <LinearLayout
                 android:id="@+id/btnQuickAspect"
                 android:layout_width="0dp"
@@ -1191,16 +1335,16 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:minHeight="52dp"
-                android:nextFocusDown="@+id/btnQuickAspect"
+                android:minHeight="48dp"
+                android:nextFocusDown="@+id/btnQuickAvSync"
                 android:nextFocusLeft="@+id/btnQuickEpg"
                 android:nextFocusRight="@+id/btnQuickQuality"
-                android:nextFocusUp="@+id/btnDvrRew60"
+                android:nextFocusUp="@+id/btnDvrRew10"
                 android:orientation="vertical"
                 android:paddingStart="6dp"
-                android:paddingTop="6dp"
+                android:paddingTop="5dp"
                 android:paddingEnd="6dp"
-                android:paddingBottom="6dp">
+                android:paddingBottom="5dp">
 
                 <LinearLayout
                     android:layout_width="wrap_content"
@@ -1238,7 +1382,7 @@
                     android:textSize="10sp" />
             </LinearLayout>
 
-            <!-- 2. Quality -->
+            <!-- 4. Quality -->
             <LinearLayout
                 android:id="@+id/btnQuickQuality"
                 android:layout_width="0dp"
@@ -1249,16 +1393,16 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:minHeight="52dp"
-                android:nextFocusDown="@+id/btnQuickQuality"
+                android:minHeight="48dp"
+                android:nextFocusDown="@+id/btnQuickNight"
                 android:nextFocusLeft="@+id/btnQuickAspect"
-                android:nextFocusRight="@+id/btnQuickVolume"
-                android:nextFocusUp="@+id/btnDvrRew10"
+                android:nextFocusRight="@+id/btnQuickLowInternet"
+                android:nextFocusUp="@+id/btnDvrPlayPause"
                 android:orientation="vertical"
                 android:paddingStart="6dp"
-                android:paddingTop="6dp"
+                android:paddingTop="5dp"
                 android:paddingEnd="6dp"
-                android:paddingBottom="6dp">
+                android:paddingBottom="5dp">
 
                 <LinearLayout
                     android:layout_width="wrap_content"
@@ -1296,7 +1440,118 @@
                     android:textSize="10sp" />
             </LinearLayout>
 
-            <!-- 3. Per-Channel Volume Boost -->
+            <!-- 5. Low Internet Mode (720p Cap) -->
+            <LinearLayout
+                android:id="@+id/btnQuickLowInternet"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1.05"
+                android:background="@drawable/bg_quick_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="48dp"
+                android:nextFocusDown="@+id/btnQuickWarmFilter"
+                android:nextFocusLeft="@+id/btnQuickQuality"
+                android:nextFocusRight="@+id/btnQuickTracks"
+                android:nextFocusUp="@+id/btnDvrFwd10"
+                android:orientation="vertical"
+                android:paddingStart="6dp"
+                android:paddingTop="5dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="5dp">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_bandwidth" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-medium"
+                        android:includeFontPadding="true"
+                        android:maxLines="1"
+                        android:text="@string/quick_low_internet"
+                        android:textColor="@color/text_primary"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvQuickLowInternetValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:includeFontPadding="true"
+                    android:maxLines="1"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <!-- 6. Audio & Subtitles -->
+            <LinearLayout
+                android:id="@+id/btnQuickTracks"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1.15"
+                android:background="@drawable/bg_quick_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="48dp"
+                android:nextFocusDown="@+id/btnQuickRemote"
+                android:nextFocusLeft="@+id/btnQuickLowInternet"
+                android:nextFocusRight="@+id/btnQuickTracks"
+                android:nextFocusUp="@+id/btnDvrLive"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="6dp">
+
+                <ImageView
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_subtitles" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="true"
+                    android:maxLines="1"
+                    android:text="@string/quick_tracks"
+                    android:textColor="@color/text_primary"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Row 2B: Quick Action Chips (Audio, Eye-Care, Ambient & Remote) -->
+        <LinearLayout
+            android:id="@+id/quickChipsRow2"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:focusable="false"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp">
+
+            <!-- 1. Per-Channel Volume Boost -->
             <LinearLayout
                 android:id="@+id/btnQuickVolume"
                 android:layout_width="0dp"
@@ -1307,16 +1562,16 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:minHeight="52dp"
+                android:minHeight="48dp"
                 android:nextFocusDown="@+id/btnQuickVolume"
-                android:nextFocusLeft="@+id/btnQuickQuality"
-                android:nextFocusRight="@+id/btnQuickNight"
-                android:nextFocusUp="@+id/btnDvrPlayPause"
+                android:nextFocusLeft="@+id/btnQuickVolume"
+                android:nextFocusRight="@+id/btnQuickNightAudio"
+                android:nextFocusUp="@+id/btnQuickRecall"
                 android:orientation="vertical"
-                android:paddingStart="6dp"
-                android:paddingTop="6dp"
-                android:paddingEnd="6dp"
-                android:paddingBottom="6dp">
+                android:paddingStart="5dp"
+                android:paddingTop="5dp"
+                android:paddingEnd="5dp"
+                android:paddingBottom="5dp">
 
                 <LinearLayout
                     android:layout_width="wrap_content"
@@ -1354,27 +1609,143 @@
                     android:textSize="10sp" />
             </LinearLayout>
 
+            <!-- 2. Night Audio Compressor -->
+            <LinearLayout
+                android:id="@+id/btnQuickNightAudio"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1.05"
+                android:background="@drawable/bg_quick_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="48dp"
+                android:nextFocusDown="@+id/btnQuickNightAudio"
+                android:nextFocusLeft="@+id/btnQuickVolume"
+                android:nextFocusRight="@+id/btnQuickAvSync"
+                android:nextFocusUp="@+id/btnQuickEpg"
+                android:orientation="vertical"
+                android:paddingStart="5dp"
+                android:paddingTop="5dp"
+                android:paddingEnd="5dp"
+                android:paddingBottom="5dp">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_night_audio" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-medium"
+                        android:includeFontPadding="true"
+                        android:maxLines="1"
+                        android:text="@string/quick_night_audio"
+                        android:textColor="@color/text_primary"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvQuickNightAudioValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:includeFontPadding="true"
+                    android:maxLines="1"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <!-- 3. Per-Channel A/V Sync -->
+            <LinearLayout
+                android:id="@+id/btnQuickAvSync"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1.05"
+                android:background="@drawable/bg_quick_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="48dp"
+                android:nextFocusDown="@+id/btnQuickAvSync"
+                android:nextFocusLeft="@+id/btnQuickNightAudio"
+                android:nextFocusRight="@+id/btnQuickNight"
+                android:nextFocusUp="@+id/btnQuickAspect"
+                android:orientation="vertical"
+                android:paddingStart="5dp"
+                android:paddingTop="5dp"
+                android:paddingEnd="5dp"
+                android:paddingBottom="5dp">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_sync" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-medium"
+                        android:includeFontPadding="true"
+                        android:maxLines="1"
+                        android:text="@string/quick_av_sync"
+                        android:textColor="@color/text_primary"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvQuickAvSyncValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:includeFontPadding="true"
+                    android:maxLines="1"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
             <!-- 4. Night Dimmer -->
             <LinearLayout
                 android:id="@+id/btnQuickNight"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="6dp"
-                android:layout_weight="1"
+                android:layout_weight="0.9"
                 android:background="@drawable/bg_quick_chip"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:minHeight="52dp"
+                android:minHeight="48dp"
                 android:nextFocusDown="@+id/btnQuickNight"
-                android:nextFocusLeft="@+id/btnQuickVolume"
-                android:nextFocusRight="@+id/btnQuickAudioOnly"
-                android:nextFocusUp="@+id/btnDvrPlayPause"
+                android:nextFocusLeft="@+id/btnQuickAvSync"
+                android:nextFocusRight="@+id/btnQuickWarmFilter"
+                android:nextFocusUp="@+id/btnQuickQuality"
                 android:orientation="vertical"
-                android:paddingStart="6dp"
-                android:paddingTop="6dp"
-                android:paddingEnd="6dp"
-                android:paddingBottom="6dp">
+                android:paddingStart="5dp"
+                android:paddingTop="5dp"
+                android:paddingEnd="5dp"
+                android:paddingBottom="5dp">
 
                 <LinearLayout
                     android:layout_width="wrap_content"
@@ -1412,9 +1783,9 @@
                     android:textSize="10sp" />
             </LinearLayout>
 
-            <!-- 5. Audio-Only Ambient Mode -->
+            <!-- 5. Warm Eye-Care Filter -->
             <LinearLayout
-                android:id="@+id/btnQuickAudioOnly"
+                android:id="@+id/btnQuickWarmFilter"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="6dp"
@@ -1423,15 +1794,73 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:minHeight="52dp"
-                android:nextFocusDown="@+id/btnQuickAudioOnly"
+                android:minHeight="48dp"
+                android:nextFocusDown="@+id/btnQuickWarmFilter"
                 android:nextFocusLeft="@+id/btnQuickNight"
-                android:nextFocusRight="@+id/btnQuickTracks"
-                android:nextFocusUp="@+id/btnDvrFwd10"
+                android:nextFocusRight="@+id/btnQuickAudioOnly"
+                android:nextFocusUp="@+id/btnQuickLowInternet"
+                android:orientation="vertical"
+                android:paddingStart="5dp"
+                android:paddingTop="5dp"
+                android:paddingEnd="5dp"
+                android:paddingBottom="5dp">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_warm" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-medium"
+                        android:includeFontPadding="true"
+                        android:maxLines="1"
+                        android:text="@string/quick_warm_filter"
+                        android:textColor="@color/text_primary"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvQuickWarmFilterValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:includeFontPadding="true"
+                    android:maxLines="1"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <!-- 6. Audio-Only Ambient Mode -->
+            <LinearLayout
+                android:id="@+id/btnQuickAudioOnly"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1.05"
+                android:background="@drawable/bg_quick_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="48dp"
+                android:nextFocusDown="@+id/btnQuickAudioOnly"
+                android:nextFocusLeft="@+id/btnQuickWarmFilter"
+                android:nextFocusRight="@+id/btnQuickRemote"
+                android:nextFocusUp="@+id/btnQuickLowInternet"
                 android:orientation="horizontal"
-                android:paddingStart="6dp"
+                android:paddingStart="5dp"
                 android:paddingTop="6dp"
-                android:paddingEnd="6dp"
+                android:paddingEnd="5dp"
                 android:paddingBottom="6dp">
 
                 <ImageView
@@ -1453,66 +1882,25 @@
                     android:textSize="11sp" />
             </LinearLayout>
 
-            <!-- 6. Audio & Subtitles -->
-            <LinearLayout
-                android:id="@+id/btnQuickTracks"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1.15"
-                android:background="@drawable/bg_quick_chip"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:minHeight="52dp"
-                android:nextFocusDown="@+id/btnQuickTracks"
-                android:nextFocusLeft="@+id/btnQuickAudioOnly"
-                android:nextFocusRight="@+id/btnQuickRemote"
-                android:nextFocusUp="@+id/btnDvrFwd10"
-                android:orientation="horizontal"
-                android:paddingStart="6dp"
-                android:paddingTop="6dp"
-                android:paddingEnd="6dp"
-                android:paddingBottom="6dp">
-
-                <ImageView
-                    android:layout_width="14dp"
-                    android:layout_height="14dp"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_subtitles" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:ellipsize="end"
-                    android:fontFamily="sans-serif-medium"
-                    android:includeFontPadding="true"
-                    android:maxLines="1"
-                    android:text="@string/quick_tracks"
-                    android:textColor="@color/text_primary"
-                    android:textSize="11sp" />
-            </LinearLayout>
-
             <!-- 7. Phone Wi-Fi Remote QR -->
             <LinearLayout
                 android:id="@+id/btnQuickRemote"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1.1"
+                android:layout_weight="1"
                 android:background="@drawable/bg_quick_chip"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:minHeight="52dp"
+                android:minHeight="48dp"
                 android:nextFocusDown="@+id/btnQuickRemote"
-                android:nextFocusLeft="@+id/btnQuickTracks"
+                android:nextFocusLeft="@+id/btnQuickAudioOnly"
                 android:nextFocusRight="@+id/btnQuickRemote"
-                android:nextFocusUp="@+id/btnDvrLive"
+                android:nextFocusUp="@+id/btnQuickTracks"
                 android:orientation="horizontal"
-                android:paddingStart="6dp"
+                android:paddingStart="5dp"
                 android:paddingTop="6dp"
-                android:paddingEnd="6dp"
+                android:paddingEnd="5dp"
                 android:paddingBottom="6dp">
 
                 <ImageView
@@ -1533,6 +1921,164 @@
                     android:textColor="@color/text_primary"
                     android:textSize="11sp" />
             </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Compact Floating Bottom Per-Channel A/V Sync Adjuster (live video remains visible) -->
+    <LinearLayout
+        android:id="@+id/avSyncOverlay"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginStart="28dp"
+        android:layout_marginEnd="28dp"
+        android:layout_marginBottom="28dp"
+        android:background="@drawable/bg_banner"
+        android:clipChildren="true"
+        android:clipToPadding="true"
+        android:focusable="false"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingStart="22dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="22dp"
+        android:paddingBottom="16dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:focusable="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:contentDescription="@null"
+                android:focusable="false"
+                android:src="@drawable/ic_sync" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="7dp"
+                android:focusable="false"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="true"
+                android:text="@string/av_sync_title"
+                android:textColor="@color/text_primary"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/tvAvSyncChannel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:ellipsize="end"
+                android:focusable="false"
+                android:includeFontPadding="true"
+                android:maxLines="1"
+                android:maxWidth="280dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:focusable="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btnAvSyncMinus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_quick_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:includeFontPadding="true"
+                android:minHeight="44dp"
+                android:minWidth="92dp"
+                android:nextFocusDown="@+id/btnAvSyncMinus"
+                android:nextFocusLeft="@+id/btnAvSyncMinus"
+                android:nextFocusRight="@+id/btnAvSyncPlus"
+                android:nextFocusUp="@+id/btnAvSyncMinus"
+                android:paddingStart="16dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="10dp"
+                android:text="@string/av_sync_minus"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/tvAvSyncValue"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:layout_marginEnd="14dp"
+                android:focusable="false"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:includeFontPadding="true"
+                android:minWidth="104dp"
+                android:textColor="@color/text_primary"
+                android:textSize="20sp"
+                android:typeface="monospace" />
+
+            <TextView
+                android:id="@+id/btnAvSyncPlus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_quick_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:includeFontPadding="true"
+                android:minHeight="44dp"
+                android:minWidth="92dp"
+                android:nextFocusDown="@+id/btnAvSyncPlus"
+                android:nextFocusLeft="@+id/btnAvSyncMinus"
+                android:nextFocusRight="@+id/btnAvSyncReset"
+                android:nextFocusUp="@+id/btnAvSyncPlus"
+                android:paddingStart="16dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="10dp"
+                android:text="@string/av_sync_plus"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/btnAvSyncReset"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:background="@drawable/bg_quick_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:includeFontPadding="true"
+                android:minHeight="44dp"
+                android:minWidth="108dp"
+                android:nextFocusDown="@+id/btnAvSyncReset"
+                android:nextFocusLeft="@+id/btnAvSyncPlus"
+                android:nextFocusRight="@+id/btnAvSyncReset"
+                android:nextFocusUp="@+id/btnAvSyncReset"
+                android:paddingStart="16dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="10dp"
+                android:text="@string/av_sync_reset"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp" />
         </LinearLayout>
     </LinearLayout>
 
