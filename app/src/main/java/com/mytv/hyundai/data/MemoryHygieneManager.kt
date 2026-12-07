@@ -30,7 +30,8 @@ class MemoryHygieneManager(
         if (level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
             level == ComponentCallbacks2.TRIM_MEMORY_COMPLETE
         ) {
-            trimStaleUpdateFiles(minAgeMs = STALE_UPDATE_AGE_MS)
+            trimStaleDirectoryFiles("updates", minAgeMs = STALE_UPDATE_AGE_MS)
+            trimStaleDirectoryFiles("subtitles", minAgeMs = STALE_SUBTITLE_AGE_MS)
         }
     }
 
@@ -60,12 +61,12 @@ class MemoryHygieneManager(
         )
     }
 
-    private fun trimStaleUpdateFiles(minAgeMs: Long) {
+    private fun trimStaleDirectoryFiles(dirName: String, minAgeMs: Long) {
         try {
-            val updatesDir = File(appContext.cacheDir, "updates")
-            if (!updatesDir.exists() || !updatesDir.isDirectory) return
+            val targetDir = File(appContext.cacheDir, dirName)
+            if (!targetDir.exists() || !targetDir.isDirectory) return
             val cutoff = System.currentTimeMillis() - minAgeMs
-            val files = updatesDir.listFiles() ?: return
+            val files = targetDir.listFiles() ?: return
             for (f in files) {
                 if (f.isFile && f.lastModified() < cutoff) {
                     f.delete()
@@ -127,6 +128,7 @@ class MemoryHygieneManager(
 
     companion object {
         private const val STALE_UPDATE_AGE_MS = 5 * 60 * 1000L
+        private const val STALE_SUBTITLE_AGE_MS = 30 * 60 * 1000L
 
         fun formatByteSize(bytes: Long): String {
             val safe = bytes.coerceAtLeast(0L)

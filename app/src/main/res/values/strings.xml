@@ -360,4 +360,22 @@
     <string name="seek_step_fwd_1m">+1 წთ</string>
     <string name="seek_step_fwd_5m">+5 წთ</string>
     <string name="seek_return_live">LIVE-ზე დაბრუნება</string>
+
+    <!-- v3.1.0 Multi-Playlist, Xtream, VOD Queue & Subtitles -->
+    <string name="settings_playlists_xtream">პლეილისტები და Xtream</string>
+    <string name="playlists_title">პლეილისტები და Xtream პროფილები</string>
+    <string name="playlists_header_active">აქტიური პროფილი</string>
+    <string name="playlists_header_manage">დამატებული პროფილები</string>
+    <string name="playlists_mode_all">ყველა ჩართული</string>
+    <string name="playlists_mode_primary">CurlyPlay (ძირითადი)</string>
+    <string name="playlists_add_m3u">M3U პროფილის დამატება</string>
+    <string name="playlists_add_hint_phone">Xtream პროფილის დამატება მოსახერხებელია ტელეფონის პულტიდან</string>
+    <string name="playlists_action_activate">გამოყენება (მხოლოდ ეს)</string>
+    <string name="playlists_action_toggle_on">ჩართვა ძირითადთან ერთად</string>
+    <string name="playlists_action_toggle_off">დროებით გამორთვა</string>
+    <string name="playlists_action_delete">პროფილის წაშლა</string>
+    <string name="playlists_deleted_msg">პროფილი წაიშალა — სია ახლდება…</string>
+    <string name="playlists_switched_msg">პროფილი შეიცვალა: %1$s</string>
+    <string name="msg_subtitle_attached">სუბტიტრი მიბმულია: %1$s</string>
+    <string name="msg_vod_queue_next">შემდეგი რიგიდან: %1$s</string>
 </resources>

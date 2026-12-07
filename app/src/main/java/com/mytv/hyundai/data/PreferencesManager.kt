@@ -597,6 +597,19 @@ class PreferencesManager(context: Context) {
 
     fun getCustomM3uUrls(): List<String> = readOrderedStringList(KEY_CUSTOM_M3U_URLS)
 
+    fun getPlaylistProfilesJson(): String? = prefs.getString(KEY_PLAYLIST_PROFILES, null)
+
+    fun setPlaylistProfilesJson(rawJson: String) {
+        prefs.edit().putString(KEY_PLAYLIST_PROFILES, rawJson).apply()
+    }
+
+    fun getActivePlaylistProfileId(): String =
+        prefs.getString(KEY_ACTIVE_PLAYLIST_PROFILE_ID, "") ?: ""
+
+    fun setActivePlaylistProfileId(id: String) {
+        prefs.edit().putString(KEY_ACTIVE_PLAYLIST_PROFILE_ID, id).apply()
+    }
+
     fun addCustomM3uUrl(url: String): Boolean {
         val trimmed = url.trim()
         if (trimmed.isEmpty()) return false
@@ -1209,6 +1222,8 @@ class PreferencesManager(context: Context) {
         private const val KEY_INTRO_ENABLED = "intro_enabled"
         private const val KEY_LAUNCH_ON_BOOT = "launch_on_boot"
         private const val KEY_CUSTOM_M3U_URLS = "custom_m3u_urls"
+        private const val KEY_PLAYLIST_PROFILES = "playlist_profiles_json"
+        private const val KEY_ACTIVE_PLAYLIST_PROFILE_ID = "active_playlist_profile_id"
         private const val KEY_CUSTOM_CHANNELS = "custom_channels"
         private const val KEY_VOD_PROGRESS_LIST = "vod_progress_list"
 

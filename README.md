@@ -1,14 +1,15 @@
-# CurlyPlay (`com.mytv.hyundai`) — v3.0.0
+# CurlyPlay (`com.mytv.hyundai`) — v3.1.0
 
 Lightweight, secure, minimalist Android TV IPTV & Radio player built strictly in Kotlin + XML Views and tuned for low-RAM (1–1.5 GB) 4K TVs such as the **Hyundai 50HY8800SMUHD** running AOSP Android 9.0.
 
-## Signed Release APK & Verified In-App Updates
+## Signed Release APK, Live Dashboard & Verified In-App Updates
 
 Every push to `main` builds a minified, privately signed Release APK (`gradle assembleRelease`) via GitHub Actions and atomically publishes both the APK and its SHA-256 verified update manifest:
 
 - **Direct Signed Release APK:** `https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk`
 - **SHA-256 Update Manifest:** `https://github.com/gmepar/CurlyPlay/releases/download/latest/update-manifest.json`
 - **Personal Lightweight EPG Feed:** `https://raw.githubusercontent.com/gmepar/CurlyPlay/main/epg.xml.gz`
+- **GitHub Pages Live Status Dashboard:** `https://gmepar.github.io/CurlyPlay/` (`docs/index.html`)
 
 ### Required GitHub Actions Secrets
 Configure these 4 secrets in **Repository Settings → Secrets and variables → Actions** (never commit keystores to Git):
@@ -16,6 +17,16 @@ Configure these 4 secrets in **Repository Settings → Secrets and variables →
 - `KEYSTORE_PASSWORD`
 - `KEY_ALIAS`
 - `KEY_PASSWORD`
+
+## Highlights in v3.1.0 (Phone PWA Remote 4.0, `curlyplay.local` mDNS, Multi-Playlist & Xtream Codes, VOD Queue + `.srt` Upload & GitHub Pages Status Dashboard)
+- **Permanent Zero-IP Local Discovery (`MdnsAdvertiser`)**: Advertises `_http._tcp.` (`"CurlyPlay"`) via `NsdManager` plus a lightweight defensive UDP multicast responder (`224.0.0.251:5353`, `WifiManager.MulticastLock` acquired only while Web Remote is running and released in `stop()` / `onDestroy()`) answering DNS A-records for `curlyplay.local` (TTL 60s), displayed right alongside the numeric LAN IP inside the QR Remote dialog (`http://curlyplay.local:8787`).
+- **Phone PWA Remote 4.0 (`WebRemoteServer`)**: Reorganized into 4 clean thumb-friendly mobile bottom tabs (`პულტი`, `არხები`, `EPG`, `მედია`) while preserving all v2.7.1 PIN/QR auth & rate-limiting protections:
+  - **D-Pad & Touch Swipe Trackpad**: Instant toggle between TV D-Pad buttons and a dark glass touch trackpad (swipe = D-pad arrows, tap = OK, 2-finger tap = Back, long-press = Menu) dispatching cleanly to both `MainActivity` and open TV dialogs (`SettingsHubController` / `MenuDialogs`).
+  - **Live TV Keyboard Typing (`POST /api/keyboard`)**: Type or paste directly from the phone keyboard into open TV input dialogs (Search, M3U URL) or trigger instant channel/EPG search when no dialog is open.
+  - **Full Phone EPG & 48h Schedule (`GET /api/epg/now`, `GET /api/epg/channel`)**: Browse live `"ახლა გადის"` feeds (`ყველა / კინო / დოკუმენტური / სპორტი`), expand `<desc>` annotations, inspect full 48-hour per-channel schedules, and tune the TV in 1 tap.
+- **Multi-Playlist & Xtream Codes API Profiles (`PlaylistProfileManager` + `XtreamClient`)**: Add extra M3U URLs or Xtream Codes accounts (Live + VOD streams, pure Kotlin `HttpURLConnection` + `org.json`, RAM-capped) alongside the untouched built-in 155-channel `channels.json`. Switch active profiles, toggle, or delete cleanly from Settings → `პლეერი და არხები` → `პლეილისტები და Xtream` or the Phone Remote (`GET/POST/DELETE /api/playlists`). Xtream credentials are stored locally only and are NEVER exported in plain-text backups or returned unmasked over HTTP.
+- **VOD Queue & `.srt` Subtitle Upload (`VodQueueManager` + Media3 `SubtitleConfiguration`)**: Queue up to 20 VOD URLs (`GET/POST/DELETE /api/vod/queue`) with automatic next-item playback on `Player.STATE_ENDED`, and upload UTF-8 `.srt` subtitle files (`<= 512 KB` via authenticated `POST /api/subtitle/upload`, safely stored in `cacheDir/subtitles/` and trimmed by `MemoryHygieneManager`) to attach onto new Cast/Queue streams or live onto the currently playing VOD via `DefaultDataSource.Factory` + `DefaultMediaSourceFactory`.
+- **GitHub Pages Live Status Dashboard (`scripts/generate_status_page.py` → `docs/index.html`)**: Automated dark Georgian status dashboard showing current version, 1-click APK download, KPI cards (155 channels, Online/Offline health, EPG coverage, last updated), live `health-status.json` sync, and searchable/filterable channel status table — automatically refreshed by `.github/workflows/health-check.yml` and `.github/workflows/update-epg.yml`.
 
 ## Highlights in v3.0.0 (UI De-Clutter, 2-Pane Settings Hub, Surface Themes, Recent Strip, Auto Top 15, Auto-Stall Guard & Catch-Up Timeshift)
 - **Categorized 2-Pane Settings Hub (`SettingsHubController` + `dialog_settings_hub.xml`)**: Replaced the long flat scrolling Settings menu with a spacious 2-pane floating hub (34% Left Category Rail with 5 monochrome-icon categories: `გამოსახულება და თემა`, `ხმა და სუბტიტრები`, `პლეერი და არხები`, `პულტი და მართვა`, `სისტემა` | 66% Right Options Pane showing only 3–8 clean rows with live in-place toggle/value updates and pinned credits footer).

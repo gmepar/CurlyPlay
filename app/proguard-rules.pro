@@ -25,6 +25,11 @@
 -keep class com.mytv.hyundai.data.HealthStatusManager { *; }
 -keep class com.mytv.hyundai.data.RecentChannelsManager { *; }
 -keep class com.mytv.hyundai.data.WatchStatsManager { *; }
+-keep class com.mytv.hyundai.data.PlaylistProfileManager { *; }
+-keep class com.mytv.hyundai.data.XtreamClient { *; }
+
+# Keep Wi-Fi Web Remote & mDNS discovery helpers
+-keep class com.mytv.hyundai.remote.** { *; }
 
 # Keep modular player/audio/network helpers
 -keep class com.mytv.hyundai.player.** { *; }

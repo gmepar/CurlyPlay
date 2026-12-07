@@ -37,11 +37,13 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -58,6 +60,7 @@ import com.mytv.hyundai.data.EpgManager
 import com.mytv.hyundai.data.HealthStatusManager
 import com.mytv.hyundai.data.LogoLoader
 import com.mytv.hyundai.data.MemoryHygieneManager
+import com.mytv.hyundai.data.PlaylistProfileManager
 import com.mytv.hyundai.data.PlaylistRepository
 import com.mytv.hyundai.data.PreferencesManager
 import com.mytv.hyundai.data.RecentChannelsManager
@@ -74,7 +77,9 @@ import com.mytv.hyundai.player.NetworkWatchdog
 import com.mytv.hyundai.player.NightAudioController
 import com.mytv.hyundai.player.PlayerConfigHelper
 import com.mytv.hyundai.player.RecallManager
+import com.mytv.hyundai.player.VodQueueManager
 import com.mytv.hyundai.player.VodResumeManager
+import com.mytv.hyundai.remote.MdnsAdvertiser
 import com.mytv.hyundai.remote.WebRemoteServer
 import com.mytv.hyundai.ui.AccentTheme
 import com.mytv.hyundai.ui.CategoryAdapter
@@ -93,6 +98,7 @@ import com.mytv.hyundai.ui.TvFocusAnimator
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -227,6 +233,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var introOverlay: CurlyPlayIntroView
 
     private lateinit var preferencesManager: PreferencesManager
+    private lateinit var playlistProfileManager: PlaylistProfileManager
+    private lateinit var vodQueueManager: VodQueueManager
     private lateinit var recentChannelsManager: RecentChannelsManager
     private lateinit var watchStatsManager: WatchStatsManager
     private lateinit var logoLoader: LogoLoader
@@ -249,6 +257,7 @@ class MainActivity : AppCompatActivity() {
     private val playlistRepository = PlaylistRepository()
     private val epgManager = EpgManager()
     private var webRemoteServer: WebRemoteServer? = null
+    private var mdnsAdvertiser: MdnsAdvertiser? = null
     private var introMediaPlayer: MediaPlayer? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -291,6 +300,11 @@ class MainActivity : AppCompatActivity() {
     private var pendingVodResumePositionMs: Long = 0L
     private var vodResumeAppliedForUrl: String? = null
     private var archiveTitle: String? = null
+    @Volatile
+    private var activeCustomSubtitleFile: File? = null
+    @Volatile
+    private var activeCustomSubtitleLabel: String? = null
+    private var pendingSubtitleResumePosMs: Long = 0L
 
     private var currentResolutionBadge: String? = null
     private var currentAudioBadge: String? = null
@@ -489,7 +503,15 @@ class MainActivity : AppCompatActivity() {
                             durationMs = p.duration,
                             isArchiveMode = isArchiveMode
                         )
-                        if (isCurrentPlaybackVod &&
+                        if (pendingSubtitleResumePosMs > 0L) {
+                            val subPos = pendingSubtitleResumePosMs
+                            pendingSubtitleResumePosMs = 0L
+                            pendingVodResumeUrl = null
+                            pendingVodResumePositionMs = 0L
+                            if (p.isCurrentMediaItemSeekable) {
+                                p.seekTo(subPos)
+                            }
+                        } else if (isCurrentPlaybackVod &&
                             pendingVodResumeUrl == activeStreamUrl &&
                             pendingVodResumePositionMs > 0L &&
                             vodResumeAppliedForUrl != activeStreamUrl
@@ -532,6 +554,17 @@ class MainActivity : AppCompatActivity() {
                     updateKeepScreenOn(false)
                     if (isArchiveMode) {
                         returnToLive()
+                    } else if (isCastMode || isCurrentPlaybackVod) {
+                        val nextQueued = vodQueueManager.popNext()
+                        if (nextQueued != null) {
+                            playCastStream(
+                                url = nextQueued.url,
+                                title = nextQueued.title,
+                                subtitleFileName = nextQueued.subtitleFileName,
+                                subtitleDisplayName = nextQueued.subtitleDisplayName,
+                                bannerOverride = getString(R.string.msg_vod_queue_next, nextQueued.title)
+                            )
+                        }
                     }
                 }
                 Player.STATE_IDLE -> {
@@ -700,6 +733,7 @@ class MainActivity : AppCompatActivity() {
             root.put("audioOnly", isAmbientMode)
             root.put("source", if (isUsingBackupSnapshot) "backup" else "primary")
             root.put("audioBoostDb", preferencesManager.getEffectiveAudioBoostDb(cur?.url))
+            root.put("subtitleActive", activeCustomSubtitleLabel.orEmpty())
 
             val isMuted = try {
                 audioManager.isStreamMute(AudioManager.STREAM_MUSIC) ||
@@ -811,6 +845,13 @@ class MainActivity : AppCompatActivity() {
                         exitAmbientModeIfActive()
                         openOnNowDialog()
                     }
+                    "dpad_up" -> dispatchRemoteNavKey(KeyEvent.KEYCODE_DPAD_UP)
+                    "dpad_down" -> dispatchRemoteNavKey(KeyEvent.KEYCODE_DPAD_DOWN)
+                    "dpad_left" -> dispatchRemoteNavKey(KeyEvent.KEYCODE_DPAD_LEFT)
+                    "dpad_right" -> dispatchRemoteNavKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+                    "dpad_ok" -> dispatchRemoteNavKey(KeyEvent.KEYCODE_DPAD_CENTER)
+                    "dpad_back" -> dispatchRemoteNavKey(KeyEvent.KEYCODE_BACK)
+                    "dpad_menu", "dpad_long_ok" -> dispatchRemoteNavKey(KeyEvent.KEYCODE_MENU)
                 }
             }
         }
@@ -830,7 +871,12 @@ class MainActivity : AppCompatActivity() {
             return true
         }
 
-        override fun onCastStreamUrl(url: String, title: String?): Boolean {
+        override fun onCastStreamUrl(
+            url: String,
+            title: String?,
+            subtitleFileName: String?,
+            subtitleDisplayName: String?
+        ): Boolean {
             if (!WebRemoteServer.isSafeExternalStreamUrl(url)) return false
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
@@ -838,7 +884,7 @@ class MainActivity : AppCompatActivity() {
                 closeDrawer()
                 hideDvrOverlay()
                 cancelPendingZap()
-                playCastStream(url, title)
+                playCastStream(url, title, subtitleFileName, subtitleDisplayName)
             }
             return true
         }
@@ -972,6 +1018,244 @@ class MainActivity : AppCompatActivity() {
             return handleVoiceQuery(query, lang)
         }
 
+        override fun onKeyboardInput(text: String, submit: Boolean): JSONObject {
+            val hasOpenInput = MenuDialogs.getActiveInputEditText() != null
+            if (hasOpenInput) {
+                mainHandler.post {
+                    if (isFinishing || isDestroyed) return@post
+                    MenuDialogs.applyRemoteKeyboardInput(text, submit)
+                }
+                return JSONObject()
+                    .put("ok", true)
+                    .put("mode", "input")
+                    .put("message", if (submit) "ტექსტი გაიგზავნა TV-ის ველში" else "იწერება TV-ის ველში...")
+            }
+            if (!submit) {
+                return JSONObject()
+                    .put("ok", true)
+                    .put("mode", "standby")
+                    .put("message", "დააჭირეთ „გაგზავნა“ არხის ან გადაცემის მოსაძებნად")
+            }
+            if (text.isBlank()) {
+                return JSONObject()
+                    .put("ok", false)
+                    .put("mode", "empty")
+                    .put("message", "ტექსტი ცარიელია")
+            }
+            val result = handleVoiceQuery(text, "ka-GE")
+            return result.put("mode", "search")
+        }
+
+        override fun buildEpgNowJson(categoryFilter: String): JSONObject {
+            val nowMs = System.currentTimeMillis()
+            val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+            val snapshot = visibleChannels
+            val livePairs = epgManager.getLivePrograms(snapshot, nowMs)
+            val targetBucket = when (categoryFilter) {
+                "movies" -> MenuDialogs.ON_NOW_MOVIES
+                "docs" -> MenuDialogs.ON_NOW_DOCS
+                "sports" -> MenuDialogs.ON_NOW_SPORTS
+                else -> 0
+            }
+            val items = JSONArray()
+            for ((ch, prog) in livePairs) {
+                if (targetBucket != 0 && MenuDialogs.classifyOnNowBucket(ch, prog) != targetBucket) {
+                    continue
+                }
+                val dur = (prog.endMs - prog.startMs).coerceAtLeast(1L)
+                val elapsed = (nowMs - prog.startMs).coerceIn(0L, dur)
+                val progress = ((elapsed * 100L) / dur).toInt()
+                items.put(
+                    JSONObject()
+                        .put("channelName", ch.name)
+                        .put("category", ch.category)
+                        .put("url", ch.url)
+                        .put("epgId", ch.epgId.orEmpty())
+                        .put("title", prog.title)
+                        .put("desc", prog.description)
+                        .put("start", fmt.format(Date(prog.startMs)))
+                        .put("end", fmt.format(Date(prog.endMs)))
+                        .put("startMs", prog.startMs)
+                        .put("endMs", prog.endMs)
+                        .put("progress", progress)
+                )
+            }
+            return JSONObject()
+                .put("ok", true)
+                .put("category", categoryFilter)
+                .put("count", items.length())
+                .put("items", items)
+        }
+
+        override fun buildEpgChannelJson(channelIdOrUrl: String): JSONObject {
+            val nowMs = System.currentTimeMillis()
+            val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+            val snapshot = visibleChannels
+            val channel = snapshot.firstOrNull {
+                it.url == channelIdOrUrl ||
+                    it.epgId.equals(channelIdOrUrl, ignoreCase = true) ||
+                    it.name.equals(channelIdOrUrl, ignoreCase = true)
+            } ?: rawAllChannels.firstOrNull {
+                it.url == channelIdOrUrl ||
+                    it.epgId.equals(channelIdOrUrl, ignoreCase = true) ||
+                    it.name.equals(channelIdOrUrl, ignoreCase = true)
+            }
+            val epgKey = channel?.epgId ?: channelIdOrUrl
+            val entries = epgManager.getChannelSchedule48h(
+                epgId = epgKey,
+                todayLabel = "დღეს",
+                tomorrowLabel = "ხვალ",
+                nowMs = nowMs
+            )
+            val programsArr = JSONArray()
+            var currentDayLabel = "დღეს"
+            for (entry in entries) {
+                if (entry.isHeader) {
+                    currentDayLabel = entry.headerTitle
+                    continue
+                }
+                val prog = entry.program ?: continue
+                val dur = (prog.endMs - prog.startMs).coerceAtLeast(1L)
+                val elapsed = (nowMs - prog.startMs).coerceIn(0L, dur)
+                val progress = if (entry.isLive) ((elapsed * 100L) / dur).toInt() else 0
+                programsArr.put(
+                    JSONObject()
+                        .put("title", prog.title)
+                        .put("desc", prog.description)
+                        .put("start", fmt.format(Date(prog.startMs)))
+                        .put("end", fmt.format(Date(prog.endMs)))
+                        .put("startMs", prog.startMs)
+                        .put("endMs", prog.endMs)
+                        .put("dateLabel", currentDayLabel)
+                        .put("isLive", entry.isLive)
+                        .put("progress", progress)
+                )
+            }
+            return JSONObject()
+                .put("ok", true)
+                .put("channelName", channel?.name.orEmpty())
+                .put("channelUrl", channel?.url.orEmpty())
+                .put("category", channel?.category.orEmpty())
+                .put("programs", programsArr)
+        }
+
+        override fun buildPlaylistsJson(): JSONObject {
+            return playlistProfileManager.toSafeJsonObject()
+        }
+
+        override fun onAddPlaylistProfile(
+            name: String,
+            type: String,
+            url: String,
+            username: String,
+            password: String
+        ): JSONObject {
+            val added = when (type) {
+                PlaylistProfileManager.TYPE_XTREAM ->
+                    playlistProfileManager.addXtreamProfile(name, url, username, password)
+                else ->
+                    playlistProfileManager.addM3uProfile(name, url)
+            } ?: return JSONObject()
+                .put("ok", false)
+                .put("message", "პროფილის დამატება ვერ მოხერხდა — შეამოწმეთ მონაცემები")
+
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                loadPlaylist(isManualRefresh = true)
+            }
+            return playlistProfileManager.toSafeJsonObject()
+                .put("message", "დაემატა: ${added.name} — სია ახლდება")
+        }
+
+        override fun onPlaylistAction(id: String, action: String): JSONObject {
+            when (action) {
+                "activate" -> {
+                    val target = if (id == "all") PlaylistProfileManager.ACTIVE_ALL else id
+                    playlistProfileManager.setActiveProfileId(target)
+                }
+                "toggle" -> {
+                    if (!playlistProfileManager.toggleProfileEnabled(id)) {
+                        return JSONObject().put("ok", false).put("message", "პროფილი ვერ მოიძებნა")
+                    }
+                }
+                "delete" -> {
+                    if (!playlistProfileManager.deleteProfile(id)) {
+                        return JSONObject().put("ok", false).put("message", "პროფილი ვერ მოიძებნა")
+                    }
+                }
+                else -> return JSONObject().put("ok", false).put("message", "უცნობი მოქმედება")
+            }
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                loadPlaylist(isManualRefresh = true)
+            }
+            return playlistProfileManager.toSafeJsonObject()
+                .put("message", "პლეილისტი განახლდა")
+        }
+
+        override fun buildVodQueueJson(): JSONObject {
+            return vodQueueManager.toJsonObject()
+        }
+
+        override fun onAddVodQueueItem(
+            url: String,
+            title: String?,
+            subtitleFileName: String?,
+            subtitleDisplayName: String?,
+            playNow: Boolean
+        ): JSONObject {
+            if (!WebRemoteServer.isSafeExternalStreamUrl(url)) {
+                return JSONObject().put("ok", false).put("message", "არასწორი ან დაბლოკილი URL")
+            }
+            if (playNow) {
+                onCastStreamUrl(url, title, subtitleFileName, subtitleDisplayName)
+                return vodQueueManager.toJsonObject().put("message", "გაეშვა TV-ზე")
+            }
+            val added = vodQueueManager.addItem(url, title, subtitleFileName, subtitleDisplayName)
+                ?: return JSONObject()
+                    .put("ok", false)
+                    .put("message", "VOD რიგი სავსეა (მაქს. 20) ან URL არასწორია")
+            return vodQueueManager.toJsonObject().put("message", "დაემატა რიგში: ${added.title}")
+        }
+
+        override fun onDeleteVodQueueItem(id: String?): JSONObject {
+            if (id.isNullOrBlank() || id == "all") {
+                vodQueueManager.clear()
+            } else {
+                vodQueueManager.removeItem(id)
+            }
+            return vodQueueManager.toJsonObject()
+        }
+
+        override fun onUploadSubtitleSrt(
+            fileName: String,
+            contentBytes: ByteArray,
+            attachCurrent: Boolean
+        ): JSONObject {
+            val saved = vodQueueManager.saveUploadedSubtitleSrt(fileName, contentBytes)
+                ?: return JSONObject()
+                    .put("ok", false)
+                    .put("message", "არასწორი .srt ფაილი (მხოლოდ UTF-8 .srt, მაქს. 512 KB)")
+            val (safeFileName, displayName) = saved
+            val resolvedFile = vodQueueManager.resolveSubtitleFile(safeFileName)
+            if (attachCurrent && resolvedFile != null) {
+                mainHandler.post {
+                    if (isFinishing || isDestroyed) return@post
+                    attachSubtitleToCurrentPlayback(resolvedFile, displayName)
+                }
+            }
+            return JSONObject()
+                .put("ok", true)
+                .put("fileName", safeFileName)
+                .put("displayName", displayName)
+                .put("attached", attachCurrent && resolvedFile != null)
+                .put(
+                    "message",
+                    if (attachCurrent) getString(R.string.msg_subtitle_attached, displayName)
+                    else "სუბტიტრი აიტვირთა: $displayName"
+                )
+        }
+
         override fun getLastCrashReport(): String? {
             return CrashGuard.getLastCrash(this@MainActivity)
         }
@@ -983,6 +1267,8 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         preferencesManager = PreferencesManager(this)
+        playlistProfileManager = PlaylistProfileManager(preferencesManager)
+        vodQueueManager = VodQueueManager(this)
         recentChannelsManager = RecentChannelsManager(preferencesManager)
         watchStatsManager = WatchStatsManager(preferencesManager)
         vodResumeManager = VodResumeManager(preferencesManager)
@@ -1143,6 +1429,8 @@ class MainActivity : AppCompatActivity() {
         releaseIntroSound()
         introOverlay.stopAnimations()
         eqAmbientWave.stop()
+        mdnsAdvertiser?.stop()
+        mdnsAdvertiser = null
         webRemoteServer?.stop()
         webRemoteServer = null
         releaseAudioBoost()
@@ -1925,8 +2213,13 @@ class MainActivity : AppCompatActivity() {
                 webRemoteServer = WebRemoteServer(webRemoteController)
             }
             webRemoteServer?.start()
+            if (mdnsAdvertiser == null) {
+                mdnsAdvertiser = MdnsAdvertiser(this, WebRemoteServer.DEFAULT_PORT)
+            }
+            mdnsAdvertiser?.start()
         } else {
             webRemoteServer?.stop()
+            mdnsAdvertiser?.stop()
         }
     }
 
@@ -3154,12 +3447,16 @@ class MainActivity : AppCompatActivity() {
         val requestUrl = "$PLAYLIST_URL?t=${System.currentTimeMillis()}"
         val customM3uUrls = preferencesManager.getCustomM3uUrls()
         val customChannels = preferencesManager.getCustomChannels()
+        val extraProfiles = playlistProfileManager.getProfiles()
+        val activeProfileId = playlistProfileManager.getActiveProfileId()
 
         networkExecutor.execute {
             val result = playlistRepository.fetchPlaylistBundle(
                 primaryJsonUrl = requestUrl,
                 userM3uUrls = customM3uUrls,
-                customChannels = customChannels
+                customChannels = customChannels,
+                extraProfiles = extraProfiles,
+                activeProfileId = activeProfileId
             )
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
@@ -3294,6 +3591,9 @@ class MainActivity : AppCompatActivity() {
         isCastMode = false
         isCurrentPlaybackVod = vodResumeManager.isLikelyVodUrl(channel.url)
         archiveTitle = null
+        activeCustomSubtitleFile = null
+        activeCustomSubtitleLabel = null
+        pendingSubtitleResumePosMs = 0L
         currentResolutionBadge = null
         currentAudioBadge = null
         retryCount = 0
@@ -3331,7 +3631,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun playCastStream(url: String, title: String?) {
+    private fun playCastStream(
+        url: String,
+        title: String?,
+        subtitleFileName: String? = null,
+        subtitleDisplayName: String? = null,
+        bannerOverride: String? = null
+    ) {
         saveActiveVodProgressIfNeeded()
         val prev = currentChannel
         if (prev != null && !isCastMode) {
@@ -3344,6 +3650,15 @@ class MainActivity : AppCompatActivity() {
             category = getString(R.string.epg_tag_cast),
             url = url
         )
+
+        val resolvedSub = vodQueueManager.resolveSubtitleFile(subtitleFileName)
+        activeCustomSubtitleFile = resolvedSub
+        activeCustomSubtitleLabel = if (resolvedSub != null) {
+            subtitleDisplayName?.takeIf { it.isNotBlank() } ?: resolvedSub.name
+        } else {
+            null
+        }
+        pendingSubtitleResumePosMs = 0L
 
         currentChannel = tempChannel
         autoStallGuard.resetForChannel(null)
@@ -3365,16 +3680,60 @@ class MainActivity : AppCompatActivity() {
         channelAdapter.setPlayingUrl(null)
         playerConfigHelper.resetChannelTrackState()
         applyTrackParameters(clearAudioOverride = true)
+        if (resolvedSub != null) {
+            trackSelector?.let { sel ->
+                sel.parameters = sel.buildUponParameters()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .build()
+            }
+        }
         applyAspectRatioMode(preferencesManager.getEffectiveAspectRatioMode(tempChannel.url))
         applyChannelAudioSettings(tempChannel.url)
         showSwitchFadeVeil()
         prepareUrl(tempChannel, url)
 
         showBannerMessage(
-            message = getString(R.string.msg_cast_playing, displayTitle),
+            message = bannerOverride ?: getString(R.string.msg_cast_playing, displayTitle),
             isError = false,
             autoHideMs = bannerAutoHideMs()
         )
+    }
+
+    private fun attachSubtitleToCurrentPlayback(subFile: File, displayName: String) {
+        if (isFinishing || isDestroyed) return
+        val channel = currentChannel ?: return
+        val url = activeStreamUrl.ifEmpty { channel.url }
+        if (url.isEmpty()) return
+        val resumePos = exoPlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L
+        activeCustomSubtitleFile = subFile
+        activeCustomSubtitleLabel = displayName
+        pendingSubtitleResumePosMs = if (isCurrentPlaybackVod || isCastMode) resumePos else 0L
+        trackSelector?.let { sel ->
+            sel.parameters = sel.buildUponParameters()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .build()
+        }
+        prepareUrl(channel, url)
+        showBannerMessage(
+            message = getString(R.string.msg_subtitle_attached, displayName),
+            isError = false,
+            autoHideMs = bannerAutoHideMs()
+        )
+    }
+
+    private fun dispatchRemoteNavKey(keyCode: Int) {
+        exitAmbientModeIfActive()
+        if (MenuDialogs.dispatchKeyToActiveDialog(keyCode)) {
+            return
+        }
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            handleBackAction()
+            return
+        }
+        val down = KeyEvent(KeyEvent.ACTION_DOWN, keyCode)
+        val up = KeyEvent(KeyEvent.ACTION_UP, keyCode)
+        dispatchKeyEvent(down)
+        dispatchKeyEvent(up)
     }
 
     private fun playArchiveStream(channel: Channel, archiveUrl: String, programTitle: String) {
@@ -3388,6 +3747,9 @@ class MainActivity : AppCompatActivity() {
         isCastMode = false
         isCurrentPlaybackVod = false
         archiveTitle = programTitle
+        activeCustomSubtitleFile = null
+        activeCustomSubtitleLabel = null
+        pendingSubtitleResumePosMs = 0L
         retryCount = 0
         isRetryPending = false
         hasTerminalPlaybackError = false
@@ -3468,9 +3830,23 @@ class MainActivity : AppCompatActivity() {
                         .build()
                 )
             }
+            val customSubFile = activeCustomSubtitleFile?.takeIf { it.exists() && it.isFile }
+            if (customSubFile != null) {
+                val subConfig = MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(customSubFile))
+                    .setMimeType(MimeTypes.APPLICATION_SUBRIP)
+                    .setLanguage("ka")
+                    .setLabel(activeCustomSubtitleLabel ?: customSubFile.name)
+                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                    .build()
+                mediaItemBuilder.setSubtitleConfigurations(listOf(subConfig))
+            }
             val mediaItem = mediaItemBuilder.build()
 
-            val mediaSource = if (isHls) {
+            val mediaSource = if (customSubFile != null) {
+                val mixedDataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
+                DefaultMediaSourceFactory(mixedDataSourceFactory)
+                    .createMediaSource(mediaItem)
+            } else if (isHls) {
                 HlsMediaSource.Factory(httpDataSourceFactory)
                     .setAllowChunklessPreparation(true)
                     .createMediaSource(mediaItem)
@@ -4268,6 +4644,12 @@ class MainActivity : AppCompatActivity() {
                             }
                             settingsHubController?.refreshLive()
                         }
+                    ),
+                    SettingsHubController.SettingsOption(
+                        title = getString(R.string.settings_playlists_xtream),
+                        iconRes = R.drawable.ic_playlist,
+                        value = activePlaylistShortLabel(),
+                        onClick = { openPlaylistsManagerDialog() }
                     ),
                     SettingsHubController.SettingsOption(
                         title = getString(R.string.settings_refresh_playlist),
@@ -5516,6 +5898,190 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun activePlaylistShortLabel(): String {
+        val activeId = playlistProfileManager.getActiveProfileId()
+        val profiles = playlistProfileManager.getProfiles()
+        return when (activeId) {
+            PlaylistProfileManager.ACTIVE_PRIMARY -> getString(R.string.playlists_mode_primary)
+            PlaylistProfileManager.ACTIVE_ALL -> {
+                val enabledCount = profiles.count { it.enabled }
+                if (enabledCount > 0) "${getString(R.string.playlists_mode_all)} (+$enabledCount)"
+                else getString(R.string.playlists_mode_primary)
+            }
+            else -> profiles.firstOrNull { it.id == activeId }?.name ?: getString(R.string.playlists_mode_all)
+        }
+    }
+
+    private fun openPlaylistsManagerDialog() {
+        val activeId = playlistProfileManager.getActiveProfileId()
+        val profiles = playlistProfileManager.getProfiles()
+        val options = ArrayList<MenuDialogs.MenuOption>()
+
+        options.add(
+            MenuDialogs.MenuOption(
+                title = getString(R.string.playlists_header_active),
+                isHeader = true
+            )
+        )
+        options.add(
+            MenuDialogs.MenuOption(
+                title = getString(R.string.playlists_mode_all),
+                iconRes = if (activeId == PlaylistProfileManager.ACTIVE_ALL) R.drawable.ic_check else 0,
+                isSelected = activeId == PlaylistProfileManager.ACTIVE_ALL,
+                onClick = {
+                    playlistProfileManager.setActiveProfileId(PlaylistProfileManager.ACTIVE_ALL)
+                    settingsHubController?.refreshLive()
+                    showBannerMessage(
+                        message = getString(R.string.playlists_switched_msg, getString(R.string.playlists_mode_all)),
+                        isError = false,
+                        autoHideMs = bannerAutoHideMs()
+                    )
+                    loadPlaylist(isManualRefresh = true)
+                }
+            )
+        )
+        options.add(
+            MenuDialogs.MenuOption(
+                title = getString(R.string.playlists_mode_primary),
+                iconRes = if (activeId == PlaylistProfileManager.ACTIVE_PRIMARY) R.drawable.ic_check else 0,
+                isSelected = activeId == PlaylistProfileManager.ACTIVE_PRIMARY,
+                onClick = {
+                    playlistProfileManager.setActiveProfileId(PlaylistProfileManager.ACTIVE_PRIMARY)
+                    settingsHubController?.refreshLive()
+                    showBannerMessage(
+                        message = getString(R.string.playlists_switched_msg, getString(R.string.playlists_mode_primary)),
+                        isError = false,
+                        autoHideMs = bannerAutoHideMs()
+                    )
+                    loadPlaylist(isManualRefresh = true)
+                }
+            )
+        )
+
+        if (profiles.isNotEmpty()) {
+            options.add(
+                MenuDialogs.MenuOption(
+                    title = getString(R.string.playlists_header_manage),
+                    isHeader = true
+                )
+            )
+            for (profile in profiles) {
+                val typeTag = if (profile.type == PlaylistProfileManager.TYPE_XTREAM) "Xtream" else "M3U"
+                val stateTag = when {
+                    activeId == profile.id -> "$typeTag · ${getString(R.string.state_on)}"
+                    profile.enabled -> typeTag
+                    else -> "$typeTag · ${getString(R.string.state_off)}"
+                }
+                options.add(
+                    MenuDialogs.MenuOption(
+                        title = profile.name,
+                        value = stateTag,
+                        iconRes = if (activeId == profile.id) R.drawable.ic_check else R.drawable.ic_playlist,
+                        isSelected = activeId == profile.id,
+                        onClick = { openPlaylistProfileActionsDialog(profile) }
+                    )
+                )
+            }
+        }
+
+        options.add(
+            MenuDialogs.MenuOption(
+                title = getString(R.string.playlists_add_m3u),
+                iconRes = R.drawable.ic_playlist,
+                onClick = {
+                    MenuDialogs.showM3uInputDialog(this, accentColor = currentAccentColor) { url ->
+                        if (WebRemoteServer.isSafeExternalStreamUrl(url)) {
+                            val label = Uri.parse(url).host?.take(28)?.ifEmpty { "M3U" } ?: "M3U"
+                            val added = playlistProfileManager.addM3uProfile(label, url)
+                            if (added != null) {
+                                settingsHubController?.refreshLive()
+                                showBannerMessage(
+                                    message = getString(R.string.m3u_added_msg),
+                                    isError = false,
+                                    autoHideMs = bannerAutoHideMs()
+                                )
+                                loadPlaylist(isManualRefresh = true)
+                            }
+                        } else if (url.isNotEmpty()) {
+                            showBannerMessage(
+                                message = getString(R.string.m3u_invalid_url),
+                                isError = true,
+                                autoHideMs = bannerAutoHideMs()
+                            )
+                        }
+                    }
+                }
+            )
+        )
+
+        options.add(
+            MenuDialogs.MenuOption(
+                title = getString(R.string.playlists_add_hint_phone),
+                isHeader = true
+            )
+        )
+
+        MenuDialogs.showListMenu(
+            activity = this,
+            title = getString(R.string.playlists_title),
+            titleIconRes = R.drawable.ic_playlist,
+            accentColor = currentAccentColor,
+            options = options
+        )
+    }
+
+    private fun openPlaylistProfileActionsDialog(profile: PlaylistProfileManager.PlaylistProfile) {
+        val actions = listOf(
+            MenuDialogs.MenuOption(
+                title = getString(R.string.playlists_action_activate),
+                iconRes = R.drawable.ic_check,
+                isSelected = playlistProfileManager.getActiveProfileId() == profile.id,
+                onClick = {
+                    playlistProfileManager.setActiveProfileId(profile.id)
+                    settingsHubController?.refreshLive()
+                    showBannerMessage(
+                        message = getString(R.string.playlists_switched_msg, profile.name),
+                        isError = false,
+                        autoHideMs = bannerAutoHideMs()
+                    )
+                    loadPlaylist(isManualRefresh = true)
+                }
+            ),
+            MenuDialogs.MenuOption(
+                title = if (profile.enabled) getString(R.string.playlists_action_toggle_off)
+                else getString(R.string.playlists_action_toggle_on),
+                iconRes = R.drawable.ic_playlist,
+                onClick = {
+                    playlistProfileManager.toggleProfileEnabled(profile.id)
+                    settingsHubController?.refreshLive()
+                    loadPlaylist(isManualRefresh = true)
+                }
+            ),
+            MenuDialogs.MenuOption(
+                title = getString(R.string.playlists_action_delete),
+                iconRes = R.drawable.ic_close,
+                isDestructive = true,
+                onClick = {
+                    playlistProfileManager.deleteProfile(profile.id)
+                    settingsHubController?.refreshLive()
+                    showBannerMessage(
+                        message = getString(R.string.playlists_deleted_msg),
+                        isError = false,
+                        autoHideMs = bannerAutoHideMs()
+                    )
+                    loadPlaylist(isManualRefresh = true)
+                }
+            )
+        )
+        MenuDialogs.showListMenu(
+            activity = this,
+            title = profile.name,
+            titleIconRes = R.drawable.ic_playlist,
+            accentColor = currentAccentColor,
+            options = actions
+        )
+    }
+
     private fun openHiddenSystemSettings() {
         val opened = updateManager.openHiddenInstallSettings(this)
         if (!opened) {
@@ -5894,7 +6460,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PLAYLIST_URL =
             "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/channels.json"
-        private const val DEFAULT_USER_AGENT = "CurlyPlay/3.0 (Android TV; ExoPlayer)"
+        private const val DEFAULT_USER_AGENT = "CurlyPlay/3.1 (Android TV; ExoPlayer)"
         private const val REQ_WRITE_EXTERNAL_STORAGE = 2001
 
         private const val HTTP_CONNECT_TIMEOUT_MS = 6_000

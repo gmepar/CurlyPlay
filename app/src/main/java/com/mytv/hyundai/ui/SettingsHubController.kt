@@ -193,6 +193,7 @@ class SettingsHubController(
 
         dialog.setContentView(root)
         dialog.window?.setLayout(dialogW, dialogH)
+        MenuDialogs.registerActiveDialog(dialog)
         dialog.show()
         TvFocusAnimator.animateDialogEnter(root)
         focusCategoryRow(activeCategoryIndex)

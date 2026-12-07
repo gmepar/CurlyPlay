@@ -28,14 +28,23 @@ jobs:
       - name: Generate lightweight personal epg.xml.gz
         run: python3 scripts/build_personal_epg.py --channels channels.json --output epg.xml.gz
 
-      - name: Commit updated epg.xml.gz if changed
+      - name: Refresh GitHub Pages live status dashboard
         run: |
-          if [ -n "$(git status --porcelain epg.xml.gz)" ]; then
+          python3 scripts/generate_status_page.py \
+            --channels channels.json \
+            --version version.json \
+            --health health-status.json \
+            --epg epg.xml.gz \
+            --output docs/index.html
+
+      - name: Commit updated epg.xml.gz and docs/index.html if changed
+        run: |
+          if [ -n "$(git status --porcelain epg.xml.gz docs/index.html)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add epg.xml.gz
-            git commit -m "chore(epg): update personal epg.xml.gz [skip ci]"
+            git add epg.xml.gz docs/index.html
+            git commit -m "chore(epg): update personal epg.xml.gz and status dashboard [skip ci]"
             git push
           else
-            echo "epg.xml.gz unchanged; nothing to commit."
+            echo "epg.xml.gz and docs/index.html unchanged; nothing to commit."
           fi

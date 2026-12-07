@@ -25,7 +25,9 @@ class PlaylistRepository {
     fun fetchPlaylistBundle(
         primaryJsonUrl: String,
         userM3uUrls: List<String>,
-        customChannels: List<Channel> = emptyList()
+        customChannels: List<Channel> = emptyList(),
+        extraProfiles: List<PlaylistProfileManager.PlaylistProfile> = emptyList(),
+        activeProfileId: String = PlaylistProfileManager.ACTIVE_ALL
     ): FetchResult {
         val mergedChannels = ArrayList<Channel>()
         val seenUrls = HashSet<String>()
@@ -33,29 +35,73 @@ class PlaylistRepository {
         val allM3uUrls = LinkedHashSet<String>()
         var anyNetworkSuccess = false
 
+        val includePrimary = activeProfileId == PlaylistProfileManager.ACTIVE_ALL ||
+            activeProfileId == PlaylistProfileManager.ACTIVE_PRIMARY
+
         val primaryBody = fetchText(primaryJsonUrl)
         if (primaryBody != null) {
             try {
                 val parsed = parseChannelsJson(primaryBody)
-                if (parsed.channels.isNotEmpty() || parsed.m3uUrls.isNotEmpty()) {
-                    anyNetworkSuccess = true
-                }
-                for (ch in parsed.channels) {
-                    if (seenUrls.add(ch.url)) {
-                        mergedChannels.add(ch)
-                    }
-                }
                 epgUrls.addAll(parsed.epgUrls)
-                allM3uUrls.addAll(parsed.m3uUrls)
+                if (includePrimary) {
+                    if (parsed.channels.isNotEmpty() || parsed.m3uUrls.isNotEmpty()) {
+                        anyNetworkSuccess = true
+                    }
+                    for (ch in parsed.channels) {
+                        if (seenUrls.add(ch.url)) {
+                            mergedChannels.add(ch)
+                        }
+                    }
+                    allM3uUrls.addAll(parsed.m3uUrls)
+                }
             } catch (_: Exception) {
                 // Fall through cleanly
             }
         }
 
-        for (userUrl in userM3uUrls) {
-            val trimmed = userUrl.trim()
-            if (trimmed.isNotEmpty()) {
-                allM3uUrls.add(trimmed)
+        if (activeProfileId == PlaylistProfileManager.ACTIVE_ALL) {
+            for (userUrl in userM3uUrls) {
+                val trimmed = userUrl.trim()
+                if (trimmed.isNotEmpty()) {
+                    allM3uUrls.add(trimmed)
+                }
+            }
+        }
+
+        val profilesToFetch = when (activeProfileId) {
+            PlaylistProfileManager.ACTIVE_PRIMARY -> emptyList()
+            PlaylistProfileManager.ACTIVE_ALL -> extraProfiles.filter { it.enabled }
+            else -> extraProfiles.filter { it.id == activeProfileId }
+        }
+
+        val xtreamClient = XtreamClient()
+        for (profile in profilesToFetch) {
+            when (profile.type) {
+                PlaylistProfileManager.TYPE_M3U -> {
+                    val m3uBody = fetchText(profile.url) ?: continue
+                    val m3uChannels = parseM3u(m3uBody)
+                    if (m3uChannels.isNotEmpty()) {
+                        anyNetworkSuccess = true
+                        for (ch in m3uChannels) {
+                            if (seenUrls.add(ch.url)) {
+                                mergedChannels.add(
+                                    ch.copy(category = "${profile.name} · ${ch.category}")
+                                )
+                            }
+                        }
+                    }
+                }
+                PlaylistProfileManager.TYPE_XTREAM -> {
+                    val xtChannels = xtreamClient.fetchProfileChannels(profile)
+                    if (xtChannels.isNotEmpty()) {
+                        anyNetworkSuccess = true
+                        for (ch in xtChannels) {
+                            if (seenUrls.add(ch.url)) {
+                                mergedChannels.add(ch)
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -72,9 +118,11 @@ class PlaylistRepository {
             }
         }
 
-        for (custom in customChannels) {
-            if (seenUrls.add(custom.url)) {
-                mergedChannels.add(custom)
+        if (includePrimary) {
+            for (custom in customChannels) {
+                if (seenUrls.add(custom.url)) {
+                    mergedChannels.add(custom)
+                }
             }
         }
 
@@ -97,7 +145,7 @@ class PlaylistRepository {
                 instanceFollowRedirects = true
                 setRequestProperty("Cache-Control", "no-cache, no-store")
                 setRequestProperty("Pragma", "no-cache")
-                setRequestProperty("User-Agent", "CurlyPlay/2.1 (Android TV)")
+                setRequestProperty("User-Agent", "CurlyPlay/3.1 (Android TV)")
             }
 
             if (connection.responseCode !in 200..299) {

@@ -1,6 +1,6 @@
 {
-  "versionCode": 16,
-  "versionName": "3.0.0",
+  "versionCode": 17,
+  "versionName": "3.1.0",
   "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
-  "notes": "CurlyPlay 3.0.0: გასუფთავებული TV ინტერფეისი და 2-პანელიანი პარამეტრების ჰაბი, 3 პრემიუმ UI თემა და სწრაფი 0.4წმ სპლეში, ბოლო არხების ზოლი (↑), ავტომატური ხშირად ნანახი (Top 15), ავტო-დაცვა გაჭედვაზე და Catch-Up / Timeshift ზუსტი გადახვევა"
+  "notes": "CurlyPlay 3.1.0: Phone PWA პულტი 4.0 (სრული ტელეფონის EPG და 48-სთ განრიგი, სენსორული ტრეკპადი, TV კლავიატურა, curlyplay.local mDNS), მრავალი M3U და Xtream Codes პროფილები, VOD რიგი და .srt სუბტიტრების ატვირთვა, GitHub Pages სტატუსის დაფა"
 }

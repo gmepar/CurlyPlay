@@ -32,6 +32,7 @@ import com.mytv.hyundai.player.CatchUpHelper
 import com.mytv.hyundai.remote.QrCodeGenerator
 import com.mytv.hyundai.remote.WebRemoteServer
 import java.io.File
+import java.lang.ref.WeakReference
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -40,6 +41,81 @@ import java.util.concurrent.ExecutorService
 object MenuDialogs {
 
     var activeSurfaceThemeId: Int = SurfaceTheme.THEME_SLATE
+
+    @Volatile
+    private var activeInputRef: WeakReference<EditText>? = null
+    @Volatile
+    private var activeInputSubmitAction: (() -> Unit)? = null
+    private val activeDialogs = ArrayList<WeakReference<Dialog>>()
+
+    fun registerActiveDialog(dialog: Dialog) {
+        activeDialogs.removeAll { ref ->
+            val d = ref.get()
+            d == null || d === dialog || !d.isShowing
+        }
+        activeDialogs.add(WeakReference(dialog))
+    }
+
+    fun dispatchKeyToActiveDialog(keyCode: Int): Boolean {
+        while (activeDialogs.isNotEmpty()) {
+            val top = activeDialogs.last().get()
+            if (top == null || !top.isShowing) {
+                activeDialogs.removeAt(activeDialogs.lastIndex)
+                continue
+            }
+            return try {
+                if (keyCode == KeyEvent.KEYCODE_BACK) {
+                    top.dismiss()
+                    true
+                } else {
+                    val down = KeyEvent(KeyEvent.ACTION_DOWN, keyCode)
+                    val up = KeyEvent(KeyEvent.ACTION_UP, keyCode)
+                    val handledDown = top.dispatchKeyEvent(down)
+                    val handledUp = top.dispatchKeyEvent(up)
+                    handledDown || handledUp || true
+                }
+            } catch (_: Throwable) {
+                false
+            }
+        }
+        return false
+    }
+
+    private fun createDialog(activity: Activity): Dialog {
+        val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
+        registerActiveDialog(dialog)
+        return dialog
+    }
+
+    fun getActiveInputEditText(): EditText? {
+        val et = activeInputRef?.get() ?: return null
+        return if (et.isAttachedToWindow) et else null
+    }
+
+    fun applyRemoteKeyboardInput(text: String, submit: Boolean): Boolean {
+        val et = getActiveInputEditText() ?: return false
+        et.setText(text)
+        et.setSelection(et.text?.length ?: 0)
+        if (submit) {
+            activeInputSubmitAction?.invoke()
+        }
+        return true
+    }
+
+    private fun registerActiveInput(
+        dialog: Dialog,
+        editText: EditText,
+        onSubmit: (() -> Unit)? = null
+    ) {
+        activeInputRef = WeakReference(editText)
+        activeInputSubmitAction = onSubmit
+        dialog.setOnDismissListener {
+            if (activeInputRef?.get() === editText) {
+                activeInputRef = null
+                activeInputSubmitAction = null
+            }
+        }
+    }
 
     private fun applySurface(activity: Activity, root: View) {
         root.background = SurfaceTheme.createDialogDrawable(activity, activeSurfaceThemeId)
@@ -239,7 +315,7 @@ object MenuDialogs {
         footerText: String? = null,
         accentColor: Int = 0xFFFFFFFF.toInt()
     ): Dialog {
-        val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
+        val dialog = createDialog(activity)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_list_menu, null)
         val ivTitleIcon: ImageView = root.findViewById(R.id.ivDialogTitleIcon)
         val tvTitle: TextView = root.findViewById(R.id.tvDialogTitle)
@@ -337,7 +413,7 @@ object MenuDialogs {
         onChannelArchive: (Channel) -> Unit,
         onChannelSchedule: ((Channel) -> Unit)? = null
     ): Dialog {
-        val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
+        val dialog = createDialog(activity)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_epg_grid, null)
         val tvClock: TextView = root.findViewById(R.id.tvEpgGridClock)
         val tabsScroll: HorizontalScrollView = root.findViewById(R.id.epgTabsScroll)
@@ -619,7 +695,7 @@ object MenuDialogs {
         onOpenSchedule: (() -> Unit)? = null,
         onPlayCatchUp: (() -> Unit)? = null
     ): Dialog {
-        val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
+        val dialog = createDialog(activity)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_program_detail, null)
         val ivLogo: ImageView = root.findViewById(R.id.ivDetailLogo)
         val tvFallback: TextView = root.findViewById(R.id.tvDetailLogoFallback)
@@ -729,7 +805,7 @@ object MenuDialogs {
         onOpenArchive: (() -> Unit)? = null,
         onPlayCatchUp: ((EpgProgram) -> Unit)? = null
     ): Dialog {
-        val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
+        val dialog = createDialog(activity)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_channel_schedule, null)
         val ivLogo: ImageView = root.findViewById(R.id.ivScheduleLogo)
         val tvFallback: TextView = root.findViewById(R.id.tvScheduleLogoFallback)
@@ -873,7 +949,7 @@ object MenuDialogs {
         largeText: Boolean,
         onChannelSelected: (Channel) -> Unit
     ): Dialog {
-        val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
+        val dialog = createDialog(activity)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_on_now, null)
         val tvClock: TextView = root.findViewById(R.id.tvOnNowClock)
         val tabsScroll: HorizontalScrollView = root.findViewById(R.id.onNowTabsScroll)
@@ -1130,12 +1206,12 @@ object MenuDialogs {
         return dialog
     }
 
-    private const val ON_NOW_MOVIES = 1
-    private const val ON_NOW_DOCS = 2
-    private const val ON_NOW_SPORTS = 3
-    private const val ON_NOW_OTHER = 4
+    const val ON_NOW_MOVIES = 1
+    const val ON_NOW_DOCS = 2
+    const val ON_NOW_SPORTS = 3
+    const val ON_NOW_OTHER = 4
 
-    private fun classifyOnNowBucket(channel: Channel, program: EpgProgram): Int {
+    fun classifyOnNowBucket(channel: Channel, program: EpgProgram): Int {
         val chCat = channel.category.lowercase(Locale.ROOT)
         val progCat = program.category.lowercase(Locale.ROOT)
         val title = program.title.lowercase(Locale.ROOT)
@@ -1188,7 +1264,7 @@ object MenuDialogs {
         activity: Activity,
         accentColor: Int = 0xFFFFFFFF.toInt()
     ): Dialog {
-        val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
+        val dialog = createDialog(activity)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_credits, null)
         val tvVersion: TextView = root.findViewById(R.id.tvCreditsVersion)
         val btnClose: TextView = root.findViewById(R.id.btnCreditsClose)
@@ -1220,7 +1296,7 @@ object MenuDialogs {
         accentColor: Int = 0xFFFFFFFF.toInt(),
         onChannelSelected: (Channel) -> Unit
     ): Dialog {
-        val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
+        val dialog = createDialog(activity)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_search, null)
         val etQuery: EditText = root.findViewById(R.id.etSearchQuery)
         val rvResults: RecyclerView = root.findViewById(R.id.rvSearchResults)
@@ -1342,6 +1418,9 @@ object MenuDialogs {
         val widthPx = computeClampedWidthPx(activity, targetWidthDp = 620, maxFraction = 0.88f)
         val heightPx = minOf((520 * dm.density).toInt(), computeMaxHeightPx(activity, maxFraction = 0.86f))
 
+        registerActiveInput(dialog, etQuery) {
+            rvResults.post { rvResults.requestFocus() }
+        }
         applySurface(activity, root)
         dialog.setContentView(root)
         dialog.window?.setLayout(widthPx, heightPx)
@@ -1356,7 +1435,7 @@ object MenuDialogs {
         accentColor: Int = 0xFFFFFFFF.toInt(),
         onAddUrl: (String) -> Unit
     ): Dialog {
-        val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
+        val dialog = createDialog(activity)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_input_url, null)
         val etUrl: EditText = root.findViewById(R.id.etM3uUrl)
         val btnCancel: TextView = root.findViewById(R.id.btnM3uCancel)
@@ -1375,6 +1454,9 @@ object MenuDialogs {
         }
 
         val widthPx = computeClampedWidthPx(activity, targetWidthDp = 520, maxFraction = 0.84f)
+        registerActiveInput(dialog, etUrl) {
+            btnAdd.performClick()
+        }
         applySurface(activity, root)
         dialog.setContentView(root)
         dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -1394,7 +1476,7 @@ object MenuDialogs {
         onSaveToDownloadsRequested: (File, (String, Boolean) -> Unit) -> Unit,
         onMessage: (String, Boolean) -> Unit
     ): Dialog {
-        val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
+        val dialog = createDialog(activity)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_update, null)
         val tvTitle: TextView = root.findViewById(R.id.tvUpdateTitle)
         val tvNotes: TextView = root.findViewById(R.id.tvUpdateNotes)
@@ -1575,10 +1657,11 @@ object MenuDialogs {
         accentColor: Int = 0xFFFFFFFF.toInt(),
         onToggleEnabled: (Boolean) -> Unit
     ): Dialog {
-        val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
+        val dialog = createDialog(activity)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_qr_remote, null)
         val ivQr: ImageView = root.findViewById(R.id.ivQrCode)
         val tvUrl: TextView = root.findViewById(R.id.tvQrUrl)
+        val tvLocalHost: TextView = root.findViewById(R.id.tvQrLocalHost)
         val tvPin: TextView = root.findViewById(R.id.tvQrPin)
         val btnToggle: TextView = root.findViewById(R.id.btnQrToggle)
         val btnClose: TextView = root.findViewById(R.id.btnQrClose)
@@ -1596,18 +1679,21 @@ object MenuDialogs {
             val livePin = getSessionPin()?.trim().orEmpty()
             if (!enabled) {
                 ivQr.visibility = View.GONE
+                tvLocalHost.visibility = View.GONE
                 tvPin.visibility = View.GONE
                 tvUrl.text = activity.getString(R.string.qr_server_off)
                 tvUrl.setTextColor(ContextCompat.getColor(activity, R.color.text_muted))
                 btnToggle.text = activity.getString(R.string.qr_toggle_on)
             } else if (ip == null) {
                 ivQr.visibility = View.GONE
+                tvLocalHost.visibility = View.GONE
                 tvPin.visibility = View.GONE
                 tvUrl.text = activity.getString(R.string.qr_no_network)
                 tvUrl.setTextColor(ContextCompat.getColor(activity, R.color.error_red))
                 btnToggle.text = activity.getString(R.string.qr_toggle_off)
             } else {
                 val displayUrl = "http://$ip:${WebRemoteServer.DEFAULT_PORT}"
+                val localUrl = "http://${com.mytv.hyundai.remote.MdnsAdvertiser.LOCAL_HOSTNAME}:${WebRemoteServer.DEFAULT_PORT}"
                 val qrPayload = if (liveToken.isNotEmpty()) {
                     "$displayUrl/?token=$liveToken"
                 } else {
@@ -1622,6 +1708,8 @@ object MenuDialogs {
                 }
                 tvUrl.text = displayUrl
                 tvUrl.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
+                tvLocalHost.text = localUrl
+                tvLocalHost.visibility = View.VISIBLE
                 if (livePin.isNotEmpty()) {
                     tvPin.text = activity.getString(R.string.qr_pin_label, livePin)
                     tvPin.visibility = View.VISIBLE
