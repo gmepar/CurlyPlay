@@ -92,6 +92,30 @@ class LogoLoader(context: Context) {
         imageView.setImageDrawable(null)
     }
 
+    fun evictMemoryCache(): Long {
+        val beforeBytes = memoryCache.size().toLong().coerceAtLeast(0L)
+        memoryCache.evictAll()
+        return beforeBytes
+    }
+
+    fun clearDiskCache(): Long {
+        var freed = 0L
+        try {
+            val files = cacheDir.listFiles() ?: return 0L
+            for (file in files) {
+                if (file.isFile) {
+                    val len = file.length().coerceAtLeast(0L)
+                    if (file.delete()) {
+                        freed += len
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+            // Best-effort cleanup
+        }
+        return freed
+    }
+
     fun shutdown() {
         executor.shutdownNow()
         memoryCache.evictAll()

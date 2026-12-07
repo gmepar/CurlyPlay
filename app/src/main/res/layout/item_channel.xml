@@ -93,6 +93,17 @@
             android:visibility="gone" />
     </LinearLayout>
 
+    <!-- Subtle Muted Offline Indicator Dot (health-status.json) -->
+    <ImageView
+        android:id="@+id/ivChannelOfflineDot"
+        android:layout_width="7dp"
+        android:layout_height="7dp"
+        android:layout_marginStart="6dp"
+        android:contentDescription="@null"
+        android:focusable="false"
+        android:src="@drawable/ic_offline_dot"
+        android:visibility="gone" />
+
     <!-- Reorder Arrows Indicator (Active Reorder Mode Only) -->
     <ImageView
         android:id="@+id/ivChannelReorder"

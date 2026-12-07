@@ -208,6 +208,72 @@ class PreferencesManager(context: Context) {
         prefs.edit().putInt(KEY_ASPECT_RATIO_MODE, mode.coerceIn(ASPECT_FIT, ASPECT_16_9)).apply()
     }
 
+    // Per-channel aspect ratio override keyed by channel URL (null = use global default)
+    fun getChannelAspectRatioOverride(url: String?): Int? {
+        val key = url?.trim()
+        if (key.isNullOrEmpty()) return null
+        val map = readIntMap(KEY_CHANNEL_ASPECT_RATIO_MAP)
+        return map[key]?.coerceIn(ASPECT_FIT, ASPECT_16_9)
+    }
+
+    fun setChannelAspectRatioOverride(url: String, mode: Int?) {
+        val key = url.trim()
+        if (key.isEmpty()) return
+        val map = readIntMap(KEY_CHANNEL_ASPECT_RATIO_MAP)
+        if (mode == null) {
+            map.remove(key)
+        } else {
+            map[key] = mode.coerceIn(ASPECT_FIT, ASPECT_16_9)
+        }
+        writeIntMap(KEY_CHANNEL_ASPECT_RATIO_MAP, map)
+    }
+
+    fun getEffectiveAspectRatioMode(url: String?): Int {
+        return getChannelAspectRatioOverride(url) ?: getAspectRatioMode()
+    }
+
+    // Per-channel audio track language/label override keyed by channel URL
+    fun getChannelAudioTrackKey(url: String?): String? {
+        val key = url?.trim()
+        if (key.isNullOrEmpty()) return null
+        val map = readStringMap(KEY_CHANNEL_AUDIO_TRACK_MAP)
+        return map[key]?.takeIf { it.isNotBlank() }
+    }
+
+    fun setChannelAudioTrackKey(url: String, trackKey: String?) {
+        val key = url.trim()
+        if (key.isEmpty()) return
+        val map = readStringMap(KEY_CHANNEL_AUDIO_TRACK_MAP)
+        val cleanTrack = trackKey?.trim().orEmpty()
+        if (cleanTrack.isEmpty()) {
+            map.remove(key)
+        } else {
+            map[key] = cleanTrack.take(120)
+        }
+        writeStringMap(KEY_CHANNEL_AUDIO_TRACK_MAP, map)
+    }
+
+    // Global preferred audio & subtitle language priority preset
+    fun getPreferredLanguagePreset(): Int {
+        val raw = prefs.getInt(KEY_PREFERRED_LANG_PRESET, LANG_PRESET_AUTO)
+        return raw.coerceIn(LANG_PRESET_AUTO, LANG_PRESET_EN_KA_RU)
+    }
+
+    fun setPreferredLanguagePreset(preset: Int) {
+        prefs.edit().putInt(
+            KEY_PREFERRED_LANG_PRESET,
+            preset.coerceIn(LANG_PRESET_AUTO, LANG_PRESET_EN_KA_RU)
+        ).apply()
+    }
+
+    // Live health-status filter ("Working Channels Only", OFF by default)
+    fun isWorkingChannelsOnlyEnabled(): Boolean =
+        prefs.getBoolean(KEY_WORKING_CHANNELS_ONLY, false)
+
+    fun setWorkingChannelsOnlyEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_WORKING_CHANNELS_ONLY, enabled).apply()
+    }
+
     fun getMaxVideoHeight(): Int = prefs.getInt(KEY_MAX_VIDEO_HEIGHT, QUALITY_AUTO)
 
     fun setMaxVideoHeight(maxHeight: Int) {
@@ -218,10 +284,20 @@ class PreferencesManager(context: Context) {
         prefs.edit().putInt(KEY_MAX_VIDEO_HEIGHT, safe).apply()
     }
 
-    fun getBufferMode(): Int = prefs.getInt(KEY_BUFFER_MODE, BUFFER_FAST)
+    fun getBufferMode(): Int {
+        val raw = prefs.getInt(KEY_BUFFER_MODE, BUFFER_BALANCED)
+        return when (raw) {
+            BUFFER_ULTRA_FAST, BUFFER_BALANCED, BUFFER_STABLE -> raw
+            else -> BUFFER_BALANCED
+        }
+    }
 
     fun setBufferMode(mode: Int) {
-        prefs.edit().putInt(KEY_BUFFER_MODE, if (mode == BUFFER_STABLE) BUFFER_STABLE else BUFFER_FAST).apply()
+        val safe = when (mode) {
+            BUFFER_ULTRA_FAST, BUFFER_BALANCED, BUFFER_STABLE -> mode
+            else -> BUFFER_BALANCED
+        }
+        prefs.edit().putInt(KEY_BUFFER_MODE, safe).apply()
     }
 
     // Global default audio boost (0 / 3 / 6 / 9 dB)
@@ -601,6 +677,18 @@ class PreferencesManager(context: Context) {
         }
         root.put("channelAvSyncOffsets", avSyncMapObj)
 
+        val aspectMapObj = JSONObject()
+        for ((k, v) in readIntMap(KEY_CHANNEL_ASPECT_RATIO_MAP)) {
+            aspectMapObj.put(k, v)
+        }
+        root.put("channelAspectRatioOverrides", aspectMapObj)
+
+        val audioTrackMapObj = JSONObject()
+        for ((k, v) in readStringMap(KEY_CHANNEL_AUDIO_TRACK_MAP)) {
+            audioTrackMapObj.put(k, v)
+        }
+        root.put("channelAudioTrackOverrides", audioTrackMapObj)
+
         val vodArr = JSONArray()
         for (vod in getVodProgressList()) {
             vodArr.put(
@@ -618,6 +706,8 @@ class PreferencesManager(context: Context) {
             .put("aspectRatioMode", getAspectRatioMode())
             .put("maxVideoHeight", getMaxVideoHeight())
             .put("bufferMode", getBufferMode())
+            .put("preferredLanguagePreset", getPreferredLanguagePreset())
+            .put("workingChannelsOnly", isWorkingChannelsOnlyEnabled())
             .put("audioBoostDb", getAudioBoostDb())
             .put("nightDimmerPercent", getNightDimmerPercent())
             .put("nightAudioEnabled", isNightAudioEnabled())
@@ -756,6 +846,31 @@ class PreferencesManager(context: Context) {
             }
         }
 
+        val aspectMap = LinkedHashMap<String, Int>()
+        val hasAspectMap = root.has("channelAspectRatioOverrides")
+        root.optJSONObject("channelAspectRatioOverrides")?.let { obj ->
+            val keys = obj.keys()
+            while (keys.hasNext() && aspectMap.size < MAX_PER_CHANNEL_AUDIO_ENTRIES) {
+                val k = keys.next().trim()
+                if (WebRemoteServer.isSafeExternalStreamUrl(k)) {
+                    aspectMap[k] = obj.optInt(k, ASPECT_FIT).coerceIn(ASPECT_FIT, ASPECT_16_9)
+                }
+            }
+        }
+
+        val audioTrackMap = LinkedHashMap<String, String>()
+        val hasAudioTrackMap = root.has("channelAudioTrackOverrides")
+        root.optJSONObject("channelAudioTrackOverrides")?.let { obj ->
+            val keys = obj.keys()
+            while (keys.hasNext() && audioTrackMap.size < MAX_PER_CHANNEL_AUDIO_ENTRIES) {
+                val k = keys.next().trim()
+                if (WebRemoteServer.isSafeExternalStreamUrl(k)) {
+                    val v = WebRemoteServer.sanitizeText(obj.optString(k, ""), 120)
+                    if (v.isNotEmpty()) audioTrackMap[k] = v
+                }
+            }
+        }
+
         val vodList = ArrayList<VodProgressItem>()
         val hasVodField = root.has("vodProgress")
         root.optJSONArray("vodProgress")?.let { arr ->
@@ -787,6 +902,12 @@ class PreferencesManager(context: Context) {
         writeIntMap(KEY_CHANNEL_AUDIO_BOOST_MAP, boostMap)
         writeIntMap(KEY_CHANNEL_VOLUME_TRIM_MAP, trimMap)
         writeIntMap(KEY_CHANNEL_AV_SYNC_MAP, avSyncMap)
+        if (hasAspectMap) {
+            writeIntMap(KEY_CHANNEL_ASPECT_RATIO_MAP, aspectMap)
+        }
+        if (hasAudioTrackMap) {
+            writeStringMap(KEY_CHANNEL_AUDIO_TRACK_MAP, audioTrackMap)
+        }
         if (hasVodField) {
             setVodProgressList(vodList)
         }
@@ -794,7 +915,13 @@ class PreferencesManager(context: Context) {
         root.optJSONObject("preferences")?.let { p ->
             if (p.has("aspectRatioMode")) setAspectRatioMode(p.optInt("aspectRatioMode", ASPECT_FIT))
             if (p.has("maxVideoHeight")) setMaxVideoHeight(p.optInt("maxVideoHeight", QUALITY_AUTO))
-            if (p.has("bufferMode")) setBufferMode(p.optInt("bufferMode", BUFFER_FAST))
+            if (p.has("bufferMode")) setBufferMode(p.optInt("bufferMode", BUFFER_BALANCED))
+            if (p.has("preferredLanguagePreset")) {
+                setPreferredLanguagePreset(p.optInt("preferredLanguagePreset", LANG_PRESET_AUTO))
+            }
+            if (p.has("workingChannelsOnly")) {
+                setWorkingChannelsOnlyEnabled(p.optBoolean("workingChannelsOnly", false))
+            }
             if (p.has("audioBoostDb")) setAudioBoostDb(p.optInt("audioBoostDb", 0))
             if (p.has("nightDimmerPercent")) setNightDimmerPercent(p.optInt("nightDimmerPercent", 0))
             if (p.has("nightAudioEnabled")) setNightAudioEnabled(p.optBoolean("nightAudioEnabled", false))
@@ -867,6 +994,35 @@ class PreferencesManager(context: Context) {
         prefs.edit().putString(key, obj.toString()).apply()
     }
 
+    private fun readStringMap(key: String): LinkedHashMap<String, String> {
+        val result = LinkedHashMap<String, String>()
+        val raw = prefs.getString(key, null) ?: return result
+        try {
+            val obj = JSONObject(raw)
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = obj.optString(k, "").trim()
+                if (v.isNotEmpty()) result[k] = v
+            }
+        } catch (_: Exception) {
+            // Return empty on corrupt prefs
+        }
+        return result
+    }
+
+    private fun writeStringMap(key: String, map: LinkedHashMap<String, String>) {
+        while (map.size > MAX_PER_CHANNEL_AUDIO_ENTRIES) {
+            val oldestKey = map.keys.firstOrNull() ?: break
+            map.remove(oldestKey)
+        }
+        val obj = JSONObject()
+        for ((k, v) in map) {
+            obj.put(k, v)
+        }
+        prefs.edit().putString(key, obj.toString()).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "mytv_preferences"
         private const val BACKUP_SCHEMA_VERSION = 2
@@ -887,6 +1043,10 @@ class PreferencesManager(context: Context) {
         private const val KEY_CHANNEL_AUDIO_BOOST_MAP = "channel_audio_boost_map"
         private const val KEY_CHANNEL_VOLUME_TRIM_MAP = "channel_volume_trim_map"
         private const val KEY_CHANNEL_AV_SYNC_MAP = "channel_av_sync_map"
+        private const val KEY_CHANNEL_ASPECT_RATIO_MAP = "channel_aspect_ratio_map"
+        private const val KEY_CHANNEL_AUDIO_TRACK_MAP = "channel_audio_track_map"
+        private const val KEY_PREFERRED_LANG_PRESET = "preferred_lang_preset"
+        private const val KEY_WORKING_CHANNELS_ONLY = "working_channels_only"
         private const val KEY_NIGHT_DIMMER_PERCENT = "night_dimmer_percent"
         private const val KEY_NIGHT_AUDIO_ENABLED = "night_audio_enabled"
         private const val KEY_WARM_FILTER_MODE = "warm_filter_mode"
@@ -920,8 +1080,15 @@ class PreferencesManager(context: Context) {
 
         const val QUALITY_AUTO = 0
 
+        const val BUFFER_BALANCED = 0
         const val BUFFER_FAST = 0
         const val BUFFER_STABLE = 1
+        const val BUFFER_ULTRA_FAST = 2
+
+        const val LANG_PRESET_AUTO = 0
+        const val LANG_PRESET_KA_RU_EN = 1
+        const val LANG_PRESET_RU_KA_EN = 2
+        const val LANG_PRESET_EN_KA_RU = 3
 
         const val WARM_FILTER_OFF = 0
         const val WARM_FILTER_SOFT = 1

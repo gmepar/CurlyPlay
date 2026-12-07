@@ -1,0 +1,337 @@
+package com.mytv.hyundai.player
+
+import android.graphics.Color
+import android.graphics.Typeface
+import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
+import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
+import com.mytv.hyundai.data.PreferencesManager
+import java.util.Locale
+
+@OptIn(UnstableApi::class)
+class PlayerConfigHelper {
+
+    private var appliedAudioOverrideChannelUrl: String? = null
+
+    fun resetChannelTrackState() {
+        appliedAudioOverrideChannelUrl = null
+    }
+
+    /**
+     * Strictly 1 GB RAM-safe ExoPlayer buffer profiles.
+     */
+    fun buildLoadControl(bufferMode: Int): DefaultLoadControl {
+        return when (bufferMode) {
+            PreferencesManager.BUFFER_ULTRA_FAST -> {
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(4_000, 12_000, 600, 1_500)
+                    .setTargetBufferBytes(10 * 1024 * 1024)
+                    .setPrioritizeTimeOverSizeThresholds(false)
+                    .build()
+            }
+            PreferencesManager.BUFFER_STABLE -> {
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(15_000, 30_000, 2_500, 4_500)
+                    .setTargetBufferBytes(18 * 1024 * 1024)
+                    .setPrioritizeTimeOverSizeThresholds(false)
+                    .build()
+            }
+            else -> {
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(8_000, 16_000, 1_200, 2_500)
+                    .setTargetBufferBytes(14 * 1024 * 1024)
+                    .setPrioritizeTimeOverSizeThresholds(false)
+                    .build()
+            }
+        }
+    }
+
+    fun preferredLanguagesForPreset(preset: Int): Array<String> = when (preset) {
+        PreferencesManager.LANG_PRESET_KA_RU_EN -> arrayOf("ka", "kat", "geo", "ru", "rus", "en", "eng")
+        PreferencesManager.LANG_PRESET_RU_KA_EN -> arrayOf("ru", "rus", "ka", "kat", "geo", "en", "eng")
+        PreferencesManager.LANG_PRESET_EN_KA_RU -> arrayOf("en", "eng", "ka", "kat", "geo", "ru", "rus")
+        else -> emptyArray()
+    }
+
+    fun applyTrackSelectionParameters(
+        selector: DefaultTrackSelector?,
+        maxHeight: Int,
+        lowInternet: Boolean,
+        preferredLangPreset: Int,
+        clearAudioOverride: Boolean = false
+    ) {
+        if (selector == null) return
+        val builder = selector.buildUponParameters()
+        if (lowInternet) {
+            val effectiveHeight = if (maxHeight in 1..720) maxHeight else 720
+            val effectiveWidth = if (effectiveHeight == 720) 1280 else Int.MAX_VALUE
+            builder.setMaxVideoSize(effectiveWidth, effectiveHeight)
+            builder.setMaxVideoBitrate(LOW_INTERNET_MAX_BITRATE_BPS)
+        } else {
+            builder.setMaxVideoBitrate(Int.MAX_VALUE)
+            if (maxHeight > 0) {
+                builder.setMaxVideoSize(Int.MAX_VALUE, maxHeight)
+            } else {
+                builder.clearVideoSizeConstraints()
+            }
+        }
+
+        val langs = preferredLanguagesForPreset(preferredLangPreset)
+        if (langs.isEmpty()) {
+            builder.setPreferredAudioLanguages()
+            builder.setPreferredTextLanguages()
+        } else {
+            builder.setPreferredAudioLanguages(*langs)
+            builder.setPreferredTextLanguages(*langs)
+        }
+
+        if (clearAudioOverride) {
+            builder.clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+        }
+        selector.setParameters(builder.build())
+    }
+
+    fun buildAudioTrackKey(format: Format): String {
+        val lang = format.language?.trim()?.lowercase(Locale.ROOT)
+            ?.takeIf { it.isNotEmpty() && it != "und" }
+            .orEmpty()
+        val label = format.label?.trim()?.lowercase(Locale.ROOT)
+            ?.replace("|", " ")
+            .orEmpty()
+        val ch = format.channelCount.coerceAtLeast(0)
+        return "lang=$lang|label=$label|ch=$ch"
+    }
+
+    /**
+     * Restores an explicit per-channel audio track override once tracks arrive on a tune.
+     * Explicit per-channel overrides always take precedence over global preferred language presets.
+     */
+    fun applySavedAudioTrackIfAvailable(
+        selector: DefaultTrackSelector?,
+        tracks: Tracks,
+        channelUrl: String?,
+        savedTrackKey: String?
+    ): Boolean {
+        if (selector == null || channelUrl.isNullOrBlank() || savedTrackKey.isNullOrBlank()) {
+            return false
+        }
+        if (appliedAudioOverrideChannelUrl == channelUrl) {
+            return false
+        }
+
+        val savedParts = parseAudioTrackKey(savedTrackKey)
+        var exactMatch: Pair<Tracks.Group, Int>? = null
+        var langLabelMatch: Pair<Tracks.Group, Int>? = null
+        var fallbackMatch: Pair<Tracks.Group, Int>? = null
+        var audioTrackCount = 0
+
+        for (group in tracks.groups) {
+            if (group.type != C.TRACK_TYPE_AUDIO) continue
+            for (i in 0 until group.length) {
+                if (!group.isTrackSupported(i)) continue
+                audioTrackCount++
+                val fmt = group.getTrackFormat(i)
+                val key = buildAudioTrackKey(fmt)
+                if (key == savedTrackKey) {
+                    exactMatch = group to i
+                    break
+                }
+                val candParts = parseAudioTrackKey(key)
+                if (langLabelMatch == null &&
+                    savedParts.lang.isNotEmpty() &&
+                    savedParts.lang == candParts.lang &&
+                    savedParts.label == candParts.label
+                ) {
+                    langLabelMatch = group to i
+                }
+                if (fallbackMatch == null) {
+                    val matchesLang = savedParts.lang.isNotEmpty() && savedParts.lang == candParts.lang
+                    val matchesLabel = savedParts.label.isNotEmpty() && savedParts.label == candParts.label
+                    if (matchesLang || matchesLabel) {
+                        fallbackMatch = group to i
+                    }
+                }
+            }
+            if (exactMatch != null) break
+        }
+
+        if (audioTrackCount == 0) return false
+        val target = exactMatch ?: langLabelMatch ?: fallbackMatch ?: return false
+
+        appliedAudioOverrideChannelUrl = channelUrl
+        val (targetGroup, targetIdx) = target
+        if (!targetGroup.isTrackSelected(targetIdx)) {
+            val updated = selector.buildUponParameters()
+                .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                .addOverride(TrackSelectionOverride(targetGroup.mediaTrackGroup, targetIdx))
+                .build()
+            selector.setParameters(updated)
+        }
+        return true
+    }
+
+    fun selectAudioTrackOverride(
+        selector: DefaultTrackSelector?,
+        group: TrackGroup,
+        trackIndex: Int,
+        format: Format,
+        channelUrl: String?,
+        onPersistTrackKey: (String, String) -> Unit
+    ) {
+        if (selector == null) return
+        appliedAudioOverrideChannelUrl = channelUrl
+        val updated = selector.buildUponParameters()
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            .addOverride(TrackSelectionOverride(group, trackIndex))
+            .build()
+        selector.setParameters(updated)
+
+        if (!channelUrl.isNullOrBlank()) {
+            onPersistTrackKey(channelUrl, buildAudioTrackKey(format))
+        }
+    }
+
+    fun selectSubtitleTrackOverride(
+        selector: DefaultTrackSelector?,
+        group: TrackGroup?,
+        trackIndex: Int
+    ) {
+        if (selector == null) return
+        val builder = selector.buildUponParameters()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+        if (group == null) {
+            builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+        } else {
+            builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            builder.addOverride(TrackSelectionOverride(group, trackIndex))
+        }
+        selector.setParameters(builder.build())
+    }
+
+    fun applyAspectRatioMode(
+        playerView: PlayerView,
+        mode: Int,
+        naturalAspectRatio: Float
+    ) {
+        val contentFrame = playerView.findViewById<AspectRatioFrameLayout>(
+            androidx.media3.ui.R.id.exo_content_frame
+        )
+        when (mode) {
+            PreferencesManager.ASPECT_FILL -> {
+                contentFrame?.setAspectRatio(naturalAspectRatio)
+                playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
+            }
+            PreferencesManager.ASPECT_ZOOM -> {
+                contentFrame?.setAspectRatio(naturalAspectRatio)
+                playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            }
+            PreferencesManager.ASPECT_16_9 -> {
+                contentFrame?.setAspectRatio(16f / 9f)
+                playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+            }
+            else -> {
+                contentFrame?.setAspectRatio(naturalAspectRatio)
+                playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+            }
+        }
+    }
+
+    fun applySubtitleStyle(
+        playerView: PlayerView,
+        sizeMode: Int,
+        colorMode: Int,
+        bgMode: Int
+    ) {
+        val subView = playerView.subtitleView ?: return
+        val sizeScale = when (sizeMode) {
+            PreferencesManager.SUB_SIZE_SMALL -> 0.85f
+            PreferencesManager.SUB_SIZE_LARGE -> 1.25f
+            else -> 1.0f
+        }
+        val fgColor = when (colorMode) {
+            PreferencesManager.SUB_COLOR_YELLOW -> 0xFFFFD54F.toInt()
+            else -> Color.WHITE
+        }
+        val bgColor = when (bgMode) {
+            PreferencesManager.SUB_BG_SOLID -> 0xE6000000.toInt()
+            PreferencesManager.SUB_BG_NONE -> Color.TRANSPARENT
+            else -> 0x99000000.toInt()
+        }
+        val edgeType = if (bgMode == PreferencesManager.SUB_BG_NONE) {
+            CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+        } else {
+            CaptionStyleCompat.EDGE_TYPE_NONE
+        }
+        val style = CaptionStyleCompat(
+            fgColor,
+            bgColor,
+            Color.TRANSPARENT,
+            edgeType,
+            0xE6000000.toInt(),
+            Typeface.SANS_SERIF
+        )
+        subView.setStyle(style)
+        subView.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * sizeScale)
+        subView.setApplyEmbeddedStyles(false)
+        subView.setApplyEmbeddedFontSizes(false)
+    }
+
+    fun extractSelectedAudioBadge(tracks: Tracks): String? {
+        for (group in tracks.groups) {
+            if (group.type == C.TRACK_TYPE_AUDIO) {
+                for (i in 0 until group.length) {
+                    if (group.isTrackSelected(i)) {
+                        val chCount = group.getTrackFormat(i).channelCount
+                        return when {
+                            chCount >= 6 -> "5.1"
+                            chCount == 2 -> "Stereo"
+                            chCount == 1 -> "Mono"
+                            chCount > 2 -> "${chCount}ch"
+                            else -> null
+                        }
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    fun computeResolutionBadge(videoSize: VideoSize): String = when {
+        videoSize.height >= 2160 -> "4K UHD"
+        videoSize.height >= 1080 -> "1080p HD"
+        videoSize.height >= 720 -> "720p HD"
+        videoSize.height >= 480 -> "480p SD"
+        else -> "SD"
+    }
+
+    private data class TrackKeyParts(val lang: String, val label: String, val ch: Int)
+
+    private fun parseAudioTrackKey(raw: String): TrackKeyParts {
+        var lang = ""
+        var label = ""
+        var ch = 0
+        for (part in raw.split('|')) {
+            when {
+                part.startsWith("lang=") -> lang = part.removePrefix("lang=").trim().lowercase(Locale.ROOT)
+                part.startsWith("label=") -> label = part.removePrefix("label=").trim().lowercase(Locale.ROOT)
+                part.startsWith("ch=") -> ch = part.removePrefix("ch=").trim().toIntOrNull() ?: 0
+            }
+        }
+        return TrackKeyParts(lang, label, ch)
+    }
+
+    companion object {
+        const val LOW_INTERNET_MAX_BITRATE_BPS = 3_000_000
+    }
+}

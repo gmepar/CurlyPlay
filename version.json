@@ -1,6 +1,6 @@
 {
-  "versionCode": 13,
-  "versionName": "2.7.1",
+  "versionCode": 14,
+  "versionName": "2.8.0",
   "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
-  "notes": "CurlyPlay 2.7.1: გამოსწორდა ტელეფონის პულტში PIN კოდით ავტორიზაცია"
+  "notes": "CurlyPlay 2.8.0: მეხსიერების ჰიგიენა და ქეშის გასუფთავება, არხზე დამახსოვრებული მასშტაბი და აუდიო ბილიკი, პრიორიტეტული ენები, 3 ბუფერის პროფილი, მუშა არხების ფილტრი და მოდულური არქიტექტურა"
 }

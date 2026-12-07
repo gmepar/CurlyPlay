@@ -136,6 +136,7 @@
     <string name="settings_quality">ხარისხი</string>
     <string name="settings_low_internet">დაბალი ინტერნეტი (720p რეჟიმი)</string>
     <string name="settings_audio_subtitles">აუდიო და სუბტიტრები</string>
+    <string name="settings_preferred_language">პრიორიტეტული ენა</string>
     <string name="settings_subtitle_style">სუბტიტრების სტილი</string>
     <string name="settings_audio_boost">ხმის გაძლიერება</string>
     <string name="settings_night_audio">ღამის ხმა</string>
@@ -144,13 +145,15 @@
     <string name="settings_accent_color">აქცენტის ფერი</string>
     <string name="settings_text_size">ტექსტის ზომა</string>
     <string name="settings_color_keys">პულტის ფერადი ღილაკები</string>
-    <string name="settings_buffer_mode">ბუფერის რეჟიმი</string>
+    <string name="settings_buffer_mode">ბუფერის პროფილი</string>
+    <string name="settings_working_channels_only">მხოლოდ მუშა არხები</string>
     <string name="settings_hide_categories">კატეგორიების დამალვა</string>
     <string name="settings_stats">სტრიმის დიაგნოსტიკა (Stats)</string>
     <string name="settings_launch_on_boot">ავტომატური გაშვება ჩართვისას</string>
     <string name="settings_intro">ინტრო ანიმაცია და ხმა</string>
     <string name="settings_manage_m3u">გარე M3U პლეილისტების მართვა</string>
     <string name="settings_restore_hidden">დამალული არხების აღდგენა</string>
+    <string name="settings_clear_cache">ქეშის გასუფთავება</string>
     <string name="settings_check_update">განახლების შემოწმება</string>
     <string name="settings_system_permission">სისტემური ნებართვა (Android)</string>
     <string name="settings_credits">შესახებ / კრედიტები</string>
@@ -182,8 +185,29 @@
     <string name="aspect_16_9">16:9</string>
 
     <string name="quality_auto">Auto</string>
-    <string name="buffer_fast">სწრაფი გადართვა</string>
+    <string name="buffer_ultra_fast">ულტრა-სწრაფი სტარტი</string>
+    <string name="buffer_balanced">დაბალანსებული (ნაგულისხმევი)</string>
+    <string name="buffer_balanced_short">დაბალანსებული</string>
+    <string name="buffer_fast">დაბალანსებული (ნაგულისხმევი)</string>
     <string name="buffer_stable">მაქსიმალური სტაბილურობა</string>
+
+    <!-- Preferred Audio & Subtitle Language Presets -->
+    <string name="lang_preset_auto">ავტომატური (არხის ნაგულისხმევი)</string>
+    <string name="lang_preset_ka_ru_en">ქართული → რუსული → ინგლისური</string>
+    <string name="lang_preset_ru_ka_en">რუსული → ქართული → ინგლისური</string>
+    <string name="lang_preset_en_ka_ru">ინგლისური → ქართული → რუსული</string>
+    <string name="lang_preset_auto_short">ავტომატური</string>
+    <string name="lang_preset_ka_short">ქარ → რუს → ინგ</string>
+    <string name="lang_preset_ru_short">რუს → ქარ → ინგ</string>
+    <string name="lang_preset_en_short">ინგ → ქარ → რუს</string>
+
+    <!-- Per-Channel Aspect Ratio Dialog -->
+    <string name="aspect_header_channel">ამ არხის მასშტაბი</string>
+    <string name="aspect_header_global">სტანდარტული (ყველა არხი)</string>
+    <string name="aspect_use_global">სტანდარტული (%1$s)</string>
+
+    <!-- Memory Hygiene -->
+    <string name="msg_cache_cleared">ქეში გასუფთავდა: გათავისუფლდა %1$s</string>
 
     <string name="text_size_standard">სტანდარტული</string>
     <string name="text_size_large">დიდი</string>

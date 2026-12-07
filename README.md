@@ -1,4 +1,4 @@
-# CurlyPlay (`com.mytv.hyundai`) — v2.7.1
+# CurlyPlay (`com.mytv.hyundai`) — v2.8.0
 
 Lightweight, secure, minimalist Android TV IPTV & Radio player built strictly in Kotlin + XML Views and tuned for low-RAM (1–1.5 GB) 4K TVs such as the **Hyundai 50HY8800SMUHD** running AOSP Android 9.0.
 
@@ -16,6 +16,15 @@ Configure these 4 secrets in **Repository Settings → Secrets and variables →
 - `KEYSTORE_PASSWORD`
 - `KEY_ALIAS`
 - `KEY_PASSWORD`
+
+## Highlights in v2.8.0 (Modular Architecture, Low-RAM Memory Hygiene, Per-Channel Memory, Language Priority, Buffer Profiles & Live Health Status)
+- **Clean Modular Refactoring**: Extracted `KeyInputHandler`, `PlayerConfigHelper`, and `DrawerController` from `MainActivity` with clean callback interfaces and lifecycle teardown (`release()` in `onDestroy`), keeping `MainActivity` lean with zero behavioral regressions.
+- **Low-RAM Memory Hygiene (`MemoryHygieneManager`)**: Implements `onTrimMemory` / `onLowMemory` to evict `LogoLoader`'s in-memory `LruCache` and stale temp files without interrupting video playback, plus `"ქეშის გასუფთავება"` in Settings with exact freed-bytes reporting (`"ქეში გასუფთავდა: გათავისუფლდა X MB"`) while strictly preserving preferences, favorites, backups, and active playback.
+- **Per-Channel Aspect Ratio & Audio Track Memory**: Remembers per-channel Aspect Ratio (`Fit / Fill / Zoom / 16:9`) and selected Audio Track (`lang/label/channels`) keyed by channel URL, automatically restoring both on subsequent tunes.
+- **Auto Preferred Audio & Subtitle Language Priority (`პრიორიტეტული ენა`)**: 4 persisted presets (`ავტომატური`, `ქართული → რუსული → ინგლისური`, `რუსული → ქართული → ინგლისური`, `ინგლისური → ქართული → რუსული`) wired into Media3 `TrackSelectionParameters`, while explicit per-channel audio track selections always take precedence.
+- **3 RAM-Safe Buffer Profiles (`ბუფერის პროფილი`)**: `ულტრა-სწრაფი სტარტი` (`600ms` / `10 MB` cap), `დაბალანსებული (ნაგულისხმევი)` (`1.2s` / `14 MB` cap), and `მაქსიმალური სტაბილურობა` (`2.5s` / strict `18 MB` cap) rebuilding ExoPlayer cleanly on switch without OOM risk on 1 GB TVs.
+- **Live Health Status & "Working Channels Only" Filter (`HealthStatusManager`)**: Asynchronously fetches `health-status.json` over HTTPS on startup and manual refresh (silently ignoring 404/offline), renders a subtle muted indicator dot on offline rows in `ChannelAdapter`, and adds an optional `"მხოლოდ მუშა არხები"` toggle in Settings (OFF by default, keeping Favorites accessible).
+- **Backup/Restore v2 Sync**: Extended JSON export/import to cover per-channel aspect/audio overrides, preferred language preset, buffer profile, and working-channels toggle while remaining backward-compatible with v1/v2 backups and never exporting tokens/PINs.
 
 ## Highlights in v2.7.1 (Phone Wi-Fi Web Remote PIN Auth Hotfix)
 - **Fixed Off-Main-Thread ExoPlayer Crash in `/api/state` (`MainActivity`)**: Replaced direct `exoPlayer?.isPlaying` access inside `WebRemoteServer.Controller.buildStateJson()` with a `@Volatile` playback snapshot updated on the Main thread (`onIsPlayingChanged` / `onPlaybackStateChanged` / `onPause` / `releasePlayer`), preventing Media3's `verifyApplicationThread()` from dropping HTTP responses and causing valid PINs and QR scans to fail with `"არასწორი PIN"`.

@@ -31,6 +31,7 @@ class ChannelAdapter(
     private var favoriteUrls: Set<String> = emptySet()
     private var pinnedUrls: Set<String> = emptySet()
     private var vodProgressByUrl: Map<String, VodProgressItem> = emptyMap()
+    private var offlineUrls: Set<String> = emptySet()
     private var reorderingUrl: String? = null
     private var largeText: Boolean = false
     private var accentColor: Int = 0xFFFFFFFF.toInt()
@@ -67,14 +68,26 @@ class ChannelAdapter(
         currentPlayingUrl: String?,
         favorites: Set<String>,
         pinned: Set<String> = pinnedUrls,
-        vodProgress: Map<String, VodProgressItem> = emptyMap()
+        vodProgress: Map<String, VodProgressItem> = emptyMap(),
+        offline: Set<String> = offlineUrls
     ) {
         channels = newChannels.toList()
         playingUrl = currentPlayingUrl
         favoriteUrls = favorites
         pinnedUrls = pinned
         vodProgressByUrl = vodProgress
+        offlineUrls = offline
         safeNotify { notifyDataSetChanged() }
+    }
+
+    fun setOfflineUrls(offline: Set<String>) {
+        if (offlineUrls == offline) return
+        offlineUrls = offline
+        safeNotify {
+            if (channels.isNotEmpty()) {
+                notifyItemRangeChanged(0, channels.size, PAYLOAD_STATE)
+            }
+        }
     }
 
     fun setLargeText(enabled: Boolean) {
@@ -168,6 +181,7 @@ class ChannelAdapter(
         private val tvName: TextView = itemView.findViewById(R.id.tvChannelName)
         private val tvEpg: TextView = itemView.findViewById(R.id.tvChannelEpg)
         private val pbEpg: ProgressBar = itemView.findViewById(R.id.pbChannelEpg)
+        private val ivOfflineDot: ImageView = itemView.findViewById(R.id.ivChannelOfflineDot)
         private val ivReorder: ImageView = itemView.findViewById(R.id.ivChannelReorder)
         private val ivPin: ImageView = itemView.findViewById(R.id.ivChannelPin)
         private val ivFavorite: ImageView = itemView.findViewById(R.id.ivChannelFavorite)
@@ -238,8 +252,10 @@ class ChannelAdapter(
             val isFav = favoriteUrls.contains(channel.url)
             val isPinned = pinnedUrls.contains(channel.url)
             val isReordering = channel.url == reorderingUrl
+            val isOffline = offlineUrls.contains(channel.url)
 
             itemView.isSelected = isPlaying || isReordering
+            ivOfflineDot.visibility = if (isOffline && !isReordering && !isPlaying) View.VISIBLE else View.GONE
             ivReorder.visibility = if (isReordering) View.VISIBLE else View.GONE
             ivPin.visibility = if (isPinned && !isReordering) View.VISIBLE else View.GONE
             ivFavorite.visibility = if (isFav && !isReordering) View.VISIBLE else View.GONE
@@ -290,6 +306,7 @@ class ChannelAdapter(
             val ctx = itemView.context
             val isPlaying = channel.url == playingUrl
             val isReordering = channel.url == reorderingUrl
+            val isOffline = offlineUrls.contains(channel.url)
 
             val numberColor = when {
                 isReordering || (isPlaying && !hasFocus) -> accentColor
@@ -306,6 +323,9 @@ class ChannelAdapter(
             tvNumber.setTextColor(numberColor)
             tvName.setTextColor(nameColor)
             tvName.setTypeface(null, if (hasFocus || isPlaying || isReordering) Typeface.BOLD else Typeface.NORMAL)
+            val dimmedAlpha = if (isOffline && !hasFocus && !isPlaying && !isReordering) 0.58f else 1.0f
+            tvName.alpha = dimmedAlpha
+            ivLogo.alpha = if (isOffline && !hasFocus && !isPlaying && !isReordering) 0.62f else 1.0f
         }
     }
 
