@@ -17,27 +17,21 @@ object TvFocusAnimator {
     private const val PILL_OUT_MS = 280L
     private const val DIALOG_IN_MS = 170L
 
-    fun applyFocusScale(view: View, hasFocus: Boolean, scale: Float = 1.015f) {
-        val targetScale = if (hasFocus) scale else 1.0f
-        val targetZ = if (hasFocus) 3f else 0f
+    fun applyFocusScale(view: View, hasFocus: Boolean, scale: Float = 1.0f) {
         view.animate().setListener(null).cancel()
-        view.animate()
-            .scaleX(targetScale)
-            .scaleY(targetScale)
-            .translationZ(targetZ)
-            .setDuration(FOCUS_DURATION_MS)
-            .setInterpolator(if (hasFocus) FOCUS_IN_INTERPOLATOR else DECEL_INTERPOLATOR)
-            .setListener(null)
-            .start()
+        view.scaleX = 1.0f
+        view.scaleY = 1.0f
+        view.translationZ = 0f
+        view.alpha = if (hasFocus) 1.0f else 1.0f
     }
 
     fun attach(
         view: View,
-        scale: Float = 1.015f,
+        scale: Float = 1.0f,
         onFocusChanged: ((Boolean) -> Unit)? = null
     ) {
         view.setOnFocusChangeListener { v, hasFocus ->
-            applyFocusScale(v, hasFocus, scale)
+            applyFocusScale(v, hasFocus, 1.0f)
             onFocusChanged?.invoke(hasFocus)
         }
     }
@@ -50,25 +44,16 @@ object TvFocusAnimator {
         view.translationZ = 0f
     }
 
-    fun pulse(view: View, peakScale: Float = 1.045f) {
-        val restScale = if (view.hasFocus()) 1.015f else 1.0f
+    fun pulse(view: View, peakScale: Float = 1.0f) {
         view.animate().setListener(null).cancel()
+        view.scaleX = 1.0f
+        view.scaleY = 1.0f
+        view.alpha = 0.72f
         view.animate()
-            .scaleX(peakScale)
-            .scaleY(peakScale)
-            .setDuration(75L)
+            .alpha(1.0f)
+            .setDuration(120L)
             .setInterpolator(DECEL_INTERPOLATOR)
-            .setListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    view.animate()
-                        .scaleX(restScale)
-                        .scaleY(restScale)
-                        .setDuration(110L)
-                        .setInterpolator(DECEL_INTERPOLATOR)
-                        .setListener(null)
-                        .start()
-                }
-            })
+            .setListener(null)
             .start()
     }
 

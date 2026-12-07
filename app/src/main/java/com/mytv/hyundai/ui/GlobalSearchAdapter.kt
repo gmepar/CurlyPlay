@@ -164,7 +164,7 @@ class GlobalSearchAdapter(
             pbEpg.progressDrawable = AccentTheme.createProgressDrawable(ctx, accentColor)
             eqPlaying.setBarColor(accentColor)
             ivReorder.visibility = View.GONE
-            TvFocusAnimator.attach(itemView, scale = 1.015f)
+            TvFocusAnimator.attach(itemView, scale = 1.0f)
             itemView.setOnClickListener {
                 val pos = bindingAdapterPosition
                 val row = rows.getOrNull(pos) as? SearchRow.ChannelItem ?: return@setOnClickListener
@@ -238,7 +238,7 @@ class GlobalSearchAdapter(
         init {
             val ctx = itemView.context
             itemView.background = AccentTheme.createFocusItemDrawable(ctx, accentColor, 14f, isChip = false)
-            TvFocusAnimator.attach(itemView, scale = 1.015f)
+            TvFocusAnimator.attach(itemView, scale = 1.0f)
             itemView.setOnClickListener {
                 val pos = bindingAdapterPosition
                 val row = rows.getOrNull(pos) as? SearchRow.ProgramItem ?: return@setOnClickListener

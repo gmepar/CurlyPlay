@@ -2,12 +2,14 @@ package com.mytv.hyundai.ui
 
 import android.app.Activity
 import android.app.Dialog
+import android.content.DialogInterface
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -145,35 +147,39 @@ class SettingsHubController(
 
         reloadOptionsForActiveCategory()
 
-        dialog.setOnKeyListener { _, keyCode, event ->
-            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
-            val focusView = dialog.currentFocus
-            val inCats = isDescendantOf(focusView, rvCats)
-            val inOpts = isDescendantOf(focusView, rvOpts)
-            when (keyCode) {
-                KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    if (inCats) {
-                        focusOptionRow(0)
-                        return@setOnKeyListener true
+        MenuDialogs.attachShortcutKeyListener(
+            dialog = dialog,
+            surface = MenuDialogs.ActiveToggleSurface.SETTINGS_HUB,
+            delegate = DialogInterface.OnKeyListener { _, keyCode, event ->
+                if (event.action != KeyEvent.ACTION_DOWN) return@OnKeyListener false
+                val focusView = dialog.currentFocus
+                val inCats = isDescendantOf(focusView, rvCats)
+                val inOpts = isDescendantOf(focusView, rvOpts)
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        if (inCats) {
+                            focusOptionRow(0)
+                            return@OnKeyListener true
+                        }
+                    }
+                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        if (inOpts) {
+                            focusCategoryRow(activeCategoryIndex)
+                            return@OnKeyListener true
+                        }
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        if (inCats && focusedAdapterPos(rvCats) == 0) return@OnKeyListener true
+                        if (inOpts && focusedAdapterPos(rvOpts) == 0) return@OnKeyListener true
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        if (inCats && focusedAdapterPos(rvCats) >= catAdapter.itemCount - 1) return@OnKeyListener true
+                        if (inOpts && focusedAdapterPos(rvOpts) >= optAdapter.itemCount - 1) return@OnKeyListener true
                     }
                 }
-                KeyEvent.KEYCODE_DPAD_LEFT -> {
-                    if (inOpts) {
-                        focusCategoryRow(activeCategoryIndex)
-                        return@setOnKeyListener true
-                    }
-                }
-                KeyEvent.KEYCODE_DPAD_UP -> {
-                    if (inCats && focusedAdapterPos(rvCats) == 0) return@setOnKeyListener true
-                    if (inOpts && focusedAdapterPos(rvOpts) == 0) return@setOnKeyListener true
-                }
-                KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    if (inCats && focusedAdapterPos(rvCats) >= catAdapter.itemCount - 1) return@setOnKeyListener true
-                    if (inOpts && focusedAdapterPos(rvOpts) >= optAdapter.itemCount - 1) return@setOnKeyListener true
-                }
+                false
             }
-            false
-        }
+        )
 
         dialog.setOnDismissListener {
             if (activeDialog === dialog) {
@@ -191,9 +197,11 @@ class SettingsHubController(
         val dialogW = minOf((dm.widthPixels * 0.84f).toInt(), (920 * dm.density).toInt(), dm.widthPixels - overscanPx)
         val dialogH = minOf((dm.heightPixels * 0.82f).toInt(), dm.heightPixels - overscanPx)
 
+        root.outlineProvider = ViewOutlineProvider.BACKGROUND
+        root.clipToOutline = true
         dialog.setContentView(root)
         dialog.window?.setLayout(dialogW, dialogH)
-        MenuDialogs.registerActiveDialog(dialog)
+        MenuDialogs.registerActiveDialog(dialog, MenuDialogs.ActiveToggleSurface.SETTINGS_HUB)
         dialog.show()
         TvFocusAnimator.animateDialogEnter(root)
         focusCategoryRow(activeCategoryIndex)
@@ -344,7 +352,7 @@ class SettingsHubController(
                         onClicked(pos)
                     }
                 }
-                TvFocusAnimator.attach(itemView, scale = 1.015f) { hasFocus ->
+                TvFocusAnimator.attach(itemView, scale = 1.0f) { hasFocus ->
                     val pos = bindingAdapterPosition
                     if (pos == RecyclerView.NO_POSITION || pos !in items.indices) return@attach
                     applyColors(pos == selectedIndex, hasFocus)
@@ -452,7 +460,7 @@ class SettingsHubController(
                         onClicked(items[pos], pos)
                     }
                 }
-                TvFocusAnimator.attach(itemView, scale = 1.015f) { hasFocus ->
+                TvFocusAnimator.attach(itemView, scale = 1.0f) { hasFocus ->
                     val pos = bindingAdapterPosition
                     if (pos == RecyclerView.NO_POSITION || pos !in items.indices) return@attach
                     val ctx = itemView.context

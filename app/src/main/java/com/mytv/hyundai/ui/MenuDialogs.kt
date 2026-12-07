@@ -2,6 +2,7 @@ package com.mytv.hyundai.ui
 
 import android.app.Activity
 import android.app.Dialog
+import android.content.DialogInterface
 import android.graphics.Typeface
 import android.os.Handler
 import android.text.Editable
@@ -11,6 +12,7 @@ import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -40,25 +42,91 @@ import java.util.concurrent.ExecutorService
 
 object MenuDialogs {
 
+    enum class ActiveToggleSurface {
+        NONE,
+        DRAWER,
+        DRAWER_FAVORITES,
+        EPG_GRID,
+        ON_NOW,
+        SETTINGS_HUB,
+        SEARCH,
+        QR_REMOTE,
+        QUICK_BAR,
+        RECENT_STRIP,
+        CHANNEL_SCHEDULE,
+        PROGRAM_DETAIL,
+        LIST_MENU,
+        OTHER_DIALOG
+    }
+
+    private data class DialogEntry(
+        val ref: WeakReference<Dialog>,
+        val surface: ActiveToggleSurface
+    )
+
     var activeSurfaceThemeId: Int = SurfaceTheme.THEME_SLATE
+
+    @Volatile
+    var onDialogShortcutKey: ((surface: ActiveToggleSurface, dialog: Dialog, keyCode: Int, event: KeyEvent) -> Boolean)? = null
 
     @Volatile
     private var activeInputRef: WeakReference<EditText>? = null
     @Volatile
     private var activeInputSubmitAction: (() -> Unit)? = null
-    private val activeDialogs = ArrayList<WeakReference<Dialog>>()
+    private val activeDialogs = ArrayList<DialogEntry>()
 
-    fun registerActiveDialog(dialog: Dialog) {
-        activeDialogs.removeAll { ref ->
-            val d = ref.get()
+    fun registerActiveDialog(
+        dialog: Dialog,
+        surface: ActiveToggleSurface = ActiveToggleSurface.OTHER_DIALOG
+    ) {
+        activeDialogs.removeAll { entry ->
+            val d = entry.ref.get()
             d == null || d === dialog || !d.isShowing
         }
-        activeDialogs.add(WeakReference(dialog))
+        activeDialogs.add(DialogEntry(WeakReference(dialog), surface))
+    }
+
+    fun hasOpenSurface(surface: ActiveToggleSurface): Boolean {
+        activeDialogs.removeAll { entry ->
+            val d = entry.ref.get()
+            d == null || !d.isShowing
+        }
+        return activeDialogs.any { it.surface == surface }
+    }
+
+    fun dismissAllDialogs() {
+        val snapshot = activeDialogs.toList()
+        activeDialogs.clear()
+        for (entry in snapshot.asReversed()) {
+            val d = entry.ref.get()
+            if (d != null && d.isShowing) {
+                try {
+                    d.dismiss()
+                } catch (_: Throwable) {
+                    // Safe teardown
+                }
+            }
+        }
+    }
+
+    fun attachShortcutKeyListener(
+        dialog: Dialog,
+        surface: ActiveToggleSurface,
+        delegate: DialogInterface.OnKeyListener? = null
+    ) {
+        dialog.setOnKeyListener { d, keyCode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                if (onDialogShortcutKey?.invoke(surface, dialog, keyCode, event) == true) {
+                    return@setOnKeyListener true
+                }
+            }
+            delegate?.onKey(d, keyCode, event) ?: false
+        }
     }
 
     fun dispatchKeyToActiveDialog(keyCode: Int): Boolean {
         while (activeDialogs.isNotEmpty()) {
-            val top = activeDialogs.last().get()
+            val top = activeDialogs.last().ref.get()
             if (top == null || !top.isShowing) {
                 activeDialogs.removeAt(activeDialogs.lastIndex)
                 continue
@@ -81,9 +149,13 @@ object MenuDialogs {
         return false
     }
 
-    private fun createDialog(activity: Activity): Dialog {
+    private fun createDialog(
+        activity: Activity,
+        surface: ActiveToggleSurface = ActiveToggleSurface.OTHER_DIALOG
+    ): Dialog {
         val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
-        registerActiveDialog(dialog)
+        registerActiveDialog(dialog, surface)
+        attachShortcutKeyListener(dialog, surface, null)
         return dialog
     }
 
@@ -119,6 +191,8 @@ object MenuDialogs {
 
     private fun applySurface(activity: Activity, root: View) {
         root.background = SurfaceTheme.createDialogDrawable(activity, activeSurfaceThemeId)
+        root.outlineProvider = ViewOutlineProvider.BACKGROUND
+        root.clipToOutline = true
     }
 
     data class MenuOption(
@@ -234,7 +308,7 @@ object MenuDialogs {
                     14f,
                     isChip = false
                 )
-                TvFocusAnimator.attach(itemView, scale = 1.015f)
+                TvFocusAnimator.attach(itemView, scale = 1.0f)
                 itemView.setOnClickListener {
                     val pos = bindingAdapterPosition
                     if (pos == RecyclerView.NO_POSITION || pos !in options.indices) return@setOnClickListener
@@ -315,7 +389,7 @@ object MenuDialogs {
         footerText: String? = null,
         accentColor: Int = 0xFFFFFFFF.toInt()
     ): Dialog {
-        val dialog = createDialog(activity)
+        val dialog = createDialog(activity, ActiveToggleSurface.LIST_MENU)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_list_menu, null)
         val ivTitleIcon: ImageView = root.findViewById(R.id.ivDialogTitleIcon)
         val tvTitle: TextView = root.findViewById(R.id.tvDialogTitle)
@@ -411,9 +485,9 @@ object MenuDialogs {
         largeText: Boolean,
         onChannelSelected: (Channel) -> Unit,
         onChannelArchive: (Channel) -> Unit,
-        onChannelSchedule: ((Channel) -> Unit)? = null
+        onChannelSchedule: ((Channel, (() -> Unit)?) -> Unit)? = null
     ): Dialog {
-        val dialog = createDialog(activity)
+        val dialog = createDialog(activity, ActiveToggleSurface.EPG_GRID)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_epg_grid, null)
         val tvClock: TextView = root.findViewById(R.id.tvEpgGridClock)
         val tabsScroll: HorizontalScrollView = root.findViewById(R.id.epgTabsScroll)
@@ -426,8 +500,21 @@ object MenuDialogs {
         val safeCats = categories.ifEmpty { listOf(activity.getString(R.string.category_all) to emptyList()) }
         var activeTabIdx = initialCategoryIndex.coerceIn(0, safeCats.lastIndex)
         var focusedChannel: Channel? = null
+        var focusedPosition: Int = 0
         val tabViews = ArrayList<TextView>(safeCats.size)
         var pendingTabIdx = -1
+
+        fun openScheduleForChannel(ch: Channel, restorePos: Int) {
+            if (onChannelSchedule == null) return
+            onChannelSchedule.invoke(ch) {
+                val count = rvGrid.adapter?.itemCount ?: 0
+                if (dialog.isShowing && restorePos in 0 until count) {
+                    rvGrid.post {
+                        rvGrid.findViewHolderForAdapterPosition(restorePos)?.itemView?.requestFocus()
+                    }
+                }
+            }
+        }
 
         val adapter = EpgGridAdapter(
             logoLoader = logoLoader,
@@ -437,6 +524,7 @@ object MenuDialogs {
                 onChannelSelected(ch)
             },
             onChannelArchive = { ch ->
+                val restorePos = focusedPosition
                 val currentProg = epgManager.getCurrentAndNext(ch.epgId).first
                 if (currentProg != null) {
                     showProgramDetailDialog(
@@ -453,16 +541,19 @@ object MenuDialogs {
                         onOpenArchive = {
                             onChannelArchive(ch)
                         },
-                        onOpenSchedule = onChannelSchedule?.let { cb -> { cb(ch) } }
+                        onOpenSchedule = onChannelSchedule?.let {
+                            { openScheduleForChannel(ch, restorePos) }
+                        }
                     )
                 } else if (onChannelSchedule != null) {
-                    onChannelSchedule(ch)
+                    openScheduleForChannel(ch, restorePos)
                 } else {
                     onChannelArchive(ch)
                 }
             },
             onRowFocused = { ch, pos ->
                 focusedChannel = ch
+                focusedPosition = pos
                 rvGrid.post {
                     if (rvGrid.isComputingLayout || rvGrid.height <= 0) return@post
                     val holder = rvGrid.findViewHolderForAdapterPosition(pos) ?: return@post
@@ -532,7 +623,7 @@ object MenuDialogs {
                     marginEnd = (8 * density).toInt()
                 }
             }
-            TvFocusAnimator.attach(tab, scale = 1.015f) { hasFocus ->
+            TvFocusAnimator.attach(tab, scale = 1.0f) { hasFocus ->
                 if (hasFocus) {
                     if (activeTabIdx != idx) {
                         pendingTabIdx = idx
@@ -562,108 +653,127 @@ object MenuDialogs {
             root.removeCallbacks(tabSwitchRunnable)
         }
 
-        dialog.setOnKeyListener { _, keyCode, event ->
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                when (keyCode) {
-                    KeyEvent.KEYCODE_MENU,
-                    KeyEvent.KEYCODE_INFO -> {
-                        val ch = focusedChannel
-                        if (ch != null) {
-                            val currentProg = epgManager.getCurrentAndNext(ch.epgId).first
-                            if (currentProg != null) {
-                                showProgramDetailDialog(
-                                    activity = activity,
-                                    channel = ch,
-                                    program = currentProg,
-                                    isLive = true,
-                                    logoLoader = logoLoader,
-                                    accentColor = accentColor,
-                                    onWatchNow = {
-                                        dialog.dismiss()
-                                        onChannelSelected(ch)
-                                    },
-                                    onOpenArchive = {
-                                        onChannelArchive(ch)
-                                    },
-                                    onOpenSchedule = onChannelSchedule?.let { cb -> { cb(ch) } }
-                                )
-                            } else if (onChannelSchedule != null) {
-                                onChannelSchedule(ch)
-                            } else {
-                                onChannelArchive(ch)
-                            }
-                            return@setOnKeyListener true
-                        }
-                    }
-                    KeyEvent.KEYCODE_PAGE_UP,
-                    KeyEvent.KEYCODE_CHANNEL_UP,
-                    KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                        val count = adapter.itemCount
-                        val focusedChild = rvGrid.focusedChild
-                        if (count > 0 && focusedChild != null) {
-                            val cur = rvGrid.getChildAdapterPosition(focusedChild).coerceAtLeast(0)
-                            val target = (cur - 10).coerceIn(0, count - 1)
-                            val lm = rvGrid.layoutManager as? SafeLinearLayoutManager
-                            val offset = (rvGrid.height / 3).coerceAtLeast(0)
-                            if (lm != null && offset > 0) {
-                                lm.scrollToPositionWithOffset(target, offset)
-                            } else {
-                                rvGrid.scrollToPosition(target)
-                            }
-                            rvGrid.post {
-                                rvGrid.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus()
-                            }
-                            return@setOnKeyListener true
-                        }
-                    }
-                    KeyEvent.KEYCODE_PAGE_DOWN,
-                    KeyEvent.KEYCODE_CHANNEL_DOWN,
-                    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                        val count = adapter.itemCount
-                        val focusedChild = rvGrid.focusedChild
-                        if (count > 0 && focusedChild != null) {
-                            val cur = rvGrid.getChildAdapterPosition(focusedChild).coerceAtLeast(0)
-                            val target = (cur + 10).coerceIn(0, count - 1)
-                            val lm = rvGrid.layoutManager as? SafeLinearLayoutManager
-                            val offset = (rvGrid.height / 3).coerceAtLeast(0)
-                            if (lm != null && offset > 0) {
-                                lm.scrollToPositionWithOffset(target, offset)
-                            } else {
-                                rvGrid.scrollToPosition(target)
-                            }
-                            rvGrid.post {
-                                rvGrid.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus()
-                            }
-                            return@setOnKeyListener true
-                        }
-                    }
-                    KeyEvent.KEYCODE_DPAD_UP -> {
-                        val focusedChild = rvGrid.focusedChild
-                        if (focusedChild != null && rvGrid.getChildAdapterPosition(focusedChild) == 0) {
-                            tabViews.getOrNull(activeTabIdx)?.requestFocus()
-                            return@setOnKeyListener true
-                        }
-                    }
-                    KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        if (tabViews.any { it.hasFocus() }) {
-                            root.removeCallbacks(tabSwitchRunnable)
-                            if (pendingTabIdx in safeCats.indices && pendingTabIdx != activeTabIdx) {
-                                selectTab(pendingTabIdx, focusRows = false)
-                                pendingTabIdx = -1
-                            }
-                            if (adapter.itemCount > 0) {
-                                rvGrid.scrollToPosition(0)
-                                rvGrid.post {
-                                    rvGrid.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+        attachShortcutKeyListener(
+            dialog = dialog,
+            surface = ActiveToggleSurface.EPG_GRID,
+            delegate = DialogInterface.OnKeyListener { _, keyCode, event ->
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    when (keyCode) {
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                            val inTabs = tabViews.any { it.hasFocus() }
+                            val focusedChild = rvGrid.focusedChild
+                            if (!inTabs && focusedChild != null && event.repeatCount == 0) {
+                                val pos = rvGrid.getChildAdapterPosition(focusedChild).coerceAtLeast(0)
+                                val ch = adapter.channelAt(pos) ?: focusedChannel
+                                if (ch != null && onChannelSchedule != null) {
+                                    openScheduleForChannel(ch, pos)
+                                    return@OnKeyListener true
                                 }
-                                return@setOnKeyListener true
+                            }
+                        }
+                        KeyEvent.KEYCODE_MENU,
+                        KeyEvent.KEYCODE_INFO -> {
+                            val ch = focusedChannel
+                            if (ch != null) {
+                                val restorePos = focusedPosition
+                                val currentProg = epgManager.getCurrentAndNext(ch.epgId).first
+                                if (currentProg != null) {
+                                    showProgramDetailDialog(
+                                        activity = activity,
+                                        channel = ch,
+                                        program = currentProg,
+                                        isLive = true,
+                                        logoLoader = logoLoader,
+                                        accentColor = accentColor,
+                                        onWatchNow = {
+                                            dialog.dismiss()
+                                            onChannelSelected(ch)
+                                        },
+                                        onOpenArchive = {
+                                            onChannelArchive(ch)
+                                        },
+                                        onOpenSchedule = onChannelSchedule?.let {
+                                            { openScheduleForChannel(ch, restorePos) }
+                                        }
+                                    )
+                                } else if (onChannelSchedule != null) {
+                                    openScheduleForChannel(ch, restorePos)
+                                } else {
+                                    onChannelArchive(ch)
+                                }
+                                return@OnKeyListener true
+                            }
+                        }
+                        KeyEvent.KEYCODE_PAGE_UP,
+                        KeyEvent.KEYCODE_CHANNEL_UP,
+                        KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                            val count = adapter.itemCount
+                            val focusedChild = rvGrid.focusedChild
+                            if (count > 0 && focusedChild != null) {
+                                val cur = rvGrid.getChildAdapterPosition(focusedChild).coerceAtLeast(0)
+                                val target = (cur - 10).coerceIn(0, count - 1)
+                                val lm = rvGrid.layoutManager as? SafeLinearLayoutManager
+                                val offset = (rvGrid.height / 3).coerceAtLeast(0)
+                                if (lm != null && offset > 0) {
+                                    lm.scrollToPositionWithOffset(target, offset)
+                                } else {
+                                    rvGrid.scrollToPosition(target)
+                                }
+                                rvGrid.post {
+                                    rvGrid.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus()
+                                }
+                                return@OnKeyListener true
+                            }
+                        }
+                        KeyEvent.KEYCODE_PAGE_DOWN,
+                        KeyEvent.KEYCODE_CHANNEL_DOWN,
+                        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                            val count = adapter.itemCount
+                            val focusedChild = rvGrid.focusedChild
+                            if (count > 0 && focusedChild != null) {
+                                val cur = rvGrid.getChildAdapterPosition(focusedChild).coerceAtLeast(0)
+                                val target = (cur + 10).coerceIn(0, count - 1)
+                                val lm = rvGrid.layoutManager as? SafeLinearLayoutManager
+                                val offset = (rvGrid.height / 3).coerceAtLeast(0)
+                                if (lm != null && offset > 0) {
+                                    lm.scrollToPositionWithOffset(target, offset)
+                                } else {
+                                    rvGrid.scrollToPosition(target)
+                                }
+                                rvGrid.post {
+                                    rvGrid.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus()
+                                }
+                                return@OnKeyListener true
+                            }
+                        }
+                        KeyEvent.KEYCODE_DPAD_UP -> {
+                            val focusedChild = rvGrid.focusedChild
+                            if (focusedChild != null && rvGrid.getChildAdapterPosition(focusedChild) == 0) {
+                                tabViews.getOrNull(activeTabIdx)?.requestFocus()
+                                return@OnKeyListener true
+                            }
+                        }
+                        KeyEvent.KEYCODE_DPAD_DOWN -> {
+                            if (tabViews.any { it.hasFocus() }) {
+                                root.removeCallbacks(tabSwitchRunnable)
+                                if (pendingTabIdx in safeCats.indices && pendingTabIdx != activeTabIdx) {
+                                    selectTab(pendingTabIdx, focusRows = false)
+                                    pendingTabIdx = -1
+                                }
+                                if (adapter.itemCount > 0) {
+                                    rvGrid.scrollToPosition(0)
+                                    rvGrid.post {
+                                        rvGrid.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+                                    }
+                                    return@OnKeyListener true
+                                }
                             }
                         }
                     }
                 }
+                false
             }
-            false
-        }
+        )
 
         val dm = activity.resources.displayMetrics
         val overscanPx = (48 * dm.density).toInt()
@@ -695,7 +805,7 @@ object MenuDialogs {
         onOpenSchedule: (() -> Unit)? = null,
         onPlayCatchUp: (() -> Unit)? = null
     ): Dialog {
-        val dialog = createDialog(activity)
+        val dialog = createDialog(activity, ActiveToggleSurface.PROGRAM_DETAIL)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_program_detail, null)
         val ivLogo: ImageView = root.findViewById(R.id.ivDetailLogo)
         val tvFallback: TextView = root.findViewById(R.id.tvDetailLogoFallback)
@@ -744,10 +854,10 @@ object MenuDialogs {
         btnSchedule.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
         btnArchive.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
         btnWatch.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
-        TvFocusAnimator.attach(btnClose, scale = 1.015f)
-        TvFocusAnimator.attach(btnSchedule, scale = 1.015f)
-        TvFocusAnimator.attach(btnArchive, scale = 1.015f)
-        TvFocusAnimator.attach(btnWatch, scale = 1.015f)
+        TvFocusAnimator.attach(btnClose, scale = 1.0f)
+        TvFocusAnimator.attach(btnSchedule, scale = 1.0f)
+        TvFocusAnimator.attach(btnArchive, scale = 1.0f)
+        TvFocusAnimator.attach(btnWatch, scale = 1.0f)
 
         btnClose.setOnClickListener { dialog.dismiss() }
         btnWatch.setOnClickListener {
@@ -803,9 +913,10 @@ object MenuDialogs {
         largeText: Boolean = false,
         onTuneChannel: () -> Unit,
         onOpenArchive: (() -> Unit)? = null,
-        onPlayCatchUp: ((EpgProgram) -> Unit)? = null
+        onPlayCatchUp: ((EpgProgram) -> Unit)? = null,
+        onDismiss: (() -> Unit)? = null
     ): Dialog {
-        val dialog = createDialog(activity)
+        val dialog = createDialog(activity, ActiveToggleSurface.CHANNEL_SCHEDULE)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_channel_schedule, null)
         val ivLogo: ImageView = root.findViewById(R.id.ivScheduleLogo)
         val tvFallback: TextView = root.findViewById(R.id.tvScheduleLogoFallback)
@@ -874,41 +985,55 @@ object MenuDialogs {
         adapter.submitList(entries, accentColor, largeText, hasCatchUp = hasCatchUp, nowMs = nowMs)
         tvEmpty.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
 
-        dialog.setOnKeyListener { _, keyCode, event ->
-            if (event.action == KeyEvent.ACTION_DOWN && adapter.itemCount > 0) {
-                val delta = when (keyCode) {
-                    KeyEvent.KEYCODE_PAGE_UP,
-                    KeyEvent.KEYCODE_CHANNEL_UP,
-                    KeyEvent.KEYCODE_MEDIA_REWIND -> -10
-                    KeyEvent.KEYCODE_PAGE_DOWN,
-                    KeyEvent.KEYCODE_CHANNEL_DOWN,
-                    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> 10
-                    else -> 0
-                }
-                if (delta != 0) {
-                    val focusedChild = rvSchedule.focusedChild
-                    val cur = if (focusedChild != null) {
-                        rvSchedule.getChildAdapterPosition(focusedChild).coerceAtLeast(0)
-                    } else {
-                        0
-                    }
-                    val rawTarget = (cur + delta).coerceIn(0, adapter.itemCount - 1)
-                    val target = adapter.findNearestFocusablePosition(rawTarget, preferDown = delta > 0)
-                    val lm = rvSchedule.layoutManager as? SafeLinearLayoutManager
-                    val offset = (rvSchedule.height / 3).coerceAtLeast(0)
-                    if (lm != null && offset > 0) {
-                        lm.scrollToPositionWithOffset(target, offset)
-                    } else {
-                        rvSchedule.scrollToPosition(target)
-                    }
-                    rvSchedule.post {
-                        rvSchedule.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus()
-                    }
-                    return@setOnKeyListener true
-                }
-            }
-            false
+        if (onDismiss != null) {
+            dialog.setOnDismissListener { onDismiss() }
         }
+
+        attachShortcutKeyListener(
+            dialog = dialog,
+            surface = ActiveToggleSurface.CHANNEL_SCHEDULE,
+            delegate = DialogInterface.OnKeyListener { _, keyCode, event ->
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.repeatCount == 0) {
+                        dialog.dismiss()
+                        return@OnKeyListener true
+                    }
+                    if (adapter.itemCount > 0) {
+                        val delta = when (keyCode) {
+                            KeyEvent.KEYCODE_PAGE_UP,
+                            KeyEvent.KEYCODE_CHANNEL_UP,
+                            KeyEvent.KEYCODE_MEDIA_REWIND -> -10
+                            KeyEvent.KEYCODE_PAGE_DOWN,
+                            KeyEvent.KEYCODE_CHANNEL_DOWN,
+                            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> 10
+                            else -> 0
+                        }
+                        if (delta != 0) {
+                            val focusedChild = rvSchedule.focusedChild
+                            val cur = if (focusedChild != null) {
+                                rvSchedule.getChildAdapterPosition(focusedChild).coerceAtLeast(0)
+                            } else {
+                                0
+                            }
+                            val rawTarget = (cur + delta).coerceIn(0, adapter.itemCount - 1)
+                            val target = adapter.findNearestFocusablePosition(rawTarget, preferDown = delta > 0)
+                            val lm = rvSchedule.layoutManager as? SafeLinearLayoutManager
+                            val offset = (rvSchedule.height / 3).coerceAtLeast(0)
+                            if (lm != null && offset > 0) {
+                                lm.scrollToPositionWithOffset(target, offset)
+                            } else {
+                                rvSchedule.scrollToPosition(target)
+                            }
+                            rvSchedule.post {
+                                rvSchedule.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus()
+                            }
+                            return@OnKeyListener true
+                        }
+                    }
+                }
+                false
+            }
+        )
 
         val dm = activity.resources.displayMetrics
         val overscanPx = (48 * dm.density).toInt()
@@ -949,7 +1074,7 @@ object MenuDialogs {
         largeText: Boolean,
         onChannelSelected: (Channel) -> Unit
     ): Dialog {
-        val dialog = createDialog(activity)
+        val dialog = createDialog(activity, ActiveToggleSurface.ON_NOW)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_on_now, null)
         val tvClock: TextView = root.findViewById(R.id.tvOnNowClock)
         val tabsScroll: HorizontalScrollView = root.findViewById(R.id.onNowTabsScroll)
@@ -1094,7 +1219,7 @@ object MenuDialogs {
                     marginEnd = (8 * density).toInt()
                 }
             }
-            TvFocusAnimator.attach(tab, scale = 1.015f) { hasFocus ->
+            TvFocusAnimator.attach(tab, scale = 1.0f) { hasFocus ->
                 if (hasFocus) {
                     if (activeTabIdx != idx) {
                         pendingTabIdx = idx
@@ -1124,69 +1249,73 @@ object MenuDialogs {
             root.removeCallbacks(tabSwitchRunnable)
         }
 
-        dialog.setOnKeyListener { _, keyCode, event ->
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                when (keyCode) {
-                    KeyEvent.KEYCODE_MENU,
-                    KeyEvent.KEYCODE_INFO -> {
-                        val item = focusedEntry
-                        if (item != null) {
-                            showProgramDetailDialog(
-                                activity = activity,
-                                channel = item.channel,
-                                program = item.program,
-                                isLive = true,
-                                logoLoader = logoLoader,
-                                accentColor = accentColor,
-                                onWatchNow = {
-                                    dialog.dismiss()
-                                    onChannelSelected(item.channel)
-                                },
-                                onOpenSchedule = {
-                                    showChannelScheduleDialog(
-                                        activity = activity,
-                                        channel = item.channel,
-                                        epgManager = epgManager,
-                                        logoLoader = logoLoader,
-                                        accentColor = accentColor,
-                                        largeText = largeText,
-                                        onTuneChannel = {
-                                            dialog.dismiss()
-                                            onChannelSelected(item.channel)
-                                        }
-                                    )
-                                }
-                            )
-                            return@setOnKeyListener true
-                        }
-                    }
-                    KeyEvent.KEYCODE_DPAD_UP -> {
-                        val focusedChild = rvOnNow.focusedChild
-                        if (focusedChild != null && rvOnNow.getChildAdapterPosition(focusedChild) == 0) {
-                            tabViews.getOrNull(activeTabIdx)?.requestFocus()
-                            return@setOnKeyListener true
-                        }
-                    }
-                    KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        if (tabViews.any { it.hasFocus() }) {
-                            root.removeCallbacks(tabSwitchRunnable)
-                            if (pendingTabIdx in tabs.indices && pendingTabIdx != activeTabIdx) {
-                                selectTab(pendingTabIdx, focusRows = false)
-                                pendingTabIdx = -1
+        attachShortcutKeyListener(
+            dialog = dialog,
+            surface = ActiveToggleSurface.ON_NOW,
+            delegate = DialogInterface.OnKeyListener { _, keyCode, event ->
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    when (keyCode) {
+                        KeyEvent.KEYCODE_MENU,
+                        KeyEvent.KEYCODE_INFO -> {
+                            val item = focusedEntry
+                            if (item != null) {
+                                showProgramDetailDialog(
+                                    activity = activity,
+                                    channel = item.channel,
+                                    program = item.program,
+                                    isLive = true,
+                                    logoLoader = logoLoader,
+                                    accentColor = accentColor,
+                                    onWatchNow = {
+                                        dialog.dismiss()
+                                        onChannelSelected(item.channel)
+                                    },
+                                    onOpenSchedule = {
+                                        showChannelScheduleDialog(
+                                            activity = activity,
+                                            channel = item.channel,
+                                            epgManager = epgManager,
+                                            logoLoader = logoLoader,
+                                            accentColor = accentColor,
+                                            largeText = largeText,
+                                            onTuneChannel = {
+                                                dialog.dismiss()
+                                                onChannelSelected(item.channel)
+                                            }
+                                        )
+                                    }
+                                )
+                                return@OnKeyListener true
                             }
-                            if (adapter.itemCount > 0) {
-                                rvOnNow.scrollToPosition(0)
-                                rvOnNow.post {
-                                    rvOnNow.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+                        }
+                        KeyEvent.KEYCODE_DPAD_UP -> {
+                            val focusedChild = rvOnNow.focusedChild
+                            if (focusedChild != null && rvOnNow.getChildAdapterPosition(focusedChild) == 0) {
+                                tabViews.getOrNull(activeTabIdx)?.requestFocus()
+                                return@OnKeyListener true
+                            }
+                        }
+                        KeyEvent.KEYCODE_DPAD_DOWN -> {
+                            if (tabViews.any { it.hasFocus() }) {
+                                root.removeCallbacks(tabSwitchRunnable)
+                                if (pendingTabIdx in tabs.indices && pendingTabIdx != activeTabIdx) {
+                                    selectTab(pendingTabIdx, focusRows = false)
+                                    pendingTabIdx = -1
                                 }
-                                return@setOnKeyListener true
+                                if (adapter.itemCount > 0) {
+                                    rvOnNow.scrollToPosition(0)
+                                    rvOnNow.post {
+                                        rvOnNow.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+                                    }
+                                    return@OnKeyListener true
+                                }
                             }
                         }
                     }
                 }
+                false
             }
-            false
-        }
+        )
 
         val dm = activity.resources.displayMetrics
         val overscanPx = (48 * dm.density).toInt()
@@ -1271,7 +1400,7 @@ object MenuDialogs {
 
         tvVersion.text = "v${BuildConfig.VERSION_NAME}"
         btnClose.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
-        TvFocusAnimator.attach(btnClose, scale = 1.015f)
+        TvFocusAnimator.attach(btnClose, scale = 1.0f)
         btnClose.setOnClickListener { dialog.dismiss() }
 
         val widthPx = computeClampedWidthPx(activity, targetWidthDp = 500, maxFraction = 0.75f)
@@ -1296,7 +1425,7 @@ object MenuDialogs {
         accentColor: Int = 0xFFFFFFFF.toInt(),
         onChannelSelected: (Channel) -> Unit
     ): Dialog {
-        val dialog = createDialog(activity)
+        val dialog = createDialog(activity, ActiveToggleSurface.SEARCH)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_search, null)
         val etQuery: EditText = root.findViewById(R.id.etSearchQuery)
         val rvResults: RecyclerView = root.findViewById(R.id.rvSearchResults)
@@ -1443,8 +1572,8 @@ object MenuDialogs {
 
         btnCancel.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
         btnAdd.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
-        TvFocusAnimator.attach(btnCancel, scale = 1.015f)
-        TvFocusAnimator.attach(btnAdd, scale = 1.015f)
+        TvFocusAnimator.attach(btnCancel, scale = 1.0f)
+        TvFocusAnimator.attach(btnAdd, scale = 1.0f)
 
         btnCancel.setOnClickListener { dialog.dismiss() }
         btnAdd.setOnClickListener {
@@ -1496,10 +1625,10 @@ object MenuDialogs {
         btnOpenSettings.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
         btnSaveDownloads.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
 
-        TvFocusAnimator.attach(btnLater, scale = 1.015f)
-        TvFocusAnimator.attach(btnNow, scale = 1.015f)
-        TvFocusAnimator.attach(btnOpenSettings, scale = 1.015f)
-        TvFocusAnimator.attach(btnSaveDownloads, scale = 1.015f)
+        TvFocusAnimator.attach(btnLater, scale = 1.0f)
+        TvFocusAnimator.attach(btnNow, scale = 1.0f)
+        TvFocusAnimator.attach(btnOpenSettings, scale = 1.0f)
+        TvFocusAnimator.attach(btnSaveDownloads, scale = 1.0f)
 
         var isDownloading = false
         var verifiedApkFile: File? = null
@@ -1657,7 +1786,7 @@ object MenuDialogs {
         accentColor: Int = 0xFFFFFFFF.toInt(),
         onToggleEnabled: (Boolean) -> Unit
     ): Dialog {
-        val dialog = createDialog(activity)
+        val dialog = createDialog(activity, ActiveToggleSurface.QR_REMOTE)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_qr_remote, null)
         val ivQr: ImageView = root.findViewById(R.id.ivQrCode)
         val tvUrl: TextView = root.findViewById(R.id.tvQrUrl)
@@ -1668,8 +1797,8 @@ object MenuDialogs {
 
         btnToggle.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
         btnClose.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
-        TvFocusAnimator.attach(btnToggle, scale = 1.015f)
-        TvFocusAnimator.attach(btnClose, scale = 1.015f)
+        TvFocusAnimator.attach(btnToggle, scale = 1.0f)
+        TvFocusAnimator.attach(btnClose, scale = 1.0f)
 
         var enabled = isEnabled
 

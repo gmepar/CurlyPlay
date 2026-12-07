@@ -1,6 +1,6 @@
 {
-  "versionCode": 17,
-  "versionName": "3.1.0",
+  "versionCode": 18,
+  "versionName": "3.1.1",
   "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
-  "notes": "CurlyPlay 3.1.0: Phone PWA პულტი 4.0 (სრული ტელეფონის EPG და 48-სთ განრიგი, სენსორული ტრეკპადი, TV კლავიატურა, curlyplay.local mDNS), მრავალი M3U და Xtream Codes პროფილები, VOD რიგი და .srt სუბტიტრების ატვირთვა, GitHub Pages სტატუსის დაფა"
+  "notes": "CurlyPlay 3.1.1: სუფთა ფოკუს-ჩარჩოები, იგივე ღილაკით დახურვა და 1-დაჭერით 48-სთ განრიგი"
 }

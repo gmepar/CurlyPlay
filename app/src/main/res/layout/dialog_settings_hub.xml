@@ -6,7 +6,8 @@
     android:background="@drawable/bg_dialog"
     android:clipChildren="true"
     android:clipToPadding="true"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:outlineProvider="background">
 
     <!-- Top Header -->
     <LinearLayout

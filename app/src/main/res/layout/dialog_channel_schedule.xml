@@ -6,6 +6,7 @@
     android:clipChildren="true"
     android:clipToPadding="true"
     android:orientation="vertical"
+    android:outlineProvider="background"
     android:paddingStart="22dp"
     android:paddingTop="20dp"
     android:paddingEnd="22dp"
@@ -78,7 +79,7 @@
                 android:layout_marginTop="2dp"
                 android:focusable="false"
                 android:includeFontPadding="true"
-                android:text="@string/schedule_48h_title"
+                android:text="@string/schedule_48h_top_hint"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -124,7 +125,9 @@
             android:clipToPadding="true"
             android:descendantFocusability="afterDescendants"
             android:overScrollMode="never"
-            android:paddingTop="2dp"
+            android:paddingStart="8dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="8dp"
             android:paddingBottom="6dp" />
 
         <TextView

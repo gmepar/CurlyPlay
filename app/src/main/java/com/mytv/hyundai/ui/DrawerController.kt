@@ -3,6 +3,7 @@ package com.mytv.hyundai.ui
 import android.content.Context
 import android.os.Handler
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -60,6 +61,7 @@ class DrawerController(
         fun onBeforeOpenDrawer()
         fun onResetBackPressTimer()
         fun onShowOrderSavedMessage()
+        fun onOpenChannelSchedule(channel: Channel, position: Int)
     }
 
     @Volatile
@@ -118,6 +120,8 @@ class DrawerController(
             cornerRadiusDp = 18f,
             elevated = true
         )
+        drawerEpgPreviewCard.outlineProvider = ViewOutlineProvider.BACKGROUND
+        drawerEpgPreviewCard.clipToOutline = true
     }
 
     fun scheduleEpgPreview(channel: Channel?) {
@@ -572,6 +576,12 @@ class DrawerController(
             focus === btnDrawerSettings
         ) {
             moveFocusToChannelsColumn()
+        } else if (isFocusInside(rvChannels)) {
+            val pos = focusedAdapterPosition(rvChannels)
+            val ch = browsingChannels.getOrNull(pos)
+            if (ch != null) {
+                callbacks.onOpenChannelSchedule(ch, pos)
+            }
         }
         return true
     }

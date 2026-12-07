@@ -1,4 +1,4 @@
-# CurlyPlay (`com.mytv.hyundai`) — v3.1.0
+# CurlyPlay (`com.mytv.hyundai`) — v3.1.1
 
 Lightweight, secure, minimalist Android TV IPTV & Radio player built strictly in Kotlin + XML Views and tuned for low-RAM (1–1.5 GB) 4K TVs such as the **Hyundai 50HY8800SMUHD** running AOSP Android 9.0.
 
@@ -17,6 +17,11 @@ Configure these 4 secrets in **Repository Settings → Secrets and variables →
 - `KEYSTORE_PASSWORD`
 - `KEY_ALIAS`
 - `KEY_PASSWORD`
+
+## Highlights in v3.1.1 (TV UX & Visual Polish Hotfix)
+- **Zero-Overflow Bounded TV Focus Borders (`TvFocusAnimator`, `AccentTheme`, All Lists & Dialogs)**: Removed outward `1.015f`/`1.02f` scale & `translationZ` overshoot across every `RecyclerView` row and dialog chip, replaced with crisp strictly-inset `2dp` accent focus borders + translucent accent tint + `ViewOutlineProvider.BACKGROUND` / `clipToOutline = true` on floating panes and uniform `8dp`/`6dp` `RecyclerView` breathing padding across all menus, channels, settings, EPG, Search, On Now, and Recent Strip.
+- **Universal Same-Key Toggle Behavior (`MenuDialogs`, `SettingsHubController`, `KeyInputHandler`, `MainActivity`)**: Pressing the same remote shortcut key a second time immediately closes the surface it opened (mapped Red/Green/Yellow/Blue color keys, `GUIDE`, `SETTINGS`, `SEARCH`, `BOOKMARK`, `DVR`, `MENU`, `INFO` toggling the bottom Info Banner, `UP` toggling Recent Strip, `DOWN` on Quick Chips toggling Quick Bar), and pressing a different shortcut key smoothly switches directly to the newly requested screen.
+- **1-Press 48-Hour Channel Schedule (`EpgGridAdapter`, `DrawerController`, `MenuDialogs`)**: Pressing `DPAD_RIGHT` (`→`) once on any channel row in the EPG Grid (with subtle accent-highlighted `48 სთ ›` chevron indicator) or Main Channel Drawer opens its full 48-hour schedule immediately without requiring long-press; pressing `DPAD_LEFT` (`←`) or `BACK` closes the schedule and restores focus to the exact channel row.
 
 ## Highlights in v3.1.0 (Phone PWA Remote 4.0, `curlyplay.local` mDNS, Multi-Playlist & Xtream Codes, VOD Queue + `.srt` Upload & GitHub Pages Status Dashboard)
 - **Permanent Zero-IP Local Discovery (`MdnsAdvertiser`)**: Advertises `_http._tcp.` (`"CurlyPlay"`) via `NsdManager` plus a lightweight defensive UDP multicast responder (`224.0.0.251:5353`, `WifiManager.MulticastLock` acquired only while Web Remote is running and released in `stop()` / `onDestroy()`) answering DNS A-records for `curlyplay.local` (TTL 60s), displayed right alongside the numeric LAN IP inside the QR Remote dialog (`http://curlyplay.local:8787`).

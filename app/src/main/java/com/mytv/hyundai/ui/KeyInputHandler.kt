@@ -27,8 +27,10 @@ class KeyInputHandler(
         fun scheduleTimeshiftAutoHide()
         fun isSeekablePlayback(): Boolean
         fun isDvrVisible(): Boolean
+        fun isDvrBottomRowFocused(): Boolean
         fun hideDvrOverlay()
         fun scheduleDvrAutoHide()
+        fun toggleInfoBanner()
         fun isDrawerOpen(): Boolean
         fun isReordering(): Boolean
         fun hasPendingZap(): Boolean
@@ -36,7 +38,10 @@ class KeyInputHandler(
         fun commitPendingZap()
         fun openDrawer()
         fun closeDrawer()
+        fun openFavoritesDrawerOrToggle()
         fun openEpgGrid()
+        fun openOnNow()
+        fun openSearch()
         fun openSettings()
         fun showQuickControlsBar()
         fun onRecallPreviousChannel()
@@ -111,21 +116,71 @@ class KeyInputHandler(
             return false
         }
 
-        // Global EPG Guide hotkey (Guide / TV Contents / Bookmark remote button)
-        if (!callbacks.isReordering() &&
-            event.action == KeyEvent.ACTION_DOWN &&
-            (keyCode == KeyEvent.KEYCODE_GUIDE ||
-                keyCode == KeyEvent.KEYCODE_TV_CONTENTS_MENU ||
-                keyCode == KeyEvent.KEYCODE_BOOKMARK)
-        ) {
-            if (event.repeatCount == 0) {
-                callbacks.hideRecentStrip()
-                callbacks.hideTimeshiftOverlay()
-                callbacks.hideDvrOverlay()
-                callbacks.hideAvSyncOverlay()
-                callbacks.openEpgGrid()
+        // Global Dedicated TV Remote Hotkeys (Guide / Settings / Search / Bookmark / DVR)
+        if (!callbacks.isReordering() && event.action == KeyEvent.ACTION_DOWN) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_GUIDE,
+                KeyEvent.KEYCODE_TV_CONTENTS_MENU,
+                KeyEvent.KEYCODE_TV_DATA_SERVICE -> {
+                    if (event.repeatCount == 0) {
+                        clearNumberEntry()
+                        callbacks.closeDrawer()
+                        callbacks.hideRecentStrip()
+                        callbacks.hideTimeshiftOverlay()
+                        callbacks.hideDvrOverlay()
+                        callbacks.hideAvSyncOverlay()
+                        callbacks.openEpgGrid()
+                    }
+                    return true
+                }
+                KeyEvent.KEYCODE_SETTINGS -> {
+                    if (event.repeatCount == 0) {
+                        clearNumberEntry()
+                        callbacks.closeDrawer()
+                        callbacks.hideRecentStrip()
+                        callbacks.hideTimeshiftOverlay()
+                        callbacks.hideDvrOverlay()
+                        callbacks.hideAvSyncOverlay()
+                        callbacks.openSettings()
+                    }
+                    return true
+                }
+                KeyEvent.KEYCODE_SEARCH -> {
+                    if (event.repeatCount == 0) {
+                        clearNumberEntry()
+                        callbacks.closeDrawer()
+                        callbacks.hideRecentStrip()
+                        callbacks.hideTimeshiftOverlay()
+                        callbacks.hideDvrOverlay()
+                        callbacks.hideAvSyncOverlay()
+                        callbacks.openSearch()
+                    }
+                    return true
+                }
+                KeyEvent.KEYCODE_BOOKMARK -> {
+                    if (event.repeatCount == 0) {
+                        clearNumberEntry()
+                        callbacks.hideRecentStrip()
+                        callbacks.hideTimeshiftOverlay()
+                        callbacks.hideDvrOverlay()
+                        callbacks.hideAvSyncOverlay()
+                        callbacks.openFavoritesDrawerOrToggle()
+                    }
+                    return true
+                }
+                KeyEvent.KEYCODE_DVR -> {
+                    if (event.repeatCount == 0) {
+                        clearNumberEntry()
+                        callbacks.closeDrawer()
+                        callbacks.hideRecentStrip()
+                        callbacks.hideTimeshiftOverlay()
+                        callbacks.hideDvrOverlay()
+                        callbacks.hideAvSyncOverlay()
+                        callbacks.openOnNow()
+                    }
+                    return true
+                }
             }
-            return true
         }
 
         // Global 1-Button Recall hotkeys (Last Channel / TV Input)
@@ -174,18 +229,15 @@ class KeyInputHandler(
             return false
         }
 
-        // Recent Channels Quick Strip open
+        // Recent Channels Quick Strip open (pressing UP again closes it cleanly)
         if (callbacks.isRecentStripVisible()) {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_UP,
                     KeyEvent.KEYCODE_DPAD_DOWN,
                     KeyEvent.KEYCODE_MENU,
                     KeyEvent.KEYCODE_INFO -> {
                         if (event.repeatCount == 0) callbacks.hideRecentStrip()
-                        return true
-                    }
-                    KeyEvent.KEYCODE_DPAD_UP -> {
-                        callbacks.scheduleRecentStripAutoHide()
                         return true
                     }
                     else -> callbacks.scheduleRecentStripAutoHide()
@@ -252,12 +304,21 @@ class KeyInputHandler(
             }
         }
 
-        // Quick Controls + DVR Bar open
+        // Quick Controls + DVR Bar open (same-key MENU / INFO or DPAD_DOWN on bottom row closes it)
         if (callbacks.isDvrVisible()) {
             if (event.action == KeyEvent.ACTION_DOWN) {
-                if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_INFO) {
-                    if (event.repeatCount == 0) callbacks.hideDvrOverlay()
-                    return true
+                when (keyCode) {
+                    KeyEvent.KEYCODE_MENU,
+                    KeyEvent.KEYCODE_INFO -> {
+                        if (event.repeatCount == 0) callbacks.hideDvrOverlay()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        if (callbacks.isDvrBottomRowFocused()) {
+                            if (event.repeatCount == 0) callbacks.hideDvrOverlay()
+                            return true
+                        }
+                    }
                 }
                 callbacks.scheduleDvrAutoHide()
             }
@@ -320,10 +381,10 @@ class KeyInputHandler(
                     KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
                         if (callbacks.onDrawerPageJump(10)) return true
                     }
-                    KeyEvent.KEYCODE_MENU -> {
+                    KeyEvent.KEYCODE_MENU,
+                    KeyEvent.KEYCODE_INFO -> {
                         if (event.repeatCount == 0) {
                             callbacks.closeDrawer()
-                            callbacks.showQuickControlsBar()
                         }
                         return true
                     }
@@ -390,16 +451,15 @@ class KeyInputHandler(
                     }
                     return true
                 }
-                KeyEvent.KEYCODE_MENU,
-                KeyEvent.KEYCODE_INFO -> {
+                KeyEvent.KEYCODE_MENU -> {
                     if (event.repeatCount == 0) {
                         callbacks.showQuickControlsBar()
                     }
                     return true
                 }
-                KeyEvent.KEYCODE_SETTINGS -> {
+                KeyEvent.KEYCODE_INFO -> {
                     if (event.repeatCount == 0) {
-                        callbacks.openSettings()
+                        callbacks.toggleInfoBanner()
                     }
                     return true
                 }

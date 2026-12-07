@@ -6,6 +6,7 @@
     android:clipChildren="true"
     android:clipToPadding="true"
     android:orientation="vertical"
+    android:outlineProvider="background"
     android:paddingStart="18dp"
     android:paddingTop="18dp"
     android:paddingEnd="18dp"
@@ -61,8 +62,10 @@
         android:descendantFocusability="afterDescendants"
         android:fadeScrollbars="true"
         android:overScrollMode="never"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp" />
+        android:paddingStart="8dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="6dp" />
 
     <TextView
         android:id="@+id/tvDialogFooter"

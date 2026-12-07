@@ -3,6 +3,7 @@ package com.mytv.hyundai
 import android.Manifest
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
+import android.app.Dialog
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -20,6 +21,7 @@ import android.os.SystemClock
 import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
@@ -1330,6 +1332,21 @@ class MainActivity : AppCompatActivity() {
         )
 
         bindViews()
+        listOf(
+            drawerLeftPane,
+            drawerRightPane,
+            recentStripOverlay,
+            dvrOverlay,
+            timeshiftOverlay,
+            avSyncOverlay,
+            channelBanner
+        ).forEach { panel ->
+            panel.outlineProvider = ViewOutlineProvider.BACKGROUND
+            panel.clipToOutline = true
+        }
+        MenuDialogs.onDialogShortcutKey = { surface, dialog, keyCode, event ->
+            handleDialogShortcutKey(surface, dialog, keyCode, event)
+        }
         setupDrawerLists()
         setupRecentStrip()
         setupKeyInputHandler()
@@ -1418,6 +1435,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         if (::watchStatsManager.isInitialized) watchStatsManager.onPlaybackPausedOrStopped()
+        MenuDialogs.onDialogShortcutKey = null
+        MenuDialogs.dismissAllDialogs()
         settingsHubController?.dismiss()
         settingsHubController = null
         saveActiveVodProgressIfNeeded()
@@ -1736,6 +1755,13 @@ class MainActivity : AppCompatActivity() {
                         autoHideMs = 2_000L
                     )
                 }
+                override fun onOpenChannelSchedule(channel: Channel, position: Int) {
+                    openChannelScheduleDialog(channel) {
+                        if (isDrawerOpen && !isFinishing && !isDestroyed) {
+                            drawerController.focusChannelPosition(position)
+                        }
+                    }
+                }
             }
         )
 
@@ -1763,8 +1789,19 @@ class MainActivity : AppCompatActivity() {
                 override fun scheduleTimeshiftAutoHide() = this@MainActivity.scheduleTimeshiftAutoHide()
                 override fun isSeekablePlayback(): Boolean = this@MainActivity.isSeekablePlaybackActive()
                 override fun isDvrVisible(): Boolean = isDvrVisible
+                override fun isDvrBottomRowFocused(): Boolean {
+                    val f = currentFocus
+                    return f === btnQuickRecall ||
+                        f === btnQuickOnNow ||
+                        f === btnQuickQualityAudio ||
+                        f === btnQuickAspect ||
+                        f === btnQuickAvSync ||
+                        f === btnQuickAudioOnly ||
+                        f === btnQuickSettings
+                }
                 override fun hideDvrOverlay() = this@MainActivity.hideDvrOverlay()
                 override fun scheduleDvrAutoHide() = this@MainActivity.scheduleDvrAutoHide()
+                override fun toggleInfoBanner() = this@MainActivity.toggleInfoBanner()
                 override fun isDrawerOpen(): Boolean = this@MainActivity.isDrawerOpen
                 override fun isReordering(): Boolean = drawerController.reorderingChannelUrl != null
                 override fun hasPendingZap(): Boolean = pendingZapChannel != null
@@ -1772,7 +1809,10 @@ class MainActivity : AppCompatActivity() {
                 override fun commitPendingZap() = this@MainActivity.commitPendingZap()
                 override fun openDrawer() = this@MainActivity.openDrawer()
                 override fun closeDrawer() = this@MainActivity.closeDrawer()
+                override fun openFavoritesDrawerOrToggle() = this@MainActivity.openFavoritesDrawerOrToggle()
                 override fun openEpgGrid() = openEpgGridDialog()
+                override fun openOnNow() = openOnNowDialog()
+                override fun openSearch() = openSearchDialog()
                 override fun openSettings() = openSettingsDialog()
                 override fun showQuickControlsBar() = showDvrOverlay(focusPlayPause = false, focusQuickChips = true)
                 override fun onRecallPreviousChannel() = recallPreviousChannel()
@@ -4156,13 +4196,13 @@ class MainActivity : AppCompatActivity() {
             onChannelArchive = { channel ->
                 openEpgArchiveDialog(channel)
             },
-            onChannelSchedule = { channel ->
-                openChannelScheduleDialog(channel)
+            onChannelSchedule = { channel, onDismiss ->
+                openChannelScheduleDialog(channel, onDismiss)
             }
         )
     }
 
-    private fun openChannelScheduleDialog(channel: Channel) {
+    private fun openChannelScheduleDialog(channel: Channel, onDismiss: (() -> Unit)? = null) {
         val supportsArchive = CatchUpHelper.supportsCatchUp(channel)
         MenuDialogs.showChannelScheduleDialog(
             activity = this,
@@ -4190,7 +4230,8 @@ class MainActivity : AppCompatActivity() {
                 { prog -> playCatchUpProgram(channel, prog) }
             } else {
                 null
-            }
+            },
+            onDismiss = onDismiss
         )
     }
 
@@ -5194,12 +5235,157 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun toggleInfoBanner() {
+        if (channelBanner.visibility == View.VISIBLE) {
+            hideBannerImmediate()
+        } else {
+            showChannelInfoBanner(errorMessage = null, autoHideMs = bannerAutoHideMs())
+        }
+    }
+
+    private fun openFavoritesDrawerOrToggle() {
+        if (isDrawerOpen && drawerController.browsingCategoryKey == DrawerController.KEY_FAVORITES) {
+            closeDrawer()
+            return
+        }
+        hideRecentStrip()
+        hideTimeshiftOverlay()
+        hideDvrOverlay()
+        hideAvSyncOverlay()
+        openDrawer(preferredCategoryKey = DrawerController.KEY_FAVORITES)
+    }
+
+    private fun handleDialogShortcutKey(
+        surface: MenuDialogs.ActiveToggleSurface,
+        dialog: Dialog,
+        keyCode: Int,
+        event: KeyEvent
+    ): Boolean {
+        if (isFinishing || isDestroyed) return false
+        val colorKeyId = when (keyCode) {
+            KeyEvent.KEYCODE_PROG_RED -> PreferencesManager.COLOR_KEY_RED
+            KeyEvent.KEYCODE_PROG_GREEN -> PreferencesManager.COLOR_KEY_GREEN
+            KeyEvent.KEYCODE_PROG_YELLOW -> PreferencesManager.COLOR_KEY_YELLOW
+            KeyEvent.KEYCODE_PROG_BLUE -> PreferencesManager.COLOR_KEY_BLUE
+            else -> -1
+        }
+        if (colorKeyId >= 0) {
+            val action = preferencesManager.getColorKeyAction(colorKeyId)
+            val targetSurface = when (action) {
+                PreferencesManager.ACTION_EPG_GRID -> MenuDialogs.ActiveToggleSurface.EPG_GRID
+                PreferencesManager.ACTION_ON_NOW -> MenuDialogs.ActiveToggleSurface.ON_NOW
+                PreferencesManager.ACTION_WEB_REMOTE -> MenuDialogs.ActiveToggleSurface.QR_REMOTE
+                else -> null
+            }
+            if (targetSurface != null) {
+                val alreadyOpen = surface == targetSurface || MenuDialogs.hasOpenSurface(targetSurface)
+                MenuDialogs.dismissAllDialogs()
+                closeDrawer()
+                if (!alreadyOpen) {
+                    executeColorKeyAction(action)
+                }
+                return true
+            }
+            if (action == PreferencesManager.ACTION_FAVORITES) {
+                val wasDrawerFav = isDrawerOpen &&
+                    drawerController.browsingCategoryKey == DrawerController.KEY_FAVORITES
+                MenuDialogs.dismissAllDialogs()
+                if (wasDrawerFav) {
+                    closeDrawer()
+                } else {
+                    openDrawer(preferredCategoryKey = DrawerController.KEY_FAVORITES)
+                }
+                return true
+            }
+            if (action == PreferencesManager.ACTION_RECALL || action == PreferencesManager.ACTION_AUDIO_ONLY) {
+                MenuDialogs.dismissAllDialogs()
+                closeDrawer()
+                executeColorKeyAction(action)
+                return true
+            }
+            if (action != PreferencesManager.ACTION_DISABLED) {
+                executeColorKeyAction(action)
+                if (surface == MenuDialogs.ActiveToggleSurface.SETTINGS_HUB) {
+                    settingsHubController?.refreshLive()
+                }
+            }
+            return true
+        }
+
+        return when (keyCode) {
+            KeyEvent.KEYCODE_GUIDE,
+            KeyEvent.KEYCODE_TV_CONTENTS_MENU,
+            KeyEvent.KEYCODE_TV_DATA_SERVICE -> {
+                val alreadyOpen = surface == MenuDialogs.ActiveToggleSurface.EPG_GRID ||
+                    MenuDialogs.hasOpenSurface(MenuDialogs.ActiveToggleSurface.EPG_GRID)
+                MenuDialogs.dismissAllDialogs()
+                closeDrawer()
+                if (!alreadyOpen) openEpgGridDialog()
+                true
+            }
+            KeyEvent.KEYCODE_SETTINGS -> {
+                val alreadyOpen = surface == MenuDialogs.ActiveToggleSurface.SETTINGS_HUB ||
+                    MenuDialogs.hasOpenSurface(MenuDialogs.ActiveToggleSurface.SETTINGS_HUB)
+                MenuDialogs.dismissAllDialogs()
+                closeDrawer()
+                if (!alreadyOpen) openSettingsDialog()
+                true
+            }
+            KeyEvent.KEYCODE_SEARCH -> {
+                val alreadyOpen = surface == MenuDialogs.ActiveToggleSurface.SEARCH ||
+                    MenuDialogs.hasOpenSurface(MenuDialogs.ActiveToggleSurface.SEARCH)
+                MenuDialogs.dismissAllDialogs()
+                closeDrawer()
+                if (!alreadyOpen) openSearchDialog()
+                true
+            }
+            KeyEvent.KEYCODE_BOOKMARK -> {
+                val wasDrawerFav = isDrawerOpen &&
+                    drawerController.browsingCategoryKey == DrawerController.KEY_FAVORITES
+                MenuDialogs.dismissAllDialogs()
+                if (wasDrawerFav) {
+                    closeDrawer()
+                } else {
+                    openDrawer(preferredCategoryKey = DrawerController.KEY_FAVORITES)
+                }
+                true
+            }
+            KeyEvent.KEYCODE_DVR -> {
+                val alreadyOpen = surface == MenuDialogs.ActiveToggleSurface.ON_NOW ||
+                    MenuDialogs.hasOpenSurface(MenuDialogs.ActiveToggleSurface.ON_NOW)
+                MenuDialogs.dismissAllDialogs()
+                closeDrawer()
+                if (!alreadyOpen) openOnNowDialog()
+                true
+            }
+            KeyEvent.KEYCODE_LAST_CHANNEL,
+            KeyEvent.KEYCODE_TV_INPUT -> {
+                MenuDialogs.dismissAllDialogs()
+                closeDrawer()
+                recallPreviousChannel()
+                true
+            }
+            KeyEvent.KEYCODE_MENU -> {
+                when (surface) {
+                    MenuDialogs.ActiveToggleSurface.SETTINGS_HUB,
+                    MenuDialogs.ActiveToggleSurface.QR_REMOTE,
+                    MenuDialogs.ActiveToggleSurface.LIST_MENU,
+                    MenuDialogs.ActiveToggleSurface.PROGRAM_DETAIL,
+                    MenuDialogs.ActiveToggleSurface.OTHER_DIALOG -> {
+                        dialog.dismiss()
+                        true
+                    }
+                    else -> false
+                }
+            }
+            else -> false
+        }
+    }
+
     private fun executeColorKeyAction(action: String) {
         when (action) {
             PreferencesManager.ACTION_FAVORITES -> {
-                hideDvrOverlay()
-                hideAvSyncOverlay()
-                openDrawer(preferredCategoryKey = DrawerController.KEY_FAVORITES)
+                openFavoritesDrawerOrToggle()
             }
             PreferencesManager.ACTION_EPG_GRID -> {
                 closeDrawer()

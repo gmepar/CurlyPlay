@@ -111,6 +111,8 @@ class EpgGridAdapter(
         private val pbProgress: ProgressBar = itemView.findViewById(R.id.pbEpgRowProgress)
         private val tvNextTime: TextView = itemView.findViewById(R.id.tvEpgRowNextTime)
         private val tvNextTitle: TextView = itemView.findViewById(R.id.tvEpgRowNextTitle)
+        private val tv48hHint: TextView = itemView.findViewById(R.id.tvEpgRow48h)
+        private val ivChevron: ImageView = itemView.findViewById(R.id.ivEpgRowChevron)
 
         private var appliedAccent: Int = 0
 
@@ -129,7 +131,7 @@ class EpgGridAdapter(
                     true
                 }
             }
-            TvFocusAnimator.attach(itemView, scale = 1.015f) { hasFocus ->
+            TvFocusAnimator.attach(itemView, scale = 1.0f) { hasFocus ->
                 val pos = bindingAdapterPosition
                 if (pos == RecyclerView.NO_POSITION || pos !in channels.indices) return@attach
                 val ch = channels[pos]
@@ -220,6 +222,17 @@ class EpgGridAdapter(
                 }
             )
             tvChannel.setTypeface(null, if (hasFocus || isPlaying) Typeface.BOLD else Typeface.NORMAL)
+            if (hasFocus) {
+                tv48hHint.setTextColor(accentColor)
+                tv48hHint.alpha = 1.0f
+                ivChevron.setColorFilter(accentColor)
+                ivChevron.alpha = 1.0f
+            } else {
+                tv48hHint.setTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
+                tv48hHint.alpha = 0.72f
+                ivChevron.clearColorFilter()
+                ivChevron.alpha = 0.48f
+            }
         }
     }
 }

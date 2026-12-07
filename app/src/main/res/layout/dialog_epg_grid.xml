@@ -6,6 +6,7 @@
     android:clipChildren="true"
     android:clipToPadding="true"
     android:orientation="vertical"
+    android:outlineProvider="background"
     android:paddingStart="20dp"
     android:paddingTop="18dp"
     android:paddingEnd="20dp"
@@ -106,7 +107,9 @@
             android:clipToPadding="true"
             android:descendantFocusability="afterDescendants"
             android:overScrollMode="never"
-            android:paddingTop="2dp"
+            android:paddingStart="8dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="8dp"
             android:paddingBottom="6dp" />
 
         <TextView

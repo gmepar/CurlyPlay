@@ -18,7 +18,7 @@
     <string name="empty_recent">ბოლოს ნანახი ცარიელია</string>
     <string name="empty_continue">გასაგრძელებელი ვიდეოები არ არის</string>
     <string name="empty_channels">არხები არ მოიძებნა</string>
-    <string name="hint_drawer_controls">OK: ყურება  ·  გრძელი OK: მენიუ  ·  Menu: სწრაფი პანელი</string>
+    <string name="hint_drawer_controls">OK: ყურება  •  →: 48 სთ განრიგი  •  გრძელი OK: მენიუ</string>
     <string name="reorder_mode_banner">გადაადგილება: ↑/↓, დამახსოვრება: OK</string>
 
     <!-- Banner & Status Messages -->
@@ -55,7 +55,8 @@
     <string name="epg_next_prefix">შემდეგ: %1$s</string>
     <string name="epg_archive_title">გადაცემების პროგრამა / არქივი</string>
     <string name="epg_grid_title">პროგრამა (EPG ცხრილი)</string>
-    <string name="epg_grid_hint">OK: ყურება  ·  გრძელი OK / Menu: დეტალები და არქივი  ·  Back: დახურვა</string>
+    <string name="epg_grid_hint">OK: ჩართვა  •  →: 48 სთ განრიგი  •  ↑: კატეგორიები  •  INFO: აღწერა</string>
+    <string name="epg_row_48h_short">48 სთ</string>
     <string name="epg_grid_unavailable">პროგრამა მიუწვდომელია</string>
     <string name="epg_no_data">ამ არხის პროგრამა მიუწვდომელია</string>
     <string name="epg_no_catchup">ამ არხს არქივის მხარდაჭერა არ აქვს</string>
@@ -224,10 +225,11 @@
     <!-- Channel 48-Hour Schedule -->
     <string name="btn_schedule_48h">განრიგი (48 სთ)</string>
     <string name="schedule_48h_title">სრული განრიგი (48 საათი)</string>
+    <string name="schedule_48h_top_hint">←: უკან  •  OK: აღწერა / ჩართვა</string>
     <string name="schedule_today">დღეს</string>
     <string name="schedule_tomorrow">ხვალ</string>
     <string name="schedule_48h_empty">ამ არხისთვის 48-საათიანი განრიგი ვერ მოიძებნა</string>
-    <string name="schedule_48h_hint">OK — დეტალები   |   CH+/CH- — 10 არხით გადახტომა   |   BACK — დახურვა</string>
+    <string name="schedule_48h_hint">← / BACK: დახურვა  •  OK: აღწერა / ჩართვა  •  CH+/CH-: 10 გადაცემით გადახტომა</string>
 
     <string name="text_size_standard">სტანდარტული</string>
     <string name="text_size_large">დიდი</string>
@@ -348,7 +350,7 @@
     <string name="quick_settings">პარამეტრები</string>
     <string name="quality_audio_dialog_title">ხარისხი და აუდიო / სუბტიტრები</string>
     <string name="recent_strip_title">ბოლო არხები</string>
-    <string name="recent_strip_hint">OK — ჩართვა  ·  ↓ / BACK — დახურვა</string>
+    <string name="recent_strip_hint">OK — ჩართვა  ·  ↑ / ↓ / BACK — დახურვა</string>
     <string name="category_top_watched">ხშირად ნანახი</string>
     <string name="msg_auto_stall_optimized">სტრიმი ოპტიმიზდა სტაბილურობისთვის (720p)</string>
     <string name="program_watch_catchup">ჩანაწერის ყურება</string>

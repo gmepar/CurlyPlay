@@ -95,7 +95,7 @@ class RecentStripAdapter(
                     onChannelClick(items[pos].channel)
                 }
             }
-            TvFocusAnimator.attach(itemView, scale = 1.02f) { hasFocus ->
+            TvFocusAnimator.attach(itemView, scale = 1.0f) { hasFocus ->
                 val pos = bindingAdapterPosition
                 if (pos == RecyclerView.NO_POSITION || pos !in items.indices) return@attach
                 val isPlaying = items[pos].channel.url == playingUrl

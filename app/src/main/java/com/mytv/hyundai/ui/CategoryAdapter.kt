@@ -149,7 +149,7 @@ class CategoryAdapter(
                 if (pos == RecyclerView.NO_POSITION || pos !in items.indices) return@setOnClickListener
                 onCategoryClicked(items[pos])
             }
-            TvFocusAnimator.attach(rowCard, scale = 1.015f) { hasFocus ->
+            TvFocusAnimator.attach(rowCard, scale = 1.0f) { hasFocus ->
                 val pos = bindingAdapterPosition
                 if (pos == RecyclerView.NO_POSITION || pos !in items.indices) return@attach
                 val item = items[pos]

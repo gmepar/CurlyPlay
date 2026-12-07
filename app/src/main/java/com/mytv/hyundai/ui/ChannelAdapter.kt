@@ -204,7 +204,7 @@ class ChannelAdapter(
                     true
                 }
             }
-            TvFocusAnimator.attach(itemView, scale = 1.015f) { hasFocus ->
+            TvFocusAnimator.attach(itemView, scale = 1.0f) { hasFocus ->
                 val pos = bindingAdapterPosition
                 if (pos == RecyclerView.NO_POSITION || pos !in channels.indices) return@attach
                 val ch = channels[pos]

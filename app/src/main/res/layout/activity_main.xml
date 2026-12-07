@@ -346,6 +346,7 @@
             android:clipToPadding="true"
             android:focusable="false"
             android:orientation="vertical"
+            android:outlineProvider="background"
             android:paddingBottom="12dp">
 
             <!-- Opaque Elevated Brand Header (strictly separated from RecyclerView) -->
@@ -425,9 +426,9 @@
                 android:clipToPadding="true"
                 android:descendantFocusability="afterDescendants"
                 android:overScrollMode="never"
-                android:paddingStart="4dp"
-                android:paddingTop="4dp"
-                android:paddingEnd="4dp"
+                android:paddingStart="8dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="8dp"
                 android:paddingBottom="6dp" />
 
             <!-- Hairline Divider Above Pinned Actions -->
@@ -450,16 +451,14 @@
                 android:clipToPadding="true"
                 android:focusable="false"
                 android:orientation="vertical"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp">
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp">
 
                 <LinearLayout
                     android:id="@+id/btnDrawerRefresh"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_marginTop="2dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_marginTop="3dp"
                     android:layout_marginBottom="3dp"
                     android:background="@drawable/bg_drawer_item"
                     android:clickable="true"
@@ -497,10 +496,8 @@
                     android:id="@+id/btnDrawerSettings"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_marginTop="2dp"
-                    android:layout_marginEnd="6dp"
-                    android:layout_marginBottom="2dp"
+                    android:layout_marginTop="3dp"
+                    android:layout_marginBottom="3dp"
                     android:background="@drawable/bg_drawer_item"
                     android:clickable="true"
                     android:focusable="true"
@@ -547,6 +544,7 @@
             android:clipToPadding="true"
             android:focusable="false"
             android:orientation="vertical"
+            android:outlineProvider="background"
             android:paddingBottom="12dp">
 
             <!-- Opaque Elevated Channel Header -->
@@ -647,10 +645,10 @@
                     android:clipToPadding="true"
                     android:descendantFocusability="afterDescendants"
                     android:overScrollMode="never"
-                    android:paddingStart="4dp"
-                    android:paddingTop="4dp"
-                    android:paddingEnd="4dp"
-                    android:paddingBottom="8dp" />
+                    android:paddingStart="8dp"
+                    android:paddingTop="6dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="6dp" />
 
                 <TextView
                     android:id="@+id/tvEmptyChannels"
@@ -1858,8 +1856,10 @@
             android:clipToPadding="true"
             android:descendantFocusability="afterDescendants"
             android:overScrollMode="never"
-            android:paddingStart="2dp"
-            android:paddingEnd="2dp" />
+            android:paddingStart="8dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="6dp" />
     </LinearLayout>
 
     <!-- Sleek Floating Bottom Precision Timeshift / Catch-Up Seek OSD (auto-hides after 3.5s) -->

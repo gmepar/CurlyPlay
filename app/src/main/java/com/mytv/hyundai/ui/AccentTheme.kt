@@ -53,7 +53,7 @@ object AccentTheme {
         val focused = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = radiusPx
-            setColor(withAlpha(accentColor, if (isChip) 0.22f else 0.18f))
+            setColor(withAlpha(accentColor, if (isChip) 0.24f else 0.20f))
             setStroke(strokeFocused, accentColor)
         }
 
