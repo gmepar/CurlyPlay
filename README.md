@@ -1,4 +1,4 @@
-# CurlyPlay (`com.mytv.hyundai`) — v2.5.0
+# CurlyPlay (`com.mytv.hyundai`) — v2.5.1
 
 Lightweight, secure, minimalist Android TV IPTV & Radio player built strictly in Kotlin + XML Views and tuned for low-RAM (1–1.5 GB) 4K TVs such as the **Hyundai 50HY8800SMUHD** running AOSP Android 9.0.
 
@@ -16,6 +16,11 @@ Configure these 4 secrets in **Repository Settings → Secrets and variables →
 - `KEYSTORE_PASSWORD`
 - `KEY_ALIAS`
 - `KEY_PASSWORD`
+
+## Highlights in v2.5.1 (Stability & UI Polish Hotfix)
+- **Strict Drawer Clipping & Elevated Opaque Headers**: Separated both left/right floating drawer headers (`elevation="4dp"`, opaque charcoal surfaces + dividers) cleanly from `RecyclerView`s (`clipChildren="true"`, `clipToPadding="true"`) with subtle `1.015f` focus zoom so scrolled rows never overlap the CurlyPlay logo.
+- **Systemic Anti-Crash TV Scrolling Engine**: Added `SafeLinearLayoutManager` (disables predictive animations + guards `IndexOutOfBoundsException`/`IllegalStateException`) across all `RecyclerView`s, 120ms debounced category focus switching, layout-safe adapter notifications, `LogoLoader` bounded `ThreadPoolExecutor` with `DiscardOldestPolicy()` + 3 MB `LruCache` + `Throwable` OOM guards, and lightweight `CrashGuard` diagnostics via authenticated `GET /api/last-crash`.
+- **Georgian Typography & Responsive Dialog Layout Audit**: Fixed Credits dialog width/wrapping (`ScrollView` + clamped width + `lineSpacingMultiplier="1.25"`), converted Settings/List menus to bounded `RecyclerView`s with pinned footers, added `includeFontPadding="true"` across all 12 layouts, and replaced fixed button/chip heights with `wrap_content` + `minHeight` for 720p/1080p and `"დიდი"` scale safety.
 
 ## Highlights in v2.5.0
 - **Full TV Program Guide Grid (`EPG ცხრილი`)**:

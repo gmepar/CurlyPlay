@@ -23,6 +23,7 @@ class ChannelAdapter(
     private val onChannelFocused: ((Channel, Int) -> Unit)? = null
 ) : RecyclerView.Adapter<ChannelAdapter.ViewHolder>() {
 
+    private var attachedRecyclerView: RecyclerView? = null
     private var channels: List<Channel> = emptyList()
     private var playingUrl: String? = null
     private var favoriteUrls: Set<String> = emptySet()
@@ -31,59 +32,96 @@ class ChannelAdapter(
     private var largeText: Boolean = false
     private var accentColor: Int = 0xFFFFFFFF.toInt()
 
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        super.onAttachedToRecyclerView(recyclerView)
+        attachedRecyclerView = recyclerView
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        if (attachedRecyclerView === recyclerView) {
+            attachedRecyclerView = null
+        }
+        super.onDetachedFromRecyclerView(recyclerView)
+    }
+
+    private fun safeNotify(action: () -> Unit) {
+        val rv = attachedRecyclerView
+        if (rv != null && rv.isComputingLayout) {
+            rv.post {
+                try {
+                    action()
+                } catch (_: Exception) {
+                    // Ignore late updates if detached
+                }
+            }
+        } else {
+            action()
+        }
+    }
+
     fun submitList(
         newChannels: List<Channel>,
         currentPlayingUrl: String?,
         favorites: Set<String>,
         pinned: Set<String> = pinnedUrls
     ) {
-        channels = newChannels
+        channels = newChannels.toList()
         playingUrl = currentPlayingUrl
         favoriteUrls = favorites
         pinnedUrls = pinned
-        notifyDataSetChanged()
+        safeNotify { notifyDataSetChanged() }
     }
 
     fun setLargeText(enabled: Boolean) {
         if (largeText == enabled) return
         largeText = enabled
-        notifyDataSetChanged()
+        safeNotify { notifyDataSetChanged() }
     }
 
     fun setAccentColor(color: Int) {
         if (accentColor == color) return
         accentColor = color
-        notifyDataSetChanged()
+        safeNotify { notifyDataSetChanged() }
     }
 
     fun setReorderingUrl(url: String?) {
         if (reorderingUrl == url) return
-        val oldIdx = channels.indexOfFirst { it.url == reorderingUrl }
-        val newIdx = channels.indexOfFirst { it.url == url }
+        val oldUrl = reorderingUrl
         reorderingUrl = url
-        if (oldIdx >= 0) notifyItemChanged(oldIdx, PAYLOAD_STATE)
-        if (newIdx >= 0) notifyItemChanged(newIdx, PAYLOAD_STATE)
+        safeNotify {
+            val oldIdx = channels.indexOfFirst { it.url == oldUrl }
+            val newIdx = channels.indexOfFirst { it.url == url }
+            if (oldIdx in channels.indices) notifyItemChanged(oldIdx, PAYLOAD_STATE)
+            if (newIdx in channels.indices) notifyItemChanged(newIdx, PAYLOAD_STATE)
+        }
     }
 
     fun setPlayingUrl(newPlayingUrl: String?) {
         if (playingUrl == newPlayingUrl) return
-        val oldIndex = channels.indexOfFirst { it.url == playingUrl }
-        val newIndex = channels.indexOfFirst { it.url == newPlayingUrl }
+        val oldUrl = playingUrl
         playingUrl = newPlayingUrl
-        if (oldIndex >= 0) notifyItemChanged(oldIndex, PAYLOAD_STATE)
-        if (newIndex >= 0) notifyItemChanged(newIndex, PAYLOAD_STATE)
+        safeNotify {
+            val oldIndex = channels.indexOfFirst { it.url == oldUrl }
+            val newIndex = channels.indexOfFirst { it.url == newPlayingUrl }
+            if (oldIndex in channels.indices) notifyItemChanged(oldIndex, PAYLOAD_STATE)
+            if (newIndex in channels.indices) notifyItemChanged(newIndex, PAYLOAD_STATE)
+        }
     }
 
     fun updateFavorites(position: Int, favorites: Set<String>) {
         favoriteUrls = favorites
-        if (position in channels.indices) {
-            notifyItemChanged(position, PAYLOAD_STATE)
+        safeNotify {
+            if (position in channels.indices) {
+                notifyItemChanged(position, PAYLOAD_STATE)
+            }
         }
     }
 
     fun refreshEpg() {
-        if (channels.isNotEmpty()) {
-            notifyItemRangeChanged(0, channels.size, PAYLOAD_STATE)
+        safeNotify {
+            if (channels.isNotEmpty()) {
+                notifyItemRangeChanged(0, channels.size, PAYLOAD_STATE)
+            }
         }
     }
 
@@ -99,10 +137,12 @@ class ChannelAdapter(
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+        if (position !in channels.indices) return
         holder.bind(channels[position], position)
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: MutableList<Any>) {
+        if (position !in channels.indices) return
         if (payloads.isNotEmpty()) {
             holder.updateState(channels[position], position)
         } else {
@@ -112,7 +152,7 @@ class ChannelAdapter(
 
     override fun onViewRecycled(holder: ViewHolder) {
         super.onViewRecycled(holder)
-        holder.resetScale()
+        holder.onRecycled()
     }
 
     override fun getItemCount(): Int = channels.size
@@ -133,32 +173,33 @@ class ChannelAdapter(
         init {
             itemView.setOnClickListener {
                 val pos = bindingAdapterPosition
-                if (pos != RecyclerView.NO_POSITION) {
-                    onChannelClick(channels[pos], pos)
-                }
+                if (pos == RecyclerView.NO_POSITION || pos !in channels.indices) return@setOnClickListener
+                onChannelClick(channels[pos], pos)
             }
             itemView.setOnLongClickListener {
                 val pos = bindingAdapterPosition
-                if (pos != RecyclerView.NO_POSITION) {
+                if (pos == RecyclerView.NO_POSITION || pos !in channels.indices) {
+                    false
+                } else {
                     onChannelLongClick(channels[pos], pos)
                     true
-                } else {
-                    false
                 }
             }
-            TvFocusAnimator.attach(itemView, scale = 1.035f) { hasFocus ->
+            TvFocusAnimator.attach(itemView, scale = 1.015f) { hasFocus ->
                 val pos = bindingAdapterPosition
-                if (pos != RecyclerView.NO_POSITION) {
-                    val ch = channels[pos]
-                    applyTextStyle(ch, hasFocus)
-                    if (hasFocus) {
-                        onChannelFocused?.invoke(ch, pos)
-                    }
+                if (pos == RecyclerView.NO_POSITION || pos !in channels.indices) return@attach
+                val ch = channels[pos]
+                applyTextStyle(ch, hasFocus)
+                if (hasFocus) {
+                    onChannelFocused?.invoke(ch, pos)
                 }
             }
         }
 
         fun bind(channel: Channel, position: Int) {
+            if (!itemView.hasFocus()) {
+                TvFocusAnimator.resetImmediate(itemView)
+            }
             val ctx = itemView.context
             if (appliedAccent != accentColor) {
                 appliedAccent = accentColor
@@ -183,9 +224,6 @@ class ChannelAdapter(
                 )
             )
             logoLoader.load(channel.logo, ivLogo, tvNumber)
-            if (!itemView.hasFocus()) {
-                TvFocusAnimator.resetImmediate(itemView)
-            }
             updateState(channel, position)
         }
 
@@ -200,7 +238,12 @@ class ChannelAdapter(
             ivReorder.visibility = if (isReordering) View.VISIBLE else View.GONE
             ivPin.visibility = if (isPinned && !isReordering) View.VISIBLE else View.GONE
             ivFavorite.visibility = if (isFav && !isReordering) View.VISIBLE else View.GONE
-            eqPlaying.visibility = if (isPlaying && !isReordering) View.VISIBLE else View.GONE
+            if (isPlaying && !isReordering) {
+                eqPlaying.visibility = View.VISIBLE
+            } else {
+                eqPlaying.stop()
+                eqPlaying.visibility = View.GONE
+            }
 
             val nowMs = System.currentTimeMillis()
             val currentProg = epgManager?.getCurrentAndNext(channel.epgId, nowMs)?.first
@@ -219,8 +262,10 @@ class ChannelAdapter(
             applyTextStyle(channel, itemView.hasFocus())
         }
 
-        fun resetScale() {
+        fun onRecycled() {
             TvFocusAnimator.resetImmediate(itemView)
+            eqPlaying.stop()
+            logoLoader.cancel(ivLogo)
         }
 
         private fun applyTextStyle(channel: Channel, hasFocus: Boolean) {

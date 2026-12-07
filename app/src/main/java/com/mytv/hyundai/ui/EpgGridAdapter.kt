@@ -26,11 +26,39 @@ class EpgGridAdapter(
     private val onRowFocused: ((Channel, Int) -> Unit)? = null
 ) : RecyclerView.Adapter<EpgGridAdapter.ViewHolder>() {
 
+    private var attachedRecyclerView: RecyclerView? = null
     private var channels: List<Channel> = emptyList()
     private var playingUrl: String? = null
     private var accentColor: Int = 0xFFFFFFFF.toInt()
     private var largeText: Boolean = false
     private val clockFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        super.onAttachedToRecyclerView(recyclerView)
+        attachedRecyclerView = recyclerView
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        if (attachedRecyclerView === recyclerView) {
+            attachedRecyclerView = null
+        }
+        super.onDetachedFromRecyclerView(recyclerView)
+    }
+
+    private fun safeNotify(action: () -> Unit) {
+        val rv = attachedRecyclerView
+        if (rv != null && rv.isComputingLayout) {
+            rv.post {
+                try {
+                    action()
+                } catch (_: Exception) {
+                    // Ignore late updates if detached
+                }
+            }
+        } else {
+            action()
+        }
+    }
 
     fun submitList(
         newChannels: List<Channel>,
@@ -38,11 +66,11 @@ class EpgGridAdapter(
         accent: Int,
         isLargeText: Boolean
     ) {
-        channels = newChannels
+        channels = newChannels.toList()
         playingUrl = currentPlayingUrl
         accentColor = accent
         largeText = isLargeText
-        notifyDataSetChanged()
+        safeNotify { notifyDataSetChanged() }
     }
 
     fun indexOfUrl(url: String?): Int {
@@ -59,12 +87,13 @@ class EpgGridAdapter(
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+        if (position !in channels.indices) return
         holder.bind(channels[position], position)
     }
 
     override fun onViewRecycled(holder: ViewHolder) {
         super.onViewRecycled(holder)
-        holder.resetScale()
+        holder.onRecycled()
     }
 
     override fun getItemCount(): Int = channels.size
@@ -88,32 +117,33 @@ class EpgGridAdapter(
         init {
             itemView.setOnClickListener {
                 val pos = bindingAdapterPosition
-                if (pos != RecyclerView.NO_POSITION) {
-                    onChannelClick(channels[pos])
-                }
+                if (pos == RecyclerView.NO_POSITION || pos !in channels.indices) return@setOnClickListener
+                onChannelClick(channels[pos])
             }
             itemView.setOnLongClickListener {
                 val pos = bindingAdapterPosition
-                if (pos != RecyclerView.NO_POSITION) {
+                if (pos == RecyclerView.NO_POSITION || pos !in channels.indices) {
+                    false
+                } else {
                     onChannelArchive(channels[pos])
                     true
-                } else {
-                    false
                 }
             }
-            TvFocusAnimator.attach(itemView, scale = 1.02f) { hasFocus ->
+            TvFocusAnimator.attach(itemView, scale = 1.015f) { hasFocus ->
                 val pos = bindingAdapterPosition
-                if (pos != RecyclerView.NO_POSITION) {
-                    val ch = channels[pos]
-                    applyFocusColors(ch, hasFocus)
-                    if (hasFocus) {
-                        onRowFocused?.invoke(ch, pos)
-                    }
+                if (pos == RecyclerView.NO_POSITION || pos !in channels.indices) return@attach
+                val ch = channels[pos]
+                applyFocusColors(ch, hasFocus)
+                if (hasFocus) {
+                    onRowFocused?.invoke(ch, pos)
                 }
             }
         }
 
         fun bind(channel: Channel, position: Int) {
+            if (!itemView.hasFocus()) {
+                TvFocusAnimator.resetImmediate(itemView)
+            }
             val ctx = itemView.context
             if (appliedAccent != accentColor) {
                 appliedAccent = accentColor
@@ -134,7 +164,12 @@ class EpgGridAdapter(
 
             val isPlaying = channel.url == playingUrl
             itemView.isSelected = isPlaying
-            eqPlaying.visibility = if (isPlaying) View.VISIBLE else View.GONE
+            if (isPlaying) {
+                eqPlaying.visibility = View.VISIBLE
+            } else {
+                eqPlaying.stop()
+                eqPlaying.visibility = View.GONE
+            }
 
             val nowMs = System.currentTimeMillis()
             val (curr, next) = epgManager.getCurrentAndNext(channel.epgId, nowMs)
@@ -166,14 +201,13 @@ class EpgGridAdapter(
                 tvNextTitle.visibility = View.GONE
             }
 
-            if (!itemView.hasFocus()) {
-                TvFocusAnimator.resetImmediate(itemView)
-            }
             applyFocusColors(channel, itemView.hasFocus())
         }
 
-        fun resetScale() {
+        fun onRecycled() {
             TvFocusAnimator.resetImmediate(itemView)
+            eqPlaying.stop()
+            logoLoader.cancel(ivLogo)
         }
 
         private fun applyFocusColors(channel: Channel, hasFocus: Boolean) {
@@ -182,7 +216,6 @@ class EpgGridAdapter(
             tvChannel.setTextColor(
                 when {
                     isPlaying && !hasFocus -> accentColor
-                    hasFocus || isPlaying -> ContextCompat.getColor(ctx, R.color.text_primary)
                     else -> ContextCompat.getColor(ctx, R.color.text_primary)
                 }
             )

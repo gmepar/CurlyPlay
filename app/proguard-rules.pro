@@ -10,6 +10,8 @@
 -keep class com.mytv.hyundai.ui.TvFocusAnimator { *; }
 -keep class com.mytv.hyundai.ui.AccentTheme { *; }
 -keep class com.mytv.hyundai.ui.EpgGridAdapter { *; }
+-keep class com.mytv.hyundai.ui.SafeLinearLayoutManager { *; }
+-keep class com.mytv.hyundai.data.CrashGuard { *; }
 
 # Keep data models intact
 -keep class com.mytv.hyundai.model.** { *; }

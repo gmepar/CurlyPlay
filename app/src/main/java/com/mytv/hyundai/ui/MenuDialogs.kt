@@ -19,7 +19,6 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.mytv.hyundai.BuildConfig
 import com.mytv.hyundai.R
@@ -50,62 +49,118 @@ object MenuDialogs {
         val onClick: () -> Unit = {}
     )
 
-    fun showListMenu(
+    private fun computeClampedWidthPx(
         activity: Activity,
-        title: String,
-        options: List<MenuOption>,
-        initialFocusIndex: Int = -1,
-        titleIconRes: Int = 0,
-        footerText: String? = null,
-        accentColor: Int = 0xFFFFFFFF.toInt()
-    ): Dialog {
-        val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
-        val root = LayoutInflater.from(activity).inflate(R.layout.dialog_list_menu, null)
-        val ivTitleIcon: ImageView = root.findViewById(R.id.ivDialogTitleIcon)
-        val tvTitle: TextView = root.findViewById(R.id.tvDialogTitle)
-        val container: LinearLayout = root.findViewById(R.id.menuItemsContainer)
-        val tvFooter: TextView = root.findViewById(R.id.tvDialogFooter)
+        targetWidthDp: Int,
+        maxFraction: Float = 0.88f
+    ): Int {
+        val dm = activity.resources.displayMetrics
+        val overscanPx = (48 * dm.density).toInt()
+        val desired = (targetWidthDp * dm.density).toInt()
+        val maxAllowed = minOf((dm.widthPixels * maxFraction).toInt(), dm.widthPixels - overscanPx)
+        return desired.coerceAtMost(maxAllowed.coerceAtLeast(320))
+    }
 
-        tvTitle.text = title
-        if (titleIconRes != 0) {
-            ivTitleIcon.setImageResource(titleIconRes)
-            ivTitleIcon.visibility = View.VISIBLE
+    private fun computeMaxHeightPx(activity: Activity, maxFraction: Float = 0.86f): Int {
+        val dm = activity.resources.displayMetrics
+        val overscanPx = (48 * dm.density).toInt()
+        return minOf((dm.heightPixels * maxFraction).toInt(), dm.heightPixels - overscanPx)
+            .coerceAtLeast(280)
+    }
+
+    private class MenuOptionAdapter(
+        private val activity: Activity,
+        private val options: List<MenuOption>,
+        private val accentColor: Int,
+        private val onOptionActivated: (MenuOption) -> Unit
+    ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+
+        override fun getItemViewType(position: Int): Int {
+            return if (position in options.indices && options[position].isHeader) {
+                VIEW_TYPE_HEADER
+            } else {
+                VIEW_TYPE_OPTION
+            }
         }
-        if (!footerText.isNullOrBlank()) {
-            tvFooter.text = footerText
-            tvFooter.visibility = View.VISIBLE
-        }
 
-        val inflater = LayoutInflater.from(activity)
-        var firstFocusable: View? = null
-        var preferredFocus: View? = null
-
-        options.forEachIndexed { index, opt ->
-            if (opt.isHeader) {
-                val header = TextView(activity).apply {
-                    text = opt.title
-                    textSize = 11.5f
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+            return if (viewType == VIEW_TYPE_HEADER) {
+                val density = parent.resources.displayMetrics.density
+                val header = TextView(parent.context).apply {
+                    layoutParams = RecyclerView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                    textSize = 12f
+                    includeFontPadding = true
                     setTypeface(null, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(activity, R.color.text_muted))
+                    setTextColor(ContextCompat.getColor(parent.context, R.color.text_muted))
                     isFocusable = false
-                    val density = resources.displayMetrics.density
                     setPadding(
+                        (14 * density).toInt(),
                         (12 * density).toInt(),
-                        (12 * density).toInt(),
-                        (12 * density).toInt(),
-                        (4 * density).toInt()
+                        (14 * density).toInt(),
+                        (5 * density).toInt()
                     )
                 }
-                container.addView(header)
+                HeaderViewHolder(header)
             } else {
-                val row = inflater.inflate(R.layout.item_menu_option, container, false)
-                val ivIcon: ImageView = row.findViewById(R.id.ivOptionIcon)
-                val tvOptTitle: TextView = row.findViewById(R.id.tvOptionTitle)
-                val tvOptValue: TextView = row.findViewById(R.id.tvOptionValue)
-                val toggleTrack: FrameLayout = row.findViewById(R.id.togglePillTrack)
-                val toggleThumb: View = row.findViewById(R.id.togglePillThumb)
+                val row = LayoutInflater.from(parent.context)
+                    .inflate(R.layout.item_menu_option, parent, false)
+                OptionViewHolder(row)
+            }
+        }
 
-                row.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = false)
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            if (position !in options.indices) return
+            val opt = options[position]
+            when (holder) {
+                is HeaderViewHolder -> holder.bind(opt)
+                is OptionViewHolder -> holder.bind(opt)
+            }
+        }
+
+        override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
+            super.onViewRecycled(holder)
+            if (holder is OptionViewHolder) {
+                TvFocusAnimator.resetImmediate(holder.itemView)
+            }
+        }
+
+        override fun getItemCount(): Int = options.size
+
+        inner class HeaderViewHolder(private val tv: TextView) : RecyclerView.ViewHolder(tv) {
+            fun bind(opt: MenuOption) {
+                tv.text = opt.title
+            }
+        }
+
+        inner class OptionViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+            private val ivIcon: ImageView = itemView.findViewById(R.id.ivOptionIcon)
+            private val tvOptTitle: TextView = itemView.findViewById(R.id.tvOptionTitle)
+            private val tvOptValue: TextView = itemView.findViewById(R.id.tvOptionValue)
+            private val toggleTrack: FrameLayout = itemView.findViewById(R.id.togglePillTrack)
+            private val toggleThumb: View = itemView.findViewById(R.id.togglePillThumb)
+
+            init {
+                itemView.background = AccentTheme.createFocusItemDrawable(
+                    activity,
+                    accentColor,
+                    14f,
+                    isChip = false
+                )
+                TvFocusAnimator.attach(itemView, scale = 1.015f)
+                itemView.setOnClickListener {
+                    val pos = bindingAdapterPosition
+                    if (pos == RecyclerView.NO_POSITION || pos !in options.indices) return@setOnClickListener
+                    onOptionActivated(options[pos])
+                }
+            }
+
+            fun bind(opt: MenuOption) {
+                if (!itemView.hasFocus()) {
+                    TvFocusAnimator.resetImmediate(itemView)
+                }
 
                 if (opt.swatchColor != null) {
                     ivIcon.setImageDrawable(AccentTheme.createColorDotDrawable(activity, opt.swatchColor))
@@ -115,14 +170,25 @@ object MenuDialogs {
                     ivIcon.setImageResource(opt.iconRes)
                     ivIcon.visibility = View.VISIBLE
                     ivIcon.alpha = if (opt.isSelected) 1.0f else 0.85f
+                } else {
+                    ivIcon.setImageDrawable(null)
+                    ivIcon.visibility = View.GONE
                 }
 
                 tvOptTitle.text = opt.title
-                if (opt.isDestructive) {
-                    tvOptTitle.setTextColor(ContextCompat.getColor(activity, R.color.error_red))
-                } else if (opt.isSelected) {
-                    tvOptTitle.setTextColor(accentColor)
-                    tvOptTitle.setTypeface(null, Typeface.BOLD)
+                when {
+                    opt.isDestructive -> {
+                        tvOptTitle.setTextColor(ContextCompat.getColor(activity, R.color.error_red))
+                        tvOptTitle.setTypeface(null, Typeface.NORMAL)
+                    }
+                    opt.isSelected -> {
+                        tvOptTitle.setTextColor(accentColor)
+                        tvOptTitle.setTypeface(null, Typeface.BOLD)
+                    }
+                    else -> {
+                        tvOptTitle.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
+                        tvOptTitle.setTypeface(null, Typeface.NORMAL)
+                    }
                 }
 
                 val toggleVal = opt.toggleState
@@ -140,36 +206,110 @@ object MenuDialogs {
                     toggleTrack.visibility = View.GONE
                     tvOptValue.text = opt.value
                     tvOptValue.visibility = View.VISIBLE
+                } else {
+                    toggleTrack.visibility = View.GONE
+                    tvOptValue.visibility = View.GONE
                 }
 
-                row.isSelected = opt.isSelected
-                TvFocusAnimator.attach(row, scale = 1.028f)
-                row.setOnClickListener {
-                    if (opt.dismissOnClick) {
-                        dialog.dismiss()
-                    }
-                    opt.onClick()
-                }
-
-                container.addView(row)
-                if (firstFocusable == null) firstFocusable = row
-                if (index == initialFocusIndex) {
-                    preferredFocus = row
-                } else if (initialFocusIndex < 0 && preferredFocus == null && opt.isSelected) {
-                    preferredFocus = row
-                }
+                itemView.isSelected = opt.isSelected
             }
+        }
+
+        companion object {
+            private const val VIEW_TYPE_HEADER = 0
+            private const val VIEW_TYPE_OPTION = 1
+        }
+    }
+
+    fun showListMenu(
+        activity: Activity,
+        title: String,
+        options: List<MenuOption>,
+        initialFocusIndex: Int = -1,
+        titleIconRes: Int = 0,
+        footerText: String? = null,
+        accentColor: Int = 0xFFFFFFFF.toInt()
+    ): Dialog {
+        val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
+        val root = LayoutInflater.from(activity).inflate(R.layout.dialog_list_menu, null)
+        val ivTitleIcon: ImageView = root.findViewById(R.id.ivDialogTitleIcon)
+        val tvTitle: TextView = root.findViewById(R.id.tvDialogTitle)
+        val rvOptions: RecyclerView = root.findViewById(R.id.rvMenuOptions)
+        val tvFooter: TextView = root.findViewById(R.id.tvDialogFooter)
+
+        tvTitle.text = title
+        if (titleIconRes != 0) {
+            ivTitleIcon.setImageResource(titleIconRes)
+            ivTitleIcon.visibility = View.VISIBLE
+        }
+        if (!footerText.isNullOrBlank()) {
+            tvFooter.text = footerText
+            tvFooter.visibility = View.VISIBLE
+        }
+
+        val adapter = MenuOptionAdapter(
+            activity = activity,
+            options = options,
+            accentColor = accentColor,
+            onOptionActivated = { opt ->
+                if (opt.dismissOnClick) {
+                    dialog.dismiss()
+                }
+                opt.onClick()
+            }
+        )
+        rvOptions.layoutManager = SafeLinearLayoutManager(activity)
+        rvOptions.adapter = adapter
+        rvOptions.itemAnimator = null
+
+        val dm = activity.resources.displayMetrics
+        val widthPx = computeClampedWidthPx(activity, targetWidthDp = 540, maxFraction = 0.86f)
+        val maxHeightPx = computeMaxHeightPx(activity, maxFraction = 0.86f)
+        val headerAndFooterDp = if (footerText.isNullOrBlank()) 112 else 160
+        val estimatedPx = ((headerAndFooterDp + options.size * 58) * dm.density).toInt()
+        val needsBoundedScroll = estimatedPx >= maxHeightPx
+
+        if (needsBoundedScroll) {
+            rvOptions.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+        } else {
+            rvOptions.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
         }
 
         dialog.setContentView(root)
         dialog.window?.setLayout(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
+            widthPx,
+            if (needsBoundedScroll) maxHeightPx else ViewGroup.LayoutParams.WRAP_CONTENT
         )
         dialog.show()
         TvFocusAnimator.animateDialogEnter(root)
-        (preferredFocus ?: firstFocusable)?.post {
-            (preferredFocus ?: firstFocusable)?.requestFocus()
+
+        val focusTarget = when {
+            initialFocusIndex in options.indices && !options[initialFocusIndex].isHeader -> initialFocusIndex
+            else -> {
+                val selectedIdx = options.indexOfFirst { !it.isHeader && it.isSelected }
+                if (selectedIdx >= 0) selectedIdx else options.indexOfFirst { !it.isHeader }
+            }
+        }
+        if (focusTarget in options.indices) {
+            rvOptions.scrollToPosition(focusTarget)
+            rvOptions.post {
+                val holder = rvOptions.findViewHolderForAdapterPosition(focusTarget)
+                if (holder != null) {
+                    holder.itemView.requestFocus()
+                } else {
+                    rvOptions.scrollToPosition(focusTarget)
+                    rvOptions.post {
+                        rvOptions.findViewHolderForAdapterPosition(focusTarget)?.itemView?.requestFocus()
+                    }
+                }
+            }
         }
         return dialog
     }
@@ -200,6 +340,7 @@ object MenuDialogs {
         var activeTabIdx = initialCategoryIndex.coerceIn(0, safeCats.lastIndex)
         var focusedChannel: Channel? = null
         val tabViews = ArrayList<TextView>(safeCats.size)
+        var pendingTabIdx = -1
 
         val adapter = EpgGridAdapter(
             logoLoader = logoLoader,
@@ -213,8 +354,9 @@ object MenuDialogs {
             },
             onRowFocused = { ch, pos ->
                 focusedChannel = ch
-                val holder = rvGrid.findViewHolderForAdapterPosition(pos)
-                if (holder != null && rvGrid.height > 0) {
+                rvGrid.post {
+                    if (rvGrid.isComputingLayout || rvGrid.height <= 0) return@post
+                    val holder = rvGrid.findViewHolderForAdapterPosition(pos) ?: return@post
                     val child = holder.itemView
                     val dy = (child.top + child.bottom) / 2 - rvGrid.height / 2
                     val thresh = (32 * activity.resources.displayMetrics.density).toInt()
@@ -225,7 +367,7 @@ object MenuDialogs {
             }
         )
 
-        rvGrid.layoutManager = LinearLayoutManager(activity)
+        rvGrid.layoutManager = SafeLinearLayoutManager(activity)
         rvGrid.adapter = adapter
         rvGrid.itemAnimator = null
 
@@ -253,19 +395,26 @@ object MenuDialogs {
             }
         }
 
+        val tabSwitchRunnable = Runnable {
+            if (pendingTabIdx in safeCats.indices && pendingTabIdx != activeTabIdx && dialog.isShowing) {
+                selectTab(pendingTabIdx, focusRows = false)
+            }
+        }
+
         val density = activity.resources.displayMetrics.density
         safeCats.forEachIndexed { idx, (catName, chList) ->
             val tab = TextView(activity).apply {
                 text = "$catName (${chList.size})"
                 textSize = if (largeText) 14f else 13f
+                includeFontPadding = true
                 isFocusable = true
                 isClickable = true
                 background = AccentTheme.createTabPillDrawable(activity, accentColor)
                 setPadding(
                     (14 * density).toInt(),
-                    (7 * density).toInt(),
+                    (8 * density).toInt(),
                     (14 * density).toInt(),
-                    (7 * density).toInt()
+                    (8 * density).toInt()
                 )
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -274,10 +423,12 @@ object MenuDialogs {
                     marginEnd = (8 * density).toInt()
                 }
             }
-            TvFocusAnimator.attach(tab, scale = 1.04f) { hasFocus ->
+            TvFocusAnimator.attach(tab, scale = 1.015f) { hasFocus ->
                 if (hasFocus) {
                     if (activeTabIdx != idx) {
-                        selectTab(idx, focusRows = false)
+                        pendingTabIdx = idx
+                        root.removeCallbacks(tabSwitchRunnable)
+                        root.postDelayed(tabSwitchRunnable, 120L)
                     }
                     tabsScroll.post {
                         val scrollX = (tab.left - (tabsScroll.width / 2) + (tab.width / 2)).coerceAtLeast(0)
@@ -290,10 +441,16 @@ object MenuDialogs {
                 )
             }
             tab.setOnClickListener {
+                root.removeCallbacks(tabSwitchRunnable)
+                pendingTabIdx = -1
                 selectTab(idx, focusRows = true)
             }
             tabViews.add(tab)
             tabsContainer.addView(tab)
+        }
+
+        dialog.setOnDismissListener {
+            root.removeCallbacks(tabSwitchRunnable)
         }
 
         dialog.setOnKeyListener { _, keyCode, event ->
@@ -314,12 +471,19 @@ object MenuDialogs {
                         }
                     }
                     KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        if (tabViews.any { it.hasFocus() } && adapter.itemCount > 0) {
-                            rvGrid.scrollToPosition(0)
-                            rvGrid.post {
-                                rvGrid.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+                        if (tabViews.any { it.hasFocus() }) {
+                            root.removeCallbacks(tabSwitchRunnable)
+                            if (pendingTabIdx in safeCats.indices && pendingTabIdx != activeTabIdx) {
+                                selectTab(pendingTabIdx, focusRows = false)
+                                pendingTabIdx = -1
                             }
-                            return@setOnKeyListener true
+                            if (adapter.itemCount > 0) {
+                                rvGrid.scrollToPosition(0)
+                                rvGrid.post {
+                                    rvGrid.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+                                }
+                                return@setOnKeyListener true
+                            }
                         }
                     }
                 }
@@ -328,8 +492,9 @@ object MenuDialogs {
         }
 
         val dm = activity.resources.displayMetrics
-        val dialogW = (dm.widthPixels * 0.94f).toInt()
-        val dialogH = (dm.heightPixels * 0.90f).toInt()
+        val overscanPx = (48 * dm.density).toInt()
+        val dialogW = minOf((dm.widthPixels * 0.92f).toInt(), dm.widthPixels - overscanPx)
+        val dialogH = minOf((dm.heightPixels * 0.88f).toInt(), dm.heightPixels - overscanPx)
 
         dialog.setContentView(root)
         dialog.window?.setLayout(dialogW, dialogH)
@@ -354,14 +519,12 @@ object MenuDialogs {
 
         tvVersion.text = "v${BuildConfig.VERSION_NAME}"
         btnClose.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
-        TvFocusAnimator.attach(btnClose)
+        TvFocusAnimator.attach(btnClose, scale = 1.015f)
         btnClose.setOnClickListener { dialog.dismiss() }
 
+        val widthPx = computeClampedWidthPx(activity, targetWidthDp = 500, maxFraction = 0.75f)
         dialog.setContentView(root)
-        dialog.window?.setLayout(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
+        dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
         dialog.show()
         TvFocusAnimator.animateDialogEnter(root)
         btnClose.post { btnClose.requestFocus() }
@@ -398,7 +561,7 @@ object MenuDialogs {
         adapter.setLargeText(largeText)
         adapter.setAccentColor(accentColor)
 
-        rvResults.layoutManager = LinearLayoutManager(activity)
+        rvResults.layoutManager = SafeLinearLayoutManager(activity)
         rvResults.adapter = adapter
         rvResults.itemAnimator = null
 
@@ -426,11 +589,12 @@ object MenuDialogs {
             override fun afterTextChanged(s: Editable?) = Unit
         })
 
+        val dm = activity.resources.displayMetrics
+        val widthPx = computeClampedWidthPx(activity, targetWidthDp = 560, maxFraction = 0.86f)
+        val heightPx = minOf((460 * dm.density).toInt(), computeMaxHeightPx(activity, maxFraction = 0.86f))
+
         dialog.setContentView(root)
-        dialog.window?.setLayout(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
+        dialog.window?.setLayout(widthPx, heightPx)
         dialog.show()
         TvFocusAnimator.animateDialogEnter(root)
         etQuery.post { etQuery.requestFocus() }
@@ -450,8 +614,8 @@ object MenuDialogs {
 
         btnCancel.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
         btnAdd.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
-        TvFocusAnimator.attach(btnCancel)
-        TvFocusAnimator.attach(btnAdd)
+        TvFocusAnimator.attach(btnCancel, scale = 1.015f)
+        TvFocusAnimator.attach(btnAdd, scale = 1.015f)
 
         btnCancel.setOnClickListener { dialog.dismiss() }
         btnAdd.setOnClickListener {
@@ -460,11 +624,9 @@ object MenuDialogs {
             onAddUrl(url)
         }
 
+        val widthPx = computeClampedWidthPx(activity, targetWidthDp = 520, maxFraction = 0.84f)
         dialog.setContentView(root)
-        dialog.window?.setLayout(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
+        dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
         dialog.show()
         TvFocusAnimator.animateDialogEnter(root)
         etUrl.post { etUrl.requestFocus() }
@@ -495,8 +657,8 @@ object MenuDialogs {
         btnLater.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
         btnNow.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
 
-        TvFocusAnimator.attach(btnLater)
-        TvFocusAnimator.attach(btnNow)
+        TvFocusAnimator.attach(btnLater, scale = 1.015f)
+        TvFocusAnimator.attach(btnNow, scale = 1.015f)
 
         var isDownloading = false
 
@@ -584,12 +746,10 @@ object MenuDialogs {
             }
         }
 
+        val widthPx = computeClampedWidthPx(activity, targetWidthDp = 500, maxFraction = 0.84f)
         dialog.setCancelable(true)
         dialog.setContentView(root)
-        dialog.window?.setLayout(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
+        dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
         dialog.show()
         TvFocusAnimator.animateDialogEnter(root)
         btnNow.post { btnNow.requestFocus() }
@@ -614,8 +774,8 @@ object MenuDialogs {
 
         btnToggle.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
         btnClose.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
-        TvFocusAnimator.attach(btnToggle)
-        TvFocusAnimator.attach(btnClose)
+        TvFocusAnimator.attach(btnToggle, scale = 1.015f)
+        TvFocusAnimator.attach(btnClose, scale = 1.015f)
 
         var enabled = isEnabled
 
@@ -668,11 +828,9 @@ object MenuDialogs {
         }
         btnClose.setOnClickListener { dialog.dismiss() }
 
+        val widthPx = computeClampedWidthPx(activity, targetWidthDp = 500, maxFraction = 0.84f)
         dialog.setContentView(root)
-        dialog.window?.setLayout(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
+        dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
         dialog.show()
         TvFocusAnimator.animateDialogEnter(root)
         btnClose.post { btnClose.requestFocus() }

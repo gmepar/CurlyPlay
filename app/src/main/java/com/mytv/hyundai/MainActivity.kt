@@ -51,6 +51,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.mytv.hyundai.data.CrashGuard
 import com.mytv.hyundai.data.EpgManager
 import com.mytv.hyundai.data.LogoLoader
 import com.mytv.hyundai.data.PlaylistRepository
@@ -65,6 +66,7 @@ import com.mytv.hyundai.ui.CategoryAdapter
 import com.mytv.hyundai.ui.ChannelAdapter
 import com.mytv.hyundai.ui.CurlyPlayIntroView
 import com.mytv.hyundai.ui.MenuDialogs
+import com.mytv.hyundai.ui.SafeLinearLayoutManager
 import com.mytv.hyundai.ui.TvFocusAnimator
 import org.json.JSONArray
 import org.json.JSONObject
@@ -183,6 +185,7 @@ class MainActivity : AppCompatActivity() {
     private var categories: List<CategoryItem> = emptyList()
     private var activeCategoryKey: String = KEY_ALL
     private var browsingCategoryKey: String = KEY_ALL
+    private var pendingCategoryFocusKey: String? = null
     private var currentPlaybackList: List<Channel> = emptyList()
     private var browsingChannels: List<Channel> = emptyList()
 
@@ -237,6 +240,14 @@ class MainActivity : AppCompatActivity() {
 
     private val zapCommitRunnable = Runnable {
         commitPendingZap()
+    }
+
+    private val categoryFocusSwitchRunnable = Runnable {
+        val targetKey = pendingCategoryFocusKey ?: return@Runnable
+        pendingCategoryFocusKey = null
+        if (isDrawerOpen && !isFinishing && !isDestroyed && browsingCategoryKey != targetKey) {
+            selectBrowsingCategory(targetKey)
+        }
     }
 
     private val dvrProgressTickRunnable = object : Runnable {
@@ -710,10 +721,15 @@ class MainActivity : AppCompatActivity() {
             }
             return true
         }
+
+        override fun getLastCrashReport(): String? {
+            return CrashGuard.getLastCrash(this@MainActivity)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashGuard.install(this)
         setContentView(R.layout.activity_main)
 
         preferencesManager = PreferencesManager(this)
@@ -767,6 +783,7 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
         wasPausedByLifecycle = true
         cancelPendingZap()
+        cancelPendingCategoryFocusSwitch()
         mainHandler.removeCallbacks(retryPlaybackRunnable)
         mainHandler.removeCallbacks(stallWatchdogRunnable)
         mainHandler.removeCallbacks(statsTickRunnable)
@@ -886,10 +903,11 @@ class MainActivity : AppCompatActivity() {
             onCategoryFocused = { item, pos ->
                 smoothCenterRecyclerViewChild(rvCategories, pos)
                 if (!isActionCategory(item.type) && browsingCategoryKey != item.key) {
-                    selectBrowsingCategory(item.key)
+                    scheduleDebouncedCategoryFocus(item.key)
                 }
             },
             onCategoryClicked = { item ->
+                cancelPendingCategoryFocusSwitch()
                 when (item.type) {
                     CategoryType.SEARCH -> openSearchDialog()
                     CategoryType.GUIDE -> openEpgGridDialog()
@@ -932,14 +950,14 @@ class MainActivity : AppCompatActivity() {
         )
 
         rvCategories.apply {
-            layoutManager = LinearLayoutManager(this@MainActivity)
+            layoutManager = SafeLinearLayoutManager(this@MainActivity)
             adapter = categoryAdapter
             itemAnimator = null
             setHasFixedSize(false)
         }
 
         rvChannels.apply {
-            layoutManager = LinearLayoutManager(this@MainActivity)
+            layoutManager = SafeLinearLayoutManager(this@MainActivity)
             adapter = channelAdapter
             itemAnimator = null
             setHasFixedSize(false)
@@ -1996,6 +2014,17 @@ class MainActivity : AppCompatActivity() {
             }
             else -> visibleChannels
         }
+    }
+
+    private fun scheduleDebouncedCategoryFocus(categoryKey: String) {
+        pendingCategoryFocusKey = categoryKey
+        mainHandler.removeCallbacks(categoryFocusSwitchRunnable)
+        mainHandler.postDelayed(categoryFocusSwitchRunnable, CATEGORY_FOCUS_DEBOUNCE_MS)
+    }
+
+    private fun cancelPendingCategoryFocusSwitch() {
+        mainHandler.removeCallbacks(categoryFocusSwitchRunnable)
+        pendingCategoryFocusKey = null
     }
 
     private fun selectBrowsingCategory(categoryKey: String) {
@@ -3538,6 +3567,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun closeDrawer() {
         if (!isDrawerOpen) return
+        cancelPendingCategoryFocusSwitch()
         if (reorderingChannelUrl != null) {
             exitReorderMode(showSavedMsg = false)
         }
@@ -3548,6 +3578,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun moveFocusToChannelsColumn() {
+        val pendingKey = pendingCategoryFocusKey
+        if (pendingKey != null) {
+            cancelPendingCategoryFocusSwitch()
+            if (browsingCategoryKey != pendingKey) {
+                selectBrowsingCategory(pendingKey)
+            }
+        }
         if (browsingChannels.isEmpty()) return
         val targetIdx = channelAdapter.indexOfUrl(currentChannel?.url).let { idx ->
             if (idx >= 0) idx else 0
@@ -3565,22 +3602,27 @@ class MainActivity : AppCompatActivity() {
         if (count == 0) return
         val targetPos = position.coerceIn(0, count - 1)
 
-        val lm = recyclerView.layoutManager as? LinearLayoutManager
-        val offset = (recyclerView.height / 3).coerceAtLeast(0)
-        if (lm != null && offset > 0) {
-            lm.scrollToPositionWithOffset(targetPos, offset)
-        } else {
-            recyclerView.scrollToPosition(targetPos)
+        if (!recyclerView.isComputingLayout) {
+            val lm = recyclerView.layoutManager as? LinearLayoutManager
+            val offset = (recyclerView.height / 3).coerceAtLeast(0)
+            if (lm != null && offset > 0) {
+                lm.scrollToPositionWithOffset(targetPos, offset)
+            } else {
+                recyclerView.scrollToPosition(targetPos)
+            }
         }
 
         recyclerView.post {
-            val holder = recyclerView.findViewHolderForAdapterPosition(targetPos)
+            val liveCount = recyclerView.adapter?.itemCount ?: 0
+            if (liveCount == 0) return@post
+            val safePos = targetPos.coerceIn(0, liveCount - 1)
+            val holder = recyclerView.findViewHolderForAdapterPosition(safePos)
             if (holder != null) {
                 requestFocusOnHolder(holder)
             } else {
-                recyclerView.scrollToPosition(targetPos)
+                recyclerView.scrollToPosition(safePos)
                 recyclerView.post {
-                    recyclerView.findViewHolderForAdapterPosition(targetPos)?.let {
+                    recyclerView.findViewHolderForAdapterPosition(safePos)?.let {
                         requestFocusOnHolder(it)
                     }
                 }
@@ -3594,16 +3636,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun smoothCenterRecyclerViewChild(recyclerView: RecyclerView, position: Int) {
-        val holder = recyclerView.findViewHolderForAdapterPosition(position) ?: return
-        val child = holder.itemView
-        val rvHeight = recyclerView.height
-        if (rvHeight <= 0) return
-        val childCenter = (child.top + child.bottom) / 2
-        val targetCenter = rvHeight / 2
-        val dy = childCenter - targetCenter
-        val thresholdPx = (28 * resources.displayMetrics.density).toInt()
-        if (kotlin.math.abs(dy) > thresholdPx) {
-            recyclerView.smoothScrollBy(0, dy)
+        recyclerView.post {
+            if (recyclerView.isComputingLayout || recyclerView.height <= 0) return@post
+            val holder = recyclerView.findViewHolderForAdapterPosition(position) ?: return@post
+            val child = holder.itemView
+            val childCenter = (child.top + child.bottom) / 2
+            val targetCenter = recyclerView.height / 2
+            val dy = childCenter - targetCenter
+            val thresholdPx = (28 * resources.displayMetrics.density).toInt()
+            if (kotlin.math.abs(dy) > thresholdPx) {
+                recyclerView.smoothScrollBy(0, dy)
+            }
         }
     }
 
@@ -4216,7 +4259,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PLAYLIST_URL =
             "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/channels.json"
-        private const val DEFAULT_USER_AGENT = "CurlyPlay/2.5 (Android TV; ExoPlayer)"
+        private const val DEFAULT_USER_AGENT = "CurlyPlay/2.5.1 (Android TV; ExoPlayer)"
 
         private const val HTTP_CONNECT_TIMEOUT_MS = 6_000
         private const val HTTP_READ_TIMEOUT_MS = 8_000
@@ -4226,6 +4269,7 @@ class MainActivity : AppCompatActivity() {
         private const val STALL_WATCHDOG_MS = 10_000L
         private const val INTRO_HARD_CAP_MS = 3_800L
         private const val ZAP_DEBOUNCE_MS = 450L
+        private const val CATEGORY_FOCUS_DEBOUNCE_MS = 120L
         private const val BANNER_HIDE_DELAY_MS = 4_000L
         private const val DVR_HIDE_DELAY_MS = 5_000L
         private const val AMBIENT_SHIFT_INTERVAL_MS = 60_000L

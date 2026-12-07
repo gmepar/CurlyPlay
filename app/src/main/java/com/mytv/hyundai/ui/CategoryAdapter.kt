@@ -18,36 +18,67 @@ class CategoryAdapter(
     private val onCategoryClicked: (CategoryItem) -> Unit
 ) : RecyclerView.Adapter<CategoryAdapter.ViewHolder>() {
 
+    private var attachedRecyclerView: RecyclerView? = null
     private var items: List<CategoryItem> = emptyList()
     private var activeCategoryKey: String = ""
     private var largeText: Boolean = false
     private var accentColor: Int = 0xFFFFFFFF.toInt()
 
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        super.onAttachedToRecyclerView(recyclerView)
+        attachedRecyclerView = recyclerView
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        if (attachedRecyclerView === recyclerView) {
+            attachedRecyclerView = null
+        }
+        super.onDetachedFromRecyclerView(recyclerView)
+    }
+
+    private fun safeNotify(action: () -> Unit) {
+        val rv = attachedRecyclerView
+        if (rv != null && rv.isComputingLayout) {
+            rv.post {
+                try {
+                    action()
+                } catch (_: Exception) {
+                    // Ignore late updates if detached
+                }
+            }
+        } else {
+            action()
+        }
+    }
+
     fun submitList(newItems: List<CategoryItem>, activeKey: String) {
-        items = newItems
+        items = newItems.toList()
         activeCategoryKey = activeKey
-        notifyDataSetChanged()
+        safeNotify { notifyDataSetChanged() }
     }
 
     fun setLargeText(enabled: Boolean) {
         if (largeText == enabled) return
         largeText = enabled
-        notifyDataSetChanged()
+        safeNotify { notifyDataSetChanged() }
     }
 
     fun setAccentColor(color: Int) {
         if (accentColor == color) return
         accentColor = color
-        notifyDataSetChanged()
+        safeNotify { notifyDataSetChanged() }
     }
 
     fun setActiveCategoryKey(newKey: String) {
         if (activeCategoryKey == newKey) return
-        val oldIndex = items.indexOfFirst { it.key == activeCategoryKey }
-        val newIndex = items.indexOfFirst { it.key == newKey }
+        val oldKey = activeCategoryKey
         activeCategoryKey = newKey
-        if (oldIndex >= 0) notifyItemChanged(oldIndex, PAYLOAD_SELECTION)
-        if (newIndex >= 0) notifyItemChanged(newIndex, PAYLOAD_SELECTION)
+        safeNotify {
+            val oldIndex = items.indexOfFirst { it.key == oldKey }
+            val newIndex = items.indexOfFirst { it.key == newKey }
+            if (oldIndex in items.indices) notifyItemChanged(oldIndex, PAYLOAD_SELECTION)
+            if (newIndex in items.indices) notifyItemChanged(newIndex, PAYLOAD_SELECTION)
+        }
     }
 
     fun indexOfKey(key: String): Int = items.indexOfFirst { it.key == key }
@@ -59,10 +90,12 @@ class CategoryAdapter(
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+        if (position !in items.indices) return
         holder.bind(items[position], position)
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: MutableList<Any>) {
+        if (position !in items.indices) return
         if (payloads.isNotEmpty()) {
             holder.updateVisualState(items[position])
         } else {
@@ -109,23 +142,24 @@ class CategoryAdapter(
         init {
             rowCard.setOnClickListener {
                 val pos = bindingAdapterPosition
-                if (pos != RecyclerView.NO_POSITION) {
-                    onCategoryClicked(items[pos])
-                }
+                if (pos == RecyclerView.NO_POSITION || pos !in items.indices) return@setOnClickListener
+                onCategoryClicked(items[pos])
             }
-            TvFocusAnimator.attach(rowCard, scale = 1.035f) { hasFocus ->
+            TvFocusAnimator.attach(rowCard, scale = 1.015f) { hasFocus ->
                 val pos = bindingAdapterPosition
-                if (pos != RecyclerView.NO_POSITION) {
-                    val item = items[pos]
-                    applyTextStyle(item, hasFocus)
-                    if (hasFocus) {
-                        onCategoryFocused(item, pos)
-                    }
+                if (pos == RecyclerView.NO_POSITION || pos !in items.indices) return@attach
+                val item = items[pos]
+                applyTextStyle(item, hasFocus)
+                if (hasFocus) {
+                    onCategoryFocused(item, pos)
                 }
             }
         }
 
         fun bind(item: CategoryItem, position: Int) {
+            if (!rowCard.hasFocus()) {
+                TvFocusAnimator.resetImmediate(rowCard)
+            }
             if (appliedAccent != accentColor) {
                 appliedAccent = accentColor
                 rowCard.background = AccentTheme.createFocusItemDrawable(itemView.context, accentColor, 14f, isChip = false)
@@ -141,7 +175,8 @@ class CategoryAdapter(
             )
 
             val showDivider = item.type == CategoryType.CATEGORY &&
-                position > 0 && items[position - 1].type != CategoryType.CATEGORY
+                position > 0 && position - 1 in items.indices &&
+                items[position - 1].type != CategoryType.CATEGORY
             dividerTop.visibility = if (showDivider) View.VISIBLE else View.GONE
 
             val countVal = item.count
@@ -152,9 +187,6 @@ class CategoryAdapter(
                 tvCount.visibility = View.GONE
             }
 
-            if (!rowCard.hasFocus()) {
-                TvFocusAnimator.resetImmediate(rowCard)
-            }
             updateVisualState(item)
         }
 

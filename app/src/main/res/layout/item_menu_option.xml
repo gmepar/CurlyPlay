@@ -2,7 +2,9 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:layout_marginStart="6dp"
     android:layout_marginTop="3dp"
+    android:layout_marginEnd="6dp"
     android:layout_marginBottom="3dp"
     android:background="@drawable/bg_drawer_item"
     android:clickable="true"
@@ -33,7 +35,8 @@
         android:layout_weight="1"
         android:ellipsize="end"
         android:fontFamily="sans-serif-medium"
-        android:maxLines="1"
+        android:includeFontPadding="true"
+        android:maxLines="2"
         android:textColor="@color/text_primary"
         android:textSize="15sp" />
 
@@ -44,6 +47,7 @@
         android:layout_marginStart="12dp"
         android:background="@drawable/bg_meta_badge"
         android:ellipsize="end"
+        android:includeFontPadding="true"
         android:maxLines="1"
         android:maxWidth="185dp"
         android:paddingStart="10dp"

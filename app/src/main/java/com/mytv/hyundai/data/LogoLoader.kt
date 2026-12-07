@@ -14,8 +14,9 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 class LogoLoader(context: Context) {
 
@@ -23,7 +24,18 @@ class LogoLoader(context: Context) {
         if (!exists()) mkdirs()
     }
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val executor: ExecutorService = Executors.newFixedThreadPool(2)
+
+    // Bounded low-RAM pool: drops oldest queued off-screen logo requests on rapid TV scrolling
+    private val executor = ThreadPoolExecutor(
+        2,
+        3,
+        15L,
+        TimeUnit.SECONDS,
+        ArrayBlockingQueue(MAX_QUEUED_REQUESTS),
+        ThreadPoolExecutor.DiscardOldestPolicy()
+    ).apply {
+        allowCoreThreadTimeOut(true)
+    }
 
     private val memoryCache = object : LruCache<String, Bitmap>(MAX_MEMORY_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
@@ -52,19 +64,32 @@ class LogoLoader(context: Context) {
         imageView.visibility = View.GONE
         fallbackView.visibility = View.VISIBLE
 
-        executor.execute {
-            val bitmap = loadFromDiskOrNetwork(trimmed)
-            if (bitmap != null) {
-                memoryCache.put(trimmed, bitmap)
-                mainHandler.post {
-                    if (imageView.tag == trimmed && !bitmap.isRecycled) {
-                        imageView.setImageBitmap(bitmap)
-                        imageView.visibility = View.VISIBLE
-                        fallbackView.visibility = View.GONE
+        if (executor.isShutdown) return
+        try {
+            executor.execute {
+                val bitmap = loadFromDiskOrNetwork(trimmed)
+                if (bitmap != null && !bitmap.isRecycled) {
+                    memoryCache.put(trimmed, bitmap)
+                    mainHandler.post {
+                        if (imageView.tag == trimmed &&
+                            imageView.isAttachedToWindow &&
+                            !bitmap.isRecycled
+                        ) {
+                            imageView.setImageBitmap(bitmap)
+                            imageView.visibility = View.VISIBLE
+                            fallbackView.visibility = View.GONE
+                        }
                     }
                 }
             }
+        } catch (_: Throwable) {
+            // Never throw RejectedExecutionException or OOM on rapid list scroll / teardown
         }
+    }
+
+    fun cancel(imageView: ImageView) {
+        imageView.tag = null
+        imageView.setImageDrawable(null)
     }
 
     fun shutdown() {
@@ -85,7 +110,7 @@ class LogoLoader(context: Context) {
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "CurlyPlay/2.0 (Android TV)")
+                setRequestProperty("User-Agent", "CurlyPlay/2.5 (Android TV)")
             }
             if (connection.responseCode !in 200..299) return null
 
@@ -109,11 +134,11 @@ class LogoLoader(context: Context) {
                 FileOutputStream(diskFile).use { fos ->
                     fos.write(bytes)
                 }
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 // Disk write is best-effort
             }
             bitmap
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         } finally {
             connection?.disconnect()
@@ -131,7 +156,7 @@ class LogoLoader(context: Context) {
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
             BitmapFactory.decodeFile(file.absolutePath, opts)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }
@@ -147,7 +172,7 @@ class LogoLoader(context: Context) {
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }
@@ -170,7 +195,8 @@ class LogoLoader(context: Context) {
     }
 
     companion object {
-        private const val MAX_MEMORY_BYTES = 4 * 1024 * 1024
+        private const val MAX_MEMORY_BYTES = 3 * 1024 * 1024
+        private const val MAX_QUEUED_REQUESTS = 24
         private const val MAX_DOWNLOAD_BYTES = 512 * 1024
         private const val MAX_LOGO_PX = 64
         private const val CONNECT_TIMEOUT_MS = 5_000

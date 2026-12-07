@@ -4,24 +4,23 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.view.View
 import android.view.animation.DecelerateInterpolator
-import android.view.animation.OvershootInterpolator
 
 object TvFocusAnimator {
 
     private val DECEL_INTERPOLATOR = DecelerateInterpolator(2.2f)
-    private val FOCUS_IN_INTERPOLATOR = OvershootInterpolator(1.15f)
+    private val FOCUS_IN_INTERPOLATOR = DecelerateInterpolator(2.0f)
 
-    private const val FOCUS_DURATION_MS = 120L
+    private const val FOCUS_DURATION_MS = 110L
     private const val DRAWER_IN_MS = 220L
     private const val DRAWER_OUT_MS = 180L
     private const val PILL_IN_MS = 220L
     private const val PILL_OUT_MS = 280L
     private const val DIALOG_IN_MS = 170L
 
-    fun applyFocusScale(view: View, hasFocus: Boolean, scale: Float = 1.035f) {
+    fun applyFocusScale(view: View, hasFocus: Boolean, scale: Float = 1.015f) {
         val targetScale = if (hasFocus) scale else 1.0f
-        val targetZ = if (hasFocus) 6f else 0f
-        view.animate().cancel()
+        val targetZ = if (hasFocus) 3f else 0f
+        view.animate().setListener(null).cancel()
         view.animate()
             .scaleX(targetScale)
             .scaleY(targetScale)
@@ -34,7 +33,7 @@ object TvFocusAnimator {
 
     fun attach(
         view: View,
-        scale: Float = 1.035f,
+        scale: Float = 1.015f,
         onFocusChanged: ((Boolean) -> Unit)? = null
     ) {
         view.setOnFocusChangeListener { v, hasFocus ->
@@ -47,11 +46,12 @@ object TvFocusAnimator {
         view.animate().setListener(null).cancel()
         view.scaleX = 1.0f
         view.scaleY = 1.0f
+        view.alpha = 1.0f
         view.translationZ = 0f
     }
 
-    fun pulse(view: View, peakScale: Float = 1.07f) {
-        val restScale = if (view.hasFocus()) 1.035f else 1.0f
+    fun pulse(view: View, peakScale: Float = 1.045f) {
+        val restScale = if (view.hasFocus()) 1.015f else 1.0f
         view.animate().setListener(null).cancel()
         view.animate()
             .scaleX(peakScale)

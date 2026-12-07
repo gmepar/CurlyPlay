@@ -1,6 +1,6 @@
 {
-  "versionCode": 8,
-  "versionName": "2.5.0",
+  "versionCode": 9,
+  "versionName": "2.5.1",
   "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
-  "notes": "CurlyPlay 2.5: სრული EPG პროგრამის ცხრილი, არხების მიმაგრება (Pin) და რიგითობის შეცვლა (1–9 სწრაფი არხები), აქცენტის ფერების თემები, Wi-Fi პულტი 2.1 (Drag & Drop + სარეზერვო ასლი/აღდგენა), პერსონალური EPG და ავტომატური არხების შეკეთება"
+  "notes": "CurlyPlay 2.5.1: გამოსწორდა მენიუს ლოგო, სწრაფი სქროლვის სტაბილურობა და ტექსტების განლაგება"
 }

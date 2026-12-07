@@ -41,6 +41,7 @@ class WebRemoteServer(
         fun onSetVisibility(type: String, target: String, hidden: Boolean): Boolean
         fun onExportBackupJson(): JSONObject
         fun onImportBackupJson(backup: JSONObject): Boolean
+        fun getLastCrashReport(): String?
     }
 
     val sessionToken: String
@@ -229,6 +230,10 @@ class WebRemoteServer(
                 method == "GET" && rawPath == "/api/state" -> {
                     val json = controller.buildStateJson().toString()
                     writeResponse(output, 200, "application/json; charset=utf-8", json.toByteArray(Charsets.UTF_8))
+                }
+                method == "GET" && rawPath == "/api/last-crash" -> {
+                    val report = controller.getLastCrashReport() ?: "No crash recorded.\n"
+                    writeResponse(output, 200, "text/plain; charset=utf-8", report.toByteArray(Charsets.UTF_8))
                 }
                 method == "GET" && rawPath == "/api/backup" -> {
                     val dateStamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())

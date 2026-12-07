@@ -30,6 +30,10 @@ class EqualizerIndicatorView @JvmOverloads constructor(
         }
     }
 
+    fun stop() {
+        stopLoop()
+    }
+
     private fun syncLoop() {
         if (isAttachedToWindow && isShown) {
             startLoop()
