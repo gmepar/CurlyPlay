@@ -11,20 +11,22 @@
       "epgId": "1TV.ge",
       "backupUrls": [
         "http://nue01-edge01.itdc.ge/gpb/mpegts"
-      ]
+      ],
+      "logo": "https://i.imgur.com/FSkYLPK.png"
     },
     {
       "name": "მეორე არხი",
       "category": "ქართული",
       "url": "https://tv.cdn.xsg.ge/gpb-2tv/index.m3u8",
-      "epgId": "2TV.ge"
+      "epgId": "2TV.ge",
+      "logo": "https://i.imgur.com/FJBL6zI.png"
     },
     {
       "name": "იმედი",
       "category": "ქართული",
       "url": "https://tv.cdn.xsg.ge/imedihd/index.m3u8",
       "epgId": "ImediTV.ge",
-      "logo": "https://www.imedi.ge/m/i/favicons/apple-touch-icon.png",
+      "logo": "https://i.imgur.com/94hNyxZ.png",
       "backupUrls": [
         "http://nue01-edge01.itdc.ge/imedihd/mpegts"
       ]
@@ -33,13 +35,15 @@
       "name": "რუსთავი 2",
       "category": "ქართული",
       "url": "http://nue01-edge01.itdc.ge/rustavi2hqnew/mpegts",
-      "epgId": "Rustavi2.ge"
+      "epgId": "Rustavi2.ge",
+      "logo": "https://i.imgur.com/rPqd1Cx.png"
     },
     {
       "name": "TV პირველი",
       "category": "ქართული",
       "url": "http://nue01-edge01.itdc.ge/pirvelitv/mpegts",
-      "epgId": "TVPirveli.ge"
+      "epgId": "TVPirveli.ge",
+      "logo": "https://i.imgur.com/cGHsM1x.png"
     },
     {
       "name": "ფორმულა",
@@ -48,7 +52,8 @@
       "epgId": "Formula.ge",
       "backupUrls": [
         "https://tv.cdn.xsg.ge/c4635/TVFormula/playlist.m3u8"
-      ]
+      ],
+      "logo": "https://i.imgur.com/fsqBn8G.png"
     },
     {
       "name": "პალიტრა News",
@@ -57,37 +62,43 @@
       "epgId": "PalitraNews.ge",
       "backupUrls": [
         "https://livestream.palitra.ge/hls/palitratv/index.m3u8"
-      ]
+      ],
+      "logo": "https://i.imgur.com/BW95PMF.png"
     },
     {
       "name": "ევრონიუს საქართველო",
       "category": "ქართული",
       "url": "http://nue01-edge01.itdc.ge/euronewsgeorgia/mpegts",
-      "epgId": "EuronewsGeorgia.ge"
+      "epgId": "EuronewsGeorgia.ge",
+      "logo": "https://i.imgur.com/VNJ4soR.png"
     },
     {
       "name": "BMG TV",
       "category": "ქართული",
       "url": "https://tv.nucast.tv/lb/ge/bmg/index.m3u8",
-      "epgId": "BMGTV.ge"
+      "epgId": "BMGTV.ge",
+      "logo": "https://i.imgur.com/vGLkTPA.png"
     },
     {
       "name": "ერთსულოვნება",
       "category": "ქართული",
       "url": "https://stream.sstv.ge/live/sstv/playlist.m3u8",
-      "epgId": "Ertsulovneba.ge"
+      "epgId": "Ertsulovneba.ge",
+      "logo": "https://i.imgur.com/KuuODMM.png"
     },
     {
       "name": "რიონი TV",
       "category": "ქართული",
       "url": "https://video.rionitv.com/hls/live/rioni.m3u8",
-      "epgId": "RioniTV.ge"
+      "epgId": "RioniTV.ge",
+      "logo": "https://i.imgur.com/ogMqmth.png"
     },
     {
       "name": "BBC Earth",
       "category": "დოკუმენტური",
       "url": "https://amg00793-amg00793c6-vizio-us-2670.playouts.now.amagi.tv/playlist/amg00793-bbcstudios-bbcearthaall-vizious/playlist.m3u8",
-      "epgId": "BBCEarth.uk@US"
+      "epgId": "BBCEarth.uk@US",
+      "logo": "https://i.imgur.com/nGSsUd4.png"
     },
     {
       "name": "WildEarth",
@@ -222,21 +233,22 @@
       "name": "30A Classic Movies",
       "category": "კინო და სერიალები",
       "url": "https://30a-tv.com/feeds/pzaz/30atvmovies.m3u8",
-      "epgId": "30ATVClassicMovies.us@SD"
+      "epgId": "30ATVClassicMovies.us@SD",
+      "logo": "https://30a.media/wp-content/uploads/2024/09/logos-app1-1024x286.jpg"
     },
     {
       "name": "Sony Movies",
       "category": "კინო და სერიალები",
       "url": "https://a-cdn.klowdtv.com/live1/smc_720p/playlist.m3u8",
       "epgId": "SonyMovies.us@SD",
-      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9b/Sony_Movies_Logo.svg/500px-Sony_Movies_Logo.svg.png"
+      "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/main/countries/united-states/sony-movies-us.png"
     },
     {
       "name": "MovieSphere Gold",
       "category": "კინო და სერიალები",
       "url": "https://cdn-uw2-prod.tsv2.amagi.tv/linear/amg01438-ewscrippscompan-ionmystery-tablo/playlist.m3u8",
       "epgId": "MovieSphereGold.us@WFXT",
-      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/87/MovieSphere_Gold_2025_logo.svg/500px-MovieSphere_Gold_2025_logo.svg.png"
+      "logo": "https://i.imgur.com/0sfk3yp.png"
     },
     {
       "name": "AMC Thrillers",
@@ -334,13 +346,14 @@
       "category": "კინო და სერიალები",
       "url": "https://a-cdn.klowdtv.com/live2/nost_720p/playlist.m3u8",
       "epgId": "NOST.us@SD",
-      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/59/NOST-1080x1080.jpg/250px-NOST-1080x1080.jpg"
+      "logo": "https://watchnost.com/wp-content/uploads/2023/02/nost-twitter-300x300.png"
     },
     {
       "name": "Euronews English",
       "category": "სიახლეები",
       "url": "https://cdn-euronews.akamaized.net/live/eds/euronews-en/25002/index.m3u8",
-      "epgId": "EuronewsEnglish.fr"
+      "epgId": "EuronewsEnglish.fr",
+      "logo": "https://i.imgur.com/8t9mdg9.png"
     },
     {
       "name": "France 24 English",
@@ -349,13 +362,15 @@
       "epgId": "France24.fr",
       "backupUrls": [
         "https://live.france24.com/hls/live/2037218/F24_EN_HI_HLS/master_2300.m3u8"
-      ]
+      ],
+      "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/main/countries/international/france-24-english-int.png"
     },
     {
       "name": "DW English",
       "category": "სიახლეები",
       "url": "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/master.m3u8",
-      "epgId": "DW.de"
+      "epgId": "DW.de",
+      "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/main/countries/international/dw-english-int.png"
     },
     {
       "name": "Al Jazeera English",
@@ -376,21 +391,21 @@
       "category": "სიახლეები",
       "url": "https://abcnews-livestreams.akamaized.net/out/v1/42a9b78d0a1f4b6599bbdfb1ae512bc4/abcn-live-01-cmaf-manifest/abcn-live-01-index.m3u8",
       "epgId": "ABCNewsLive1.us@SD",
-      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/63/ABC_News_Live_logo_2021.svg/960px-ABC_News_Live_logo_2021.svg.png"
+      "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/main/countries/united-states/abc-news-live-us.png"
     },
     {
       "name": "CNN International",
       "category": "სიახლეები",
       "url": "https://d3bp6dwmpbdajl.cloudfront.net/v1/master/3722c60a815c199d9c0ef36c5b73da68a62b09d1/cc-ury0meh5m4nzm/index.m3u8",
       "epgId": "CNNInternational.us@Europe",
-      "logo": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b8/CNN-International-Logo.svg/960px-CNN-International-Logo.svg.png"
+      "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/main/countries/international/cnn-international-int.png"
     },
     {
       "name": "CNBC UK",
       "category": "სიახლეები",
       "url": "https://amg01079-nbcuuk-amg01079c2-samsung-gb-1258.playouts.now.amagi.tv/playlist.m3u8",
       "epgId": "CNBCUK.uk@SD",
-      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bc/CNBC_2025.svg/960px-CNBC_2025.svg.png"
+      "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/main/countries/united-states/cnbc-us.png"
     },
     {
       "name": "CBC News Network",
@@ -417,7 +432,8 @@
       "name": "Setanta Sports 3",
       "category": "სპორტი",
       "url": "http://85.117.61.84/setanta3/index.m3u8",
-      "epgId": "SetantaSports3.ge"
+      "epgId": "SetantaSports3.ge",
+      "logo": "https://setantasports.com/wp-content/uploads/2026/06/cropped-logo-192x192.png"
     },
     {
       "name": "Red Bull TV",
@@ -434,7 +450,7 @@
       "category": "სპორტი",
       "url": "https://95cedebd.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/Vml6aW9fRklGQVBsdXNFbmdsaXNoX0hMUw/playlist.m3u8",
       "epgId": "FIFAPlus.uk@English",
-      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/FIFA%2B_(2025).svg/960px-FIFA%2B_(2025).svg.png"
+      "logo": "https://i.imgur.com/xy9ZxVO.png"
     },
     {
       "name": "FIFA+ Women",
@@ -609,7 +625,7 @@
       "category": "მუსიკა",
       "url": "https://lotus.stingray.com/manifest/djazz-djaads-montreal/samsungtvplus/master.m3u8",
       "epgId": "StingrayDJAZZ.ca@SD",
-      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/14/Stingray_Djazz.png/960px-Stingray_Djazz.png"
+      "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/main/countries/netherlands/stingray-djazz-nl.png"
     },
     {
       "name": "Stingray Classic Rock",
@@ -651,14 +667,14 @@
       "category": "ანიმაცია",
       "url": "https://stream.ads.ottera.tv/playlist.m3u8?network_id=4065",
       "epgId": "SmurfTV.us@SD",
-      "logo": "https://img.static-ottera.com/prod/tg/linear_channel/thumbnails/widescreen/EJIyYyBMkbW5UntSCAkGp-uLla7Z8KWHvDjyEqoOf3k.jpg"
+      "logo": "https://www.smurf.com/logos/6/image-thumb__6__header-website-nav/smurfs_logo_EN_flat_RGB.0ae90e29.png"
     },
     {
       "name": "MeTV Toons",
       "category": "ანიმაცია",
       "url": "https://sr-live-weigel1.akamaized.net/out/v1/0d1dbf29e64e47bc991796cc24fbeb97/index_2.m3u8",
       "epgId": "MeTVToons.us@SD",
-      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2b/MeTV_Toons.png/250px-MeTV_Toons.png"
+      "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/main/countries/united-states/me-tv-toons-us.png"
     },
     {
       "name": "Naruto",
@@ -683,18 +699,20 @@
     {
       "name": "არ დაიდარდო",
       "category": "რადიო",
-      "url": "https://tv.cdn.xsg.ge/cld9-0386/ardaidardo/tracks-a1/mono.m3u8"
+      "url": "https://tv.cdn.xsg.ge/cld9-0386/ardaidardo/tracks-a1/mono.m3u8",
+      "logo": "https://cdn.onlineradiobox.com/img/l/9/43879.v7.png"
     },
     {
       "name": "ავტორადიო",
       "category": "რადიო",
-      "url": "https://tv.cdn.xsg.ge/cld9-0386/avtoradio/tracks-a1/mono.m3u8"
+      "url": "https://tv.cdn.xsg.ge/cld9-0386/avtoradio/tracks-a1/mono.m3u8",
+      "logo": "https://cdn.onlineradiobox.com/img/l/8/43878.v5.png"
     },
     {
       "name": "რადიო იმედი",
       "category": "რადიო",
       "url": "https://tv.cdn.xsg.ge/radioimedi/stream01/shoutcast",
-      "logo": "https://www.imedi.ge/m/i/favicons/apple-touch-icon.png"
+      "logo": "https://radioimedi.ge/wp-content/uploads/2024/09/cropped-logo1-192x192.png"
     },
     {
       "name": "რადიო პოზიტივი",
@@ -810,7 +828,8 @@
       "name": "Смотрим Честный Детектив",
       "category": "რუსული კინო",
       "url": "https://live-vgtrksmotrim.cdnvideo.ru/vgtrksmotrim/smotrim-live-01.smil/playlist.m3u8",
-      "epgId": "SmotrimChestnyyDetektiv.ru@SD"
+      "epgId": "SmotrimChestnyyDetektiv.ru@SD",
+      "logo": "https://cdn.smotrim.ru/static/front/favicon/android-chrome-192x192.png"
     },
     {
       "name": "НТВ-Хит",
@@ -902,7 +921,7 @@
       "category": "რუსული",
       "url": "https://live.smotrim.ru/vgtrk/0/kultura-hd/index.m3u8",
       "epgId": "RussiaK.ru@HD",
-      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/45/Russia-Cultura.svg/960px-Russia-Cultura.svg.png",
+      "logo": "https://cdn.smotrim.ru/static/front/favicon/android-chrome-192x192.png",
       "backupUrls": [
         "http://31.148.5.241/kanal_6/index.m3u8",
         "https://stream.smotrim.ru/hls2/russia_k_dubl1/playlist_5.m3u8"

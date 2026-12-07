@@ -44,7 +44,35 @@ class SafeLinearLayoutManager @JvmOverloads constructor(
         state: RecyclerView.State
     ): View? {
         return try {
-            super.onFocusSearchFailed(focused, focusDirection, recycler, state)
+            val found = super.onFocusSearchFailed(focused, focusDirection, recycler, state)
+            if (found != null) return found
+            if (orientation != RecyclerView.VERTICAL) return null
+            val count = state.itemCount
+            if (count <= 0) return null
+            val focusedItem = findContainingItemView(focused) ?: focused
+            val pos = getPosition(focusedItem)
+            if (pos == RecyclerView.NO_POSITION) return null
+            when (focusDirection) {
+                View.FOCUS_DOWN -> {
+                    if (pos < count - 1) {
+                        val nextPos = pos + 1
+                        scrollToPosition(nextPos)
+                        findViewByPosition(nextPos) ?: focusedItem
+                    } else {
+                        focusedItem
+                    }
+                }
+                View.FOCUS_UP -> {
+                    if (pos > 0) {
+                        val prevPos = pos - 1
+                        scrollToPosition(prevPos)
+                        findViewByPosition(prevPos) ?: focusedItem
+                    } else {
+                        null
+                    }
+                }
+                else -> null
+            }
         } catch (_: IndexOutOfBoundsException) {
             focused
         } catch (_: IllegalStateException) {

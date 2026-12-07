@@ -61,6 +61,7 @@
         android:clipToPadding="true"
         android:descendantFocusability="afterDescendants"
         android:fadeScrollbars="true"
+        android:focusable="false"
         android:overScrollMode="never"
         android:paddingStart="8dp"
         android:paddingTop="6dp"

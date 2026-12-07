@@ -16,13 +16,15 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 class LogoLoader(context: Context) {
 
-    private val cacheDir = File(context.applicationContext.cacheDir, "logos").apply {
+    private val appContext = context.applicationContext
+    private val cacheDir = File(appContext.cacheDir, "logos").apply {
         if (!exists()) mkdirs()
     }
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -50,15 +52,27 @@ class LogoLoader(context: Context) {
         channelName: String? = null,
         accentColor: Int = 0xFFFFFFFF.toInt()
     ) {
-        val trimmed = url?.trim()
-        imageView.tag = trimmed
+        val trimmed = url?.trim().orEmpty()
+        val explicitAsset = parseAssetLogoPath(trimmed)
+        val bundledAsset = explicitAsset ?: resolveBundledGeorgianAsset(channelName)
+        val hasSafeRemote = explicitAsset == null &&
+            trimmed.isNotEmpty() &&
+            WebRemoteServer.isSafeExternalStreamUrl(trimmed)
 
-        if (trimmed.isNullOrEmpty() || !WebRemoteServer.isSafeExternalStreamUrl(trimmed)) {
+        val cacheKey = when {
+            explicitAsset != null -> "asset://$explicitAsset"
+            bundledAsset != null -> "asset://$bundledAsset"
+            hasSafeRemote -> trimmed
+            else -> ""
+        }
+        imageView.tag = cacheKey
+
+        if (cacheKey.isEmpty()) {
             applyFallback(imageView, fallbackView, channelName, accentColor)
             return
         }
 
-        val cached = memoryCache.get(trimmed)
+        val cached = memoryCache.get(cacheKey)
         if (cached != null && !cached.isRecycled) {
             imageView.setImageBitmap(cached)
             imageView.visibility = View.VISIBLE
@@ -66,16 +80,28 @@ class LogoLoader(context: Context) {
             return
         }
 
-        applyFallback(imageView, fallbackView, channelName, accentColor)
+        // Bundled local asset fast-path (tiny <= 15 KB PNGs decode in ~0.5 ms offline)
+        if (bundledAsset != null) {
+            val assetBitmap = decodeSampledAsset(bundledAsset)
+            if (assetBitmap != null && !assetBitmap.isRecycled) {
+                memoryCache.put(cacheKey, assetBitmap)
+                imageView.setImageBitmap(assetBitmap)
+                imageView.visibility = View.VISIBLE
+                fallbackView.visibility = View.GONE
+                return
+            }
+        }
 
-        if (executor.isShutdown) return
+        applyFallback(imageView, fallbackView, channelName, accentColor)
+        if (!hasSafeRemote || executor.isShutdown) return
+
         try {
             executor.execute {
                 val bitmap = loadFromDiskOrNetwork(trimmed)
                 if (bitmap != null && !bitmap.isRecycled) {
-                    memoryCache.put(trimmed, bitmap)
+                    memoryCache.put(cacheKey, bitmap)
                     mainHandler.post {
-                        if (imageView.tag == trimmed &&
+                        if (imageView.tag == cacheKey &&
                             imageView.isAttachedToWindow &&
                             !bitmap.isRecycled
                         ) {
@@ -142,26 +168,28 @@ class LogoLoader(context: Context) {
         memoryCache.evictAll()
     }
 
-    private fun loadFromDiskOrNetwork(url: String): Bitmap? {
-        val diskFile = File(cacheDir, hashUrl(url))
-        if (diskFile.exists() && diskFile.length() > 0) {
-            decodeSampledFile(diskFile)?.let { return it }
+    private fun parseAssetLogoPath(url: String): String? {
+        if (!url.startsWith(ASSET_URL_PREFIX, ignoreCase = true)) return null
+        val rel = url.substring(ASSET_URL_PREFIX.length).trim().trimStart('/')
+        if (rel.isEmpty() || rel.contains("..") || !rel.startsWith("logos/")) return null
+        val lower = rel.lowercase(Locale.ROOT)
+        if (!lower.endsWith(".png") && !lower.endsWith(".webp") && !lower.endsWith(".jpg") && !lower.endsWith(".jpeg")) {
+            return null
         }
+        return rel
+    }
 
-        var connection: HttpURLConnection? = null
+    private fun resolveBundledGeorgianAsset(channelName: String?): String? {
+        if (channelName.isNullOrBlank()) return null
+        val key = channelName.trim().lowercase(Locale.ROOT)
+        return BUNDLED_GEORGIAN_LOGOS[key]
+    }
+
+    private fun decodeSampledAsset(assetPath: String): Bitmap? {
         return try {
-            connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "CurlyPlay/3.2 (Android TV)")
-            }
-            if (connection.responseCode !in 200..299) return null
-
-            val bytes = connection.inputStream.use { input ->
+            val bytes = appContext.assets.open(assetPath).use { input ->
                 val out = ByteArrayOutputStream()
-                val buf = ByteArray(8 * 1024)
+                val buf = ByteArray(4 * 1024)
                 var total = 0
                 while (true) {
                     val read = input.read(buf)
@@ -172,22 +200,133 @@ class LogoLoader(context: Context) {
                 }
                 out.toByteArray()
             }
-
-            val bitmap = decodeSampledBytes(bytes) ?: return null
-            try {
-                if (!cacheDir.exists()) cacheDir.mkdirs()
-                FileOutputStream(diskFile).use { fos ->
-                    fos.write(bytes)
-                }
-            } catch (_: Throwable) {
-                // Disk write is best-effort
-            }
-            bitmap
+            if (!isRasterImageBytes(bytes)) return null
+            decodeSampledBytes(bytes)
         } catch (_: Throwable) {
             null
-        } finally {
-            connection?.disconnect()
         }
+    }
+
+    private fun loadFromDiskOrNetwork(url: String): Bitmap? {
+        val diskFile = File(cacheDir, hashUrl(url))
+        if (diskFile.exists() && diskFile.length() > 0) {
+            decodeSampledFile(diskFile)?.let { return it }
+            try {
+                diskFile.delete()
+            } catch (_: Throwable) {
+                // Ignore stale corrupt cache delete failure
+            }
+        }
+
+        val bytes = fetchRemoteImageBytes(url) ?: return null
+        if (!isRasterImageBytes(bytes)) return null
+
+        val bitmap = decodeSampledBytes(bytes) ?: return null
+        try {
+            if (!cacheDir.exists()) cacheDir.mkdirs()
+            FileOutputStream(diskFile).use { fos ->
+                fos.write(bytes)
+            }
+        } catch (_: Throwable) {
+            // Disk write is best-effort
+        }
+        return bitmap
+    }
+
+    private fun fetchRemoteImageBytes(initialUrl: String): ByteArray? {
+        var currentUrl = initialUrl
+        for (hop in 0..MAX_REDIRECT_HOPS) {
+            if (!WebRemoteServer.isSafeExternalStreamUrl(currentUrl)) return null
+            var connection: HttpURLConnection? = null
+            try {
+                val parsed = URL(currentUrl)
+                connection = (parsed.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = CONNECT_TIMEOUT_MS
+                    readTimeout = READ_TIMEOUT_MS
+                    instanceFollowRedirects = false
+                    setRequestProperty("User-Agent", LOGO_USER_AGENT)
+                    setRequestProperty("Accept", "image/webp,image/png,image/jpeg,*/*")
+                }
+
+                val code = connection.responseCode
+                if (code == HttpURLConnection.HTTP_MOVED_PERM ||
+                    code == HttpURLConnection.HTTP_MOVED_TEMP ||
+                    code == HttpURLConnection.HTTP_SEE_OTHER ||
+                    code == 307 ||
+                    code == 308
+                ) {
+                    val location = connection.getHeaderField("Location")?.trim()
+                    if (location.isNullOrEmpty() || hop == MAX_REDIRECT_HOPS) return null
+                    currentUrl = URL(parsed, location).toString()
+                    continue
+                }
+
+                if (code !in 200..299) return null
+
+                val contentType = connection.contentType?.lowercase(Locale.ROOT).orEmpty()
+                if (contentType.contains("svg") ||
+                    contentType.contains("html") ||
+                    contentType.contains("xml") ||
+                    contentType.startsWith("text/")
+                ) {
+                    return null
+                }
+
+                val declaredLength = connection.contentLengthLong
+                if (declaredLength > MAX_DOWNLOAD_BYTES) return null
+
+                return connection.inputStream.use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(8 * 1024)
+                    var total = 0
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        total += read
+                        if (total > MAX_DOWNLOAD_BYTES) return null
+                        out.write(buf, 0, read)
+                    }
+                    out.toByteArray()
+                }
+            } catch (_: Throwable) {
+                return null
+            } finally {
+                connection?.disconnect()
+            }
+        }
+        return null
+    }
+
+    private fun isRasterImageBytes(bytes: ByteArray): Boolean {
+        if (bytes.size < 12) return false
+        // PNG: 89 50 4E 47 0D 0A 1A 0A
+        if (bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() &&
+            bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte() &&
+            bytes[4] == 0x0D.toByte() && bytes[5] == 0x0A.toByte() &&
+            bytes[6] == 0x1A.toByte() && bytes[7] == 0x0A.toByte()
+        ) {
+            return true
+        }
+        // JPEG: FF D8 FF
+        if (bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()) {
+            return true
+        }
+        // WebP: RIFF....WEBP
+        if (bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() && bytes[3] == 'F'.code.toByte() &&
+            bytes[8] == 'W'.code.toByte() && bytes[9] == 'E'.code.toByte() &&
+            bytes[10] == 'B'.code.toByte() && bytes[11] == 'P'.code.toByte()
+        ) {
+            return true
+        }
+        // GIF87a / GIF89a
+        if (bytes[0] == 'G'.code.toByte() && bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() && bytes[3] == '8'.code.toByte()
+        ) {
+            return true
+        }
+        return false
     }
 
     private fun decodeSampledFile(file: File): Bitmap? {
@@ -240,11 +379,35 @@ class LogoLoader(context: Context) {
     }
 
     companion object {
+        private const val ASSET_URL_PREFIX = "asset://"
+        private const val LOGO_USER_AGENT = "CurlyPlay/3.2.1 (Android TV)"
         private const val MAX_MEMORY_BYTES = 3 * 1024 * 1024
         private const val MAX_QUEUED_REQUESTS = 24
         private const val MAX_DOWNLOAD_BYTES = 512 * 1024
+        private const val MAX_REDIRECT_HOPS = 4
         private const val MAX_LOGO_PX = 128
         private const val CONNECT_TIMEOUT_MS = 5_000
         private const val READ_TIMEOUT_MS = 6_000
+
+        private val BUNDLED_GEORGIAN_LOGOS: Map<String, String> = mapOf(
+            "პირველი არხი" to "logos/1tv.png",
+            "მეორე არხი" to "logos/2tv.png",
+            "იმედი" to "logos/imedi.png",
+            "რუსთავი 2" to "logos/rustavi2.png",
+            "tv პირველი" to "logos/tv_pirveli.png",
+            "ფორმულა" to "logos/formula.png",
+            "პალიტრა news" to "logos/palitra_news.png",
+            "ევრონიუს საქართველო" to "logos/euronews_georgia.png",
+            "bmg tv" to "logos/bmg_tv.png",
+            "ერთსულოვნება" to "logos/ertsulovneba.png",
+            "რიონი tv" to "logos/rioni_tv.png",
+            "setanta sports 3" to "logos/setanta_sports_3.png",
+            "რადიო ფორტუნა" to "logos/radio_fortuna.png",
+            "არ დაიდარდო" to "logos/ar_daidardo.png",
+            "ავტორადიო" to "logos/avtoradio.png",
+            "რადიო იმედი" to "logos/radio_imedi.png",
+            "რადიო პოზიტივი" to "logos/radio_pozitivi.png",
+            "ჰერეთი fm" to "logos/hereti_fm.png"
+        )
     }
 }

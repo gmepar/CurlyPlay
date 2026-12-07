@@ -293,6 +293,9 @@ class MainActivity : AppCompatActivity() {
     @Volatile
     private var rawAllChannels: List<Channel> = emptyList()
 
+    private val masterNumberedChannels: List<Channel>
+        get() = if (::drawerController.isInitialized) drawerController.masterNumberedChannels else rawAllChannels
+
     private val visibleChannels: List<Channel>
         get() = if (::drawerController.isInitialized) drawerController.visibleChannels else emptyList()
 
@@ -773,6 +776,7 @@ class MainActivity : AppCompatActivity() {
                         .put("name", ch.name)
                         .put("category", ch.category)
                         .put("url", ch.url)
+                        .put("number", ch.number)
                 )
             }
             root.put("categories", catArray)
@@ -781,7 +785,7 @@ class MainActivity : AppCompatActivity() {
             val allCatArray = JSONArray()
             val seenAllCats = LinkedHashSet<String>()
             val allChArray = JSONArray()
-            val orderedAll = preferencesManager.applyChannelOrdering(rawAllChannels)
+            val orderedAll = masterNumberedChannels.ifEmpty { preferencesManager.applyChannelOrdering(rawAllChannels) }
             for (ch in orderedAll) {
                 if (ch.category.isNotBlank() && seenAllCats.add(ch.category)) {
                     allCatArray.put(ch.category)
@@ -791,6 +795,7 @@ class MainActivity : AppCompatActivity() {
                         .put("name", ch.name)
                         .put("category", ch.category)
                         .put("url", ch.url)
+                        .put("number", ch.number)
                 )
             }
             root.put("allCategories", allCatArray)
@@ -805,10 +810,12 @@ class MainActivity : AppCompatActivity() {
         override fun buildNowPlayingJson(): JSONObject {
             val root = JSONObject()
             val cur = currentChannel
-            val snapshotList = visibleChannels
             val channelNum = if (cur != null && !isCastMode) {
-                val idx = snapshotList.indexOfFirst { it.url == cur.url }
-                if (idx >= 0) idx + 1 else 0
+                if (cur.number > 0) {
+                    cur.number
+                } else {
+                    masterNumberedChannels.firstOrNull { it.url == cur.url }?.number ?: 0
+                }
             } else {
                 0
             }
@@ -949,6 +956,7 @@ class MainActivity : AppCompatActivity() {
 
         override fun onPlayChannelByUrl(url: String): Boolean {
             val target = visibleChannels.firstOrNull { it.url == url }
+                ?: masterNumberedChannels.firstOrNull { it.url == url }
                 ?: rawAllChannels.firstOrNull { it.url == url }
                 ?: return false
             mainHandler.post {
@@ -1159,6 +1167,7 @@ class MainActivity : AppCompatActivity() {
                 items.put(
                     JSONObject()
                         .put("channelName", ch.name)
+                        .put("channelNumber", ch.number)
                         .put("category", ch.category)
                         .put("url", ch.url)
                         .put("epgId", ch.epgId.orEmpty())
@@ -1186,7 +1195,7 @@ class MainActivity : AppCompatActivity() {
                 it.url == channelIdOrUrl ||
                     it.epgId.equals(channelIdOrUrl, ignoreCase = true) ||
                     it.name.equals(channelIdOrUrl, ignoreCase = true)
-            } ?: rawAllChannels.firstOrNull {
+            } ?: masterNumberedChannels.firstOrNull {
                 it.url == channelIdOrUrl ||
                     it.epgId.equals(channelIdOrUrl, ignoreCase = true) ||
                     it.name.equals(channelIdOrUrl, ignoreCase = true)
@@ -1784,7 +1793,7 @@ class MainActivity : AppCompatActivity() {
     private fun setupDrawerLists() {
         categoryAdapter = CategoryAdapter(
             onCategoryFocused = { item, pos ->
-                drawerController.smoothCenterRecyclerViewChild(rvCategories, pos)
+                drawerController.onCategoryItemFocused(pos)
                 if (!drawerController.isActionCategory(item.type) &&
                     drawerController.browsingCategoryKey != item.key
                 ) {
@@ -1853,7 +1862,7 @@ class MainActivity : AppCompatActivity() {
                 }
             },
             onChannelFocused = { ch, pos ->
-                drawerController.smoothCenterRecyclerViewChild(rvChannels, pos)
+                drawerController.onChannelItemFocused(pos)
                 drawerController.scheduleEpgPreview(ch)
             }
         )
@@ -1871,7 +1880,7 @@ class MainActivity : AppCompatActivity() {
             adapter = channelAdapter
             itemAnimator = null
             setHasFixedSize(true)
-            setItemViewCacheSize(8)
+            setItemViewCacheSize(12)
         }
 
         drawerController = DrawerController(
@@ -2014,8 +2023,10 @@ class MainActivity : AppCompatActivity() {
                 override fun onExitReorderMode(showSavedMsg: Boolean) = drawerController.exitReorderMode(showSavedMsg)
                 override fun onDrawerDpadRight(): Boolean = drawerController.handleDrawerDpadRight()
                 override fun onDrawerDpadLeft(): Boolean = drawerController.handleDrawerDpadLeft()
-                override fun onDrawerDpadUp(): Boolean = drawerController.handleDrawerDpadUp()
-                override fun onDrawerDpadDown(): Boolean = drawerController.handleDrawerDpadDown()
+                override fun onDrawerDpadUp(repeatCount: Int): Boolean =
+                    drawerController.handleDrawerDpadUp(repeatCount)
+                override fun onDrawerDpadDown(repeatCount: Int): Boolean =
+                    drawerController.handleDrawerDpadDown(repeatCount)
                 override fun onDrawerPageJump(delta: Int): Boolean = drawerController.pageJumpChannels(delta)
                 override fun onSwitchChannel(delta: Int) = switchChannel(delta = delta, immediate = false)
                 override fun onTuneChannelNumber(channelNumber: Int) = tuneToChannelNumber(channelNumber)
@@ -2977,14 +2988,15 @@ class MainActivity : AppCompatActivity() {
         hideAvSyncOverlay()
         hideBannerImmediate()
 
-        val indexByUrl = HashMap<String, Int>(visibleChannels.size)
-        for (i in visibleChannels.indices) {
-            indexByUrl[visibleChannels[i].url] = i + 1
-        }
         val items = recents.map { ch ->
+            val globalNum = if (ch.number > 0) {
+                ch.number
+            } else {
+                masterNumberedChannels.firstOrNull { it.url == ch.url }?.number ?: 0
+            }
             RecentStripAdapter.RecentItem(
                 channel = ch,
-                displayNumber = indexByUrl[ch.url] ?: 0
+                displayNumber = globalNum
             )
         }
         recentStripAdapter.submitList(items, currentChannel?.url, currentAccentColor)
@@ -3335,7 +3347,11 @@ class MainActivity : AppCompatActivity() {
     private fun updateAmbientMetadata() {
         tvAmbientClock.text = formatClock(System.currentTimeMillis())
         val ch = currentChannel
-        tvAmbientChannel.text = ch?.name ?: getString(R.string.app_name)
+        tvAmbientChannel.text = when {
+            ch == null -> getString(R.string.app_name)
+            !isCastMode && ch.number > 0 -> "#${ch.number} · ${ch.name}"
+            else -> ch.name
+        }
         val currentProg = if (ch != null) {
             epgManager.getCurrentAndNext(ch.epgId, System.currentTimeMillis()).first
         } else {
@@ -3655,6 +3671,36 @@ class MainActivity : AppCompatActivity() {
             .trim()
             .ifEmpty { lower }
 
+        // 1b. Direct global channel number match (e.g. "12", "#12", "არხი 12", "channel 12")
+        val numberMatch = Regex("^(?:(?:არხი|канал|channel)\\s*)?#?(\\d{1,4})$").matchEntire(stripped)
+        if (numberMatch != null) {
+            val targetNum = numberMatch.groupValues[1].toIntOrNull()
+            if (targetNum != null && targetNum > 0) {
+                val byNum = masterNumberedChannels.firstOrNull { it.number == targetNum }
+                if (byNum != null) {
+                    mainHandler.post {
+                        if (isFinishing || isDestroyed) return@post
+                        exitAmbientModeIfActive()
+                        closeDrawer()
+                        hideDvrOverlay()
+                        hideAvSyncOverlay()
+                        cancelPendingZap()
+                        tuneToChannelNumber(targetNum)
+                    }
+                    return resp
+                        .put("type", "channel")
+                        .put("message", "ჩართულია: #$targetNum ${byNum.name}")
+                        .put("results", JSONArray())
+                } else {
+                    return resp
+                        .put("ok", false)
+                        .put("type", "none")
+                        .put("message", getString(R.string.msg_channel_not_found, targetNum))
+                        .put("results", JSONArray())
+                }
+            }
+        }
+
         val snapshot = visibleChannels
         val tokens = stripped.split(Regex("\\s+")).filter { it.length >= 2 }
 
@@ -3888,7 +3934,7 @@ class MainActivity : AppCompatActivity() {
 
             if (isManualRefresh) {
                 currentChannel?.let { playing ->
-                    val updated = visibleChannels.firstOrNull { it.url == playing.url }
+                    val updated = masterNumberedChannels.firstOrNull { it.url == playing.url }
                     if (updated != null) {
                         currentChannel = updated
                     }
@@ -3955,7 +4001,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startInitialPlayback() {
-        val list = visibleChannels.ifEmpty { rawAllChannels }
+        val list = visibleChannels.ifEmpty { masterNumberedChannels }
         if (list.isEmpty()) {
             setTopLoaderActive(false)
             dismissFastSplashOverlay()
@@ -3974,6 +4020,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun rebuildVisibleChannelsAndCategories() {
         drawerController.rebuildVisibleChannelsAndCategories()
+        if (!isCastMode) {
+            currentChannel?.let { playing ->
+                val synced = drawerController.masterNumberedChannels.firstOrNull { it.url == playing.url }
+                if (synced != null) {
+                    currentChannel = synced
+                }
+            }
+        }
     }
 
     private fun refreshActiveAndBrowsingLists(
@@ -3988,17 +4042,24 @@ class MainActivity : AppCompatActivity() {
         recordPrevious: Boolean = true,
         showBanner: Boolean = true
     ) {
+        val resolvedChannel = if (channel.number > 0) {
+            channel
+        } else if (::drawerController.isInitialized) {
+            drawerController.resolveNumberedChannel(channel)
+        } else {
+            channel
+        }
         saveActiveVodProgressIfNeeded()
         cancelPendingZap()
         val wasCast = isCastMode
-        recallManager.onChannelCommitted(channel, recordPrevious, wasCast)
+        recallManager.onChannelCommitted(resolvedChannel, recordPrevious, wasCast)
 
-        currentChannel = channel
-        autoStallGuard.resetForChannel(channel.url)
+        currentChannel = resolvedChannel
+        autoStallGuard.resetForChannel(resolvedChannel.url)
         if (::freezeWatchdog.isInitialized) freezeWatchdog.resetForChannel()
         hasRenderedFrameForCurrentTune = false
         watchStatsManager.onPlaybackPausedOrStopped()
-        failoverManager.resetForChannel(channel)
+        failoverManager.resetForChannel(resolvedChannel)
         stallReconnectAttempted = false
         isArchiveMode = false
         isCastMode = false
@@ -7095,25 +7156,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun tuneToChannelNumber(channelNumber: Int) {
-        val index = channelNumber - 1
-        val activeList = drawerController.currentPlaybackList.ifEmpty { visibleChannels }
-
-        when {
-            index in activeList.indices -> {
-                playChannel(activeList[index], recordPrevious = true, showBanner = true)
-            }
-            index in visibleChannels.indices -> {
+        val masterList = masterNumberedChannels
+        val target = masterList.firstOrNull { it.number == channelNumber }
+        if (target != null) {
+            val visibleMatch = visibleChannels.firstOrNull { it.url == target.url }
+            if (visibleMatch != null) {
+                val inActive = drawerController.currentPlaybackList.any { it.url == visibleMatch.url }
+                if (!inActive) {
+                    drawerController.activeCategoryKey = DrawerController.KEY_ALL
+                    drawerController.currentPlaybackList = visibleChannels
+                }
+                playChannel(visibleMatch, recordPrevious = true, showBanner = true)
+            } else {
                 drawerController.activeCategoryKey = DrawerController.KEY_ALL
-                drawerController.currentPlaybackList = visibleChannels
-                playChannel(visibleChannels[index], recordPrevious = true, showBanner = true)
+                drawerController.currentPlaybackList = visibleChannels.ifEmpty { masterList }
+                playChannel(target, recordPrevious = true, showBanner = true)
             }
-            else -> {
-                showBannerMessage(
-                    message = getString(R.string.msg_channel_not_found, channelNumber),
-                    isError = false,
-                    autoHideMs = bannerAutoHideMs()
-                )
-            }
+        } else {
+            showBannerMessage(
+                message = getString(R.string.msg_channel_not_found, channelNumber),
+                isError = false,
+                autoHideMs = bannerAutoHideMs()
+            )
         }
     }
 
@@ -7160,12 +7224,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun populateBannerChannelHeader(channel: Channel, isPreview: Boolean) {
-        val list = drawerController.currentPlaybackList.ifEmpty { visibleChannels }
         val number = if (isCastMode && !isPreview) {
             0
+        } else if (channel.number > 0) {
+            channel.number
         } else {
-            (list.indexOfFirst { it.url == channel.url }.takeIf { it >= 0 }
-                ?: visibleChannels.indexOfFirst { it.url == channel.url }.coerceAtLeast(0)) + 1
+            masterNumberedChannels.firstOrNull { it.url == channel.url }?.number ?: 0
         }
 
         bannerChannelHeader.visibility = View.VISIBLE

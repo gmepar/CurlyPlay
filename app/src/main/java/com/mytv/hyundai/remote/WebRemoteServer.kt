@@ -2142,7 +2142,9 @@ function renderEpgNowList(){
     const card=document.createElement('div');
     card.className='epg-card'+(it.url===state.currentUrl?' is-live':'');
     const meta=document.createElement('div');meta.className='epg-meta';
-    const ch=document.createElement('div');ch.className='epg-ch';ch.textContent=it.channelName+' · '+(it.category||'');
+    const ch=document.createElement('div');ch.className='epg-ch';
+    const numPref=(it.channelNumber&&it.channelNumber>0)?('#'+it.channelNumber+' '):'';
+    ch.textContent=numPref+it.channelName+' · '+(it.category||'');
     const tm=document.createElement('div');tm.className='epg-tm';tm.textContent=(it.start&&it.end)?(it.start+'–'+it.end):'LIVE';
     meta.appendChild(ch);meta.appendChild(tm);
     const title=document.createElement('div');title.className='epg-title';title.textContent=it.title||'—';
@@ -2361,7 +2363,11 @@ function renderChannels(){
   const list=source.filter(c=>{
     if(selectedCat==='FAV'&&!favSet.has(c.url))return false;
     else if(selectedCat!=='ALL'&&selectedCat!=='FAV'&&c.category!==selectedCat)return false;
-    if(q&&!c.name.toLowerCase().includes(q)&&!c.category.toLowerCase().includes(q))return false;
+    if(q){
+      const qNum=q.replace(/^#/,'');
+      const numMatch=qNum&&/^\d+$/.test(qNum)&&String(c.number||'')===qNum;
+      if(!numMatch&&!c.name.toLowerCase().includes(q)&&!c.category.toLowerCase().includes(q))return false;
+    }
     return true;
   });
   list.forEach((c,idx)=>{
@@ -2376,7 +2382,8 @@ function renderChannels(){
       row.ondragleave=()=>{row.classList.remove('drag-over');};
       row.ondrop=(e)=>{e.preventDefault();row.classList.remove('drag-over');reorderByDrop(dragSrcUrl,c.url);};
     }
-    const num=document.createElement('span');num.className='ch-num';num.textContent=String(idx+1);
+    const chNum=(c.number&&c.number>0)?c.number:(idx+1);
+    const num=document.createElement('span');num.className='ch-num';num.textContent=String(chNum);
     const wrap=document.createElement('div');wrap.className='ch-main';
     const nm=document.createElement('div');nm.className='ch-name';nm.textContent=c.name;
     const ct=document.createElement('div');ct.className='ch-cat';ct.textContent=c.category+(pinSet.has(c.url)?' · Pin':'');

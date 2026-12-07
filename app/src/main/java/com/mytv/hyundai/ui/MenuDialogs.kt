@@ -511,6 +511,7 @@ object MenuDialogs {
         var focusedPosition: Int = 0
         val tabViews = ArrayList<TextView>(safeCats.size)
         var pendingTabIdx = -1
+        val gridStepper = VerticalFocusStepper(rvGrid)
 
         fun openScheduleForChannel(ch: Channel, restorePos: Int) {
             if (onChannelSchedule == null) return
@@ -562,16 +563,7 @@ object MenuDialogs {
             onRowFocused = { ch, pos ->
                 focusedChannel = ch
                 focusedPosition = pos
-                rvGrid.post {
-                    if (rvGrid.isComputingLayout || rvGrid.height <= 0) return@post
-                    val holder = rvGrid.findViewHolderForAdapterPosition(pos) ?: return@post
-                    val child = holder.itemView
-                    val dy = (child.top + child.bottom) / 2 - rvGrid.height / 2
-                    val thresh = (32 * activity.resources.displayMetrics.density).toInt()
-                    if (kotlin.math.abs(dy) > thresh) {
-                        rvGrid.smoothScrollBy(0, dy)
-                    }
-                }
+                gridStepper.onItemFocused(pos)
             }
         )
 
@@ -579,9 +571,10 @@ object MenuDialogs {
         rvGrid.adapter = adapter
         rvGrid.itemAnimator = null
         rvGrid.setHasFixedSize(true)
-        rvGrid.setItemViewCacheSize(8)
+        rvGrid.setItemViewCacheSize(12)
 
         fun selectTab(index: Int, focusRows: Boolean) {
+            gridStepper.reset()
             activeTabIdx = index.coerceIn(0, safeCats.lastIndex)
             for (i in tabViews.indices) {
                 val tv = tabViews[i]
@@ -598,7 +591,13 @@ object MenuDialogs {
             tvEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
             if (focusRows && list.isNotEmpty()) {
                 val targetIdx = adapter.indexOfUrl(playingUrl).coerceAtLeast(0)
-                rvGrid.scrollToPosition(targetIdx)
+                val lm = rvGrid.layoutManager as? SafeLinearLayoutManager
+                val offset = (rvGrid.height / 3).coerceAtLeast(0)
+                if (lm != null && offset > 0) {
+                    lm.scrollToPositionWithOffset(targetIdx, offset)
+                } else {
+                    rvGrid.scrollToPosition(targetIdx)
+                }
                 rvGrid.post {
                     rvGrid.findViewHolderForAdapterPosition(targetIdx)?.itemView?.requestFocus()
                 }
@@ -661,6 +660,7 @@ object MenuDialogs {
 
         dialog.setOnDismissListener {
             root.removeCallbacks(tabSwitchRunnable)
+            gridStepper.reset()
         }
 
         attachShortcutKeyListener(
@@ -717,50 +717,29 @@ object MenuDialogs {
                         KeyEvent.KEYCODE_PAGE_UP,
                         KeyEvent.KEYCODE_CHANNEL_UP,
                         KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                            val count = adapter.itemCount
-                            val focusedChild = rvGrid.focusedChild
-                            if (count > 0 && focusedChild != null) {
-                                val cur = rvGrid.getChildAdapterPosition(focusedChild).coerceAtLeast(0)
-                                val target = (cur - 10).coerceIn(0, count - 1)
-                                val lm = rvGrid.layoutManager as? SafeLinearLayoutManager
-                                val offset = (rvGrid.height / 3).coerceAtLeast(0)
-                                if (lm != null && offset > 0) {
-                                    lm.scrollToPositionWithOffset(target, offset)
-                                } else {
-                                    rvGrid.scrollToPosition(target)
-                                }
-                                rvGrid.post {
-                                    rvGrid.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus()
-                                }
-                                return@OnKeyListener true
+                            if (rvGrid.focusedChild != null || gridStepper.hasPendingFocus()) {
+                                return@OnKeyListener gridStepper.step(-10, isRepeating = event.repeatCount > 0)
                             }
                         }
                         KeyEvent.KEYCODE_PAGE_DOWN,
                         KeyEvent.KEYCODE_CHANNEL_DOWN,
                         KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                            val count = adapter.itemCount
-                            val focusedChild = rvGrid.focusedChild
-                            if (count > 0 && focusedChild != null) {
-                                val cur = rvGrid.getChildAdapterPosition(focusedChild).coerceAtLeast(0)
-                                val target = (cur + 10).coerceIn(0, count - 1)
-                                val lm = rvGrid.layoutManager as? SafeLinearLayoutManager
-                                val offset = (rvGrid.height / 3).coerceAtLeast(0)
-                                if (lm != null && offset > 0) {
-                                    lm.scrollToPositionWithOffset(target, offset)
-                                } else {
-                                    rvGrid.scrollToPosition(target)
-                                }
-                                rvGrid.post {
-                                    rvGrid.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus()
-                                }
-                                return@OnKeyListener true
+                            if (rvGrid.focusedChild != null || gridStepper.hasPendingFocus()) {
+                                return@OnKeyListener gridStepper.step(10, isRepeating = event.repeatCount > 0)
                             }
                         }
                         KeyEvent.KEYCODE_DPAD_UP -> {
-                            val focusedChild = rvGrid.focusedChild
-                            if (focusedChild != null && rvGrid.getChildAdapterPosition(focusedChild) == 0) {
-                                tabViews.getOrNull(activeTabIdx)?.requestFocus()
-                                return@OnKeyListener true
+                            if (!tabViews.any { it.hasFocus() } &&
+                                (rvGrid.focusedChild != null || gridStepper.hasPendingFocus())
+                            ) {
+                                return@OnKeyListener gridStepper.step(
+                                    delta = -1,
+                                    isRepeating = event.repeatCount > 0,
+                                    onEscapeTop = {
+                                        tabViews.getOrNull(activeTabIdx)?.requestFocus()
+                                        true
+                                    }
+                                )
                             }
                         }
                         KeyEvent.KEYCODE_DPAD_DOWN -> {
@@ -771,12 +750,15 @@ object MenuDialogs {
                                     pendingTabIdx = -1
                                 }
                                 if (adapter.itemCount > 0) {
+                                    gridStepper.reset()
                                     rvGrid.scrollToPosition(0)
                                     rvGrid.post {
                                         rvGrid.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
                                     }
                                     return@OnKeyListener true
                                 }
+                            } else if (rvGrid.focusedChild != null || gridStepper.hasPendingFocus()) {
+                                return@OnKeyListener gridStepper.step(1, isRepeating = event.repeatCount > 0)
                             }
                         }
                     }
@@ -830,9 +812,13 @@ object MenuDialogs {
         val btnArchive: TextView = root.findViewById(R.id.btnDetailArchive)
         val btnWatch: TextView = root.findViewById(R.id.btnDetailWatch)
 
-        tvFallback.text = channel.name.take(2).uppercase(Locale.getDefault())
+        tvFallback.text = if (channel.number > 0) {
+            channel.number.toString()
+        } else {
+            channel.name.take(2).uppercase(Locale.getDefault())
+        }
         logoLoader.load(channel.logo, ivLogo, tvFallback, channel.name, accentColor)
-        tvChannel.text = channel.name
+        tvChannel.text = if (channel.number > 0) "#${channel.number} · ${channel.name}" else channel.name
         tvTitle.text = program.title
 
         val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
@@ -936,9 +922,13 @@ object MenuDialogs {
         val tvEmpty: TextView = root.findViewById(R.id.tvScheduleEmpty)
 
         val nowMs = System.currentTimeMillis()
-        tvFallback.text = channel.name.take(2).uppercase(Locale.getDefault())
+        tvFallback.text = if (channel.number > 0) {
+            channel.number.toString()
+        } else {
+            channel.name.take(2).uppercase(Locale.getDefault())
+        }
         logoLoader.load(channel.logo, ivLogo, tvFallback, channel.name, accentColor)
-        tvChannel.text = channel.name
+        tvChannel.text = if (channel.number > 0) "#${channel.number} · ${channel.name}" else channel.name
         tvClock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nowMs))
 
         val entries = epgManager.getChannelSchedule48h(
@@ -949,6 +939,7 @@ object MenuDialogs {
         )
 
         val hasCatchUp = CatchUpHelper.supportsCatchUp(channel)
+        var scheduleStepper: VerticalFocusStepper? = null
         val adapter = ChannelScheduleAdapter(
             onProgramClick = { prog, isLive ->
                 val canCatchUp = !isLive && onPlayCatchUp != null &&
@@ -976,16 +967,7 @@ object MenuDialogs {
                 )
             },
             onProgramFocused = { pos ->
-                rvSchedule.post {
-                    if (rvSchedule.isComputingLayout || rvSchedule.height <= 0) return@post
-                    val holder = rvSchedule.findViewHolderForAdapterPosition(pos) ?: return@post
-                    val child = holder.itemView
-                    val dy = (child.top + child.bottom) / 2 - rvSchedule.height / 2
-                    val thresh = (32 * activity.resources.displayMetrics.density).toInt()
-                    if (kotlin.math.abs(dy) > thresh) {
-                        rvSchedule.smoothScrollBy(0, dy)
-                    }
-                }
+                scheduleStepper?.onItemFocused(pos)
             }
         )
 
@@ -993,12 +975,19 @@ object MenuDialogs {
         rvSchedule.adapter = adapter
         rvSchedule.itemAnimator = null
         rvSchedule.setHasFixedSize(true)
-        rvSchedule.setItemViewCacheSize(8)
+        rvSchedule.setItemViewCacheSize(12)
+        scheduleStepper = VerticalFocusStepper(
+            recyclerView = rvSchedule,
+            resolveTarget = { raw, preferDown ->
+                adapter.findNearestFocusablePosition(raw, preferDown = preferDown)
+            }
+        )
         adapter.submitList(entries, accentColor, largeText, hasCatchUp = hasCatchUp, nowMs = nowMs)
         tvEmpty.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
 
-        if (onDismiss != null) {
-            dialog.setOnDismissListener { onDismiss() }
+        dialog.setOnDismissListener {
+            scheduleStepper.reset()
+            onDismiss?.invoke()
         }
 
         attachShortcutKeyListener(
@@ -1012,6 +1001,8 @@ object MenuDialogs {
                     }
                     if (adapter.itemCount > 0) {
                         val delta = when (keyCode) {
+                            KeyEvent.KEYCODE_DPAD_UP -> -1
+                            KeyEvent.KEYCODE_DPAD_DOWN -> 1
                             KeyEvent.KEYCODE_PAGE_UP,
                             KeyEvent.KEYCODE_CHANNEL_UP,
                             KeyEvent.KEYCODE_MEDIA_REWIND -> -10
@@ -1020,26 +1011,8 @@ object MenuDialogs {
                             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> 10
                             else -> 0
                         }
-                        if (delta != 0) {
-                            val focusedChild = rvSchedule.focusedChild
-                            val cur = if (focusedChild != null) {
-                                rvSchedule.getChildAdapterPosition(focusedChild).coerceAtLeast(0)
-                            } else {
-                                0
-                            }
-                            val rawTarget = (cur + delta).coerceIn(0, adapter.itemCount - 1)
-                            val target = adapter.findNearestFocusablePosition(rawTarget, preferDown = delta > 0)
-                            val lm = rvSchedule.layoutManager as? SafeLinearLayoutManager
-                            val offset = (rvSchedule.height / 3).coerceAtLeast(0)
-                            if (lm != null && offset > 0) {
-                                lm.scrollToPositionWithOffset(target, offset)
-                            } else {
-                                rvSchedule.scrollToPosition(target)
-                            }
-                            rvSchedule.post {
-                                rvSchedule.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus()
-                            }
-                            return@OnKeyListener true
+                        if (delta != 0 && (rvSchedule.focusedChild != null || scheduleStepper.hasPendingFocus())) {
+                            return@OnKeyListener scheduleStepper.step(delta, isRepeating = event.repeatCount > 0)
                         }
                     }
                 }
@@ -1126,6 +1099,7 @@ object MenuDialogs {
         var focusedEntry: OnNowAdapter.Entry? = null
         val tabViews = ArrayList<TextView>(tabs.size)
         var pendingTabIdx = -1
+        val onNowStepper = VerticalFocusStepper(rvOnNow)
 
         val adapter = OnNowAdapter(
             logoLoader = logoLoader,
@@ -1163,16 +1137,7 @@ object MenuDialogs {
             },
             onRowFocused = { ch, prog, pos ->
                 focusedEntry = OnNowAdapter.Entry(ch, prog)
-                rvOnNow.post {
-                    if (rvOnNow.isComputingLayout || rvOnNow.height <= 0) return@post
-                    val holder = rvOnNow.findViewHolderForAdapterPosition(pos) ?: return@post
-                    val child = holder.itemView
-                    val dy = (child.top + child.bottom) / 2 - rvOnNow.height / 2
-                    val thresh = (32 * activity.resources.displayMetrics.density).toInt()
-                    if (kotlin.math.abs(dy) > thresh) {
-                        rvOnNow.smoothScrollBy(0, dy)
-                    }
-                }
+                onNowStepper.onItemFocused(pos)
             }
         )
 
@@ -1180,9 +1145,10 @@ object MenuDialogs {
         rvOnNow.adapter = adapter
         rvOnNow.itemAnimator = null
         rvOnNow.setHasFixedSize(true)
-        rvOnNow.setItemViewCacheSize(8)
+        rvOnNow.setItemViewCacheSize(12)
 
         fun selectTab(index: Int, focusRows: Boolean) {
+            onNowStepper.reset()
             activeTabIdx = index.coerceIn(0, tabs.lastIndex)
             for (i in tabViews.indices) {
                 val tv = tabViews[i]
@@ -1261,6 +1227,7 @@ object MenuDialogs {
 
         dialog.setOnDismissListener {
             root.removeCallbacks(tabSwitchRunnable)
+            onNowStepper.reset()
         }
 
         attachShortcutKeyListener(
@@ -1302,11 +1269,32 @@ object MenuDialogs {
                                 return@OnKeyListener true
                             }
                         }
+                        KeyEvent.KEYCODE_PAGE_UP,
+                        KeyEvent.KEYCODE_CHANNEL_UP,
+                        KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                            if (rvOnNow.focusedChild != null || onNowStepper.hasPendingFocus()) {
+                                return@OnKeyListener onNowStepper.step(-10, isRepeating = event.repeatCount > 0)
+                            }
+                        }
+                        KeyEvent.KEYCODE_PAGE_DOWN,
+                        KeyEvent.KEYCODE_CHANNEL_DOWN,
+                        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                            if (rvOnNow.focusedChild != null || onNowStepper.hasPendingFocus()) {
+                                return@OnKeyListener onNowStepper.step(10, isRepeating = event.repeatCount > 0)
+                            }
+                        }
                         KeyEvent.KEYCODE_DPAD_UP -> {
-                            val focusedChild = rvOnNow.focusedChild
-                            if (focusedChild != null && rvOnNow.getChildAdapterPosition(focusedChild) == 0) {
-                                tabViews.getOrNull(activeTabIdx)?.requestFocus()
-                                return@OnKeyListener true
+                            if (!tabViews.any { it.hasFocus() } &&
+                                (rvOnNow.focusedChild != null || onNowStepper.hasPendingFocus())
+                            ) {
+                                return@OnKeyListener onNowStepper.step(
+                                    delta = -1,
+                                    isRepeating = event.repeatCount > 0,
+                                    onEscapeTop = {
+                                        tabViews.getOrNull(activeTabIdx)?.requestFocus()
+                                        true
+                                    }
+                                )
                             }
                         }
                         KeyEvent.KEYCODE_DPAD_DOWN -> {
@@ -1317,12 +1305,15 @@ object MenuDialogs {
                                     pendingTabIdx = -1
                                 }
                                 if (adapter.itemCount > 0) {
+                                    onNowStepper.reset()
                                     rvOnNow.scrollToPosition(0)
                                     rvOnNow.post {
                                         rvOnNow.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
                                     }
                                     return@OnKeyListener true
                                 }
+                            } else if (rvOnNow.focusedChild != null || onNowStepper.hasPendingFocus()) {
+                                return@OnKeyListener onNowStepper.step(1, isRepeating = event.repeatCount > 0)
                             }
                         }
                     }
@@ -1446,7 +1437,9 @@ object MenuDialogs {
         val tvEmpty: TextView = root.findViewById(R.id.tvSearchEmpty)
 
         val numberByUrl = HashMap<String, Int>(channels.size)
-        channels.forEachIndexed { idx, ch -> numberByUrl[ch.url] = idx + 1 }
+        channels.forEachIndexed { idx, ch ->
+            numberByUrl[ch.url] = if (ch.number > 0) ch.number else idx + 1
+        }
 
         fun openDetail(ch: Channel, prog: EpgProgram, isLive: Boolean) {
             showProgramDetailDialog(
@@ -1518,9 +1511,12 @@ object MenuDialogs {
                     rows.add(GlobalSearchAdapter.SearchRow.ChannelItem(ch, numberByUrl[ch.url] ?: 1))
                 }
             } else {
+                val qNum = q.removePrefix("#")
                 val matchingChannels = channels.filter {
+                    val chNum = numberByUrl[it.url] ?: it.number
                     it.name.lowercase(Locale.ROOT).contains(q) ||
-                        it.category.lowercase(Locale.ROOT).contains(q)
+                        it.category.lowercase(Locale.ROOT).contains(q) ||
+                        (qNum.isNotEmpty() && qNum.all { c -> c.isDigit() } && chNum.toString() == qNum)
                 }
                 val matchingPrograms = epgManager?.searchPrograms(channels, q, maxResults = 50) ?: emptyList()
 

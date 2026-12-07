@@ -27,7 +27,7 @@
     <string name="msg_refresh_success">სია განახლდა (%1$d არხი)</string>
     <string name="msg_refresh_failed">განახლება ვერ მოხერხდა (ოფლაინ რეჟიმი)</string>
     <string name="msg_playback_error">არხის გაშვება ვერ მოხერხდა</string>
-    <string name="msg_channel_not_found">არხი #%1$d არ მოიძებნა</string>
+    <string name="msg_channel_not_found">არხი #%1$d ვერ მოიძებნა</string>
     <string name="msg_favorite_added">დაემატა ფავორიტებში</string>
     <string name="msg_favorite_removed">ამოშლილია ფავორიტებიდან</string>
     <string name="msg_channel_pinned">არხი მიმაგრებულია ზევით</string>

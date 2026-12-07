@@ -154,7 +154,7 @@ class EpgGridAdapter(
                 eqPlaying.setBarColor(accentColor)
             }
 
-            val num = position + 1
+            val num = if (channel.number > 0) channel.number else position + 1
             tvNumber.text = num.toString()
             tvNumberSub.text = "#$num · ${channel.category}"
             tvChannel.text = channel.name

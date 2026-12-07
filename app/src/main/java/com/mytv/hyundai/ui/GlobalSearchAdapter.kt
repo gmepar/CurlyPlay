@@ -177,7 +177,8 @@ class GlobalSearchAdapter(
                 TvFocusAnimator.resetImmediate(itemView)
             }
             val ch = row.channel
-            tvNumber.text = row.number.toString()
+            val displayNum = if (ch.number > 0) ch.number else row.number
+            tvNumber.text = displayNum.toString()
             tvName.text = ch.name
             tvName.setTextSize(
                 TypedValue.COMPLEX_UNIT_PX,
@@ -258,16 +259,21 @@ class GlobalSearchAdapter(
             }
             val ch = row.channel
             val prog = row.program
-            tvFallback.text = ch.name.take(2).uppercase(Locale.getDefault())
+            tvFallback.text = if (ch.number > 0) {
+                ch.number.toString()
+            } else {
+                ch.name.take(2).uppercase(Locale.getDefault())
+            }
             logoLoader.load(ch.logo, ivLogo, tvFallback, ch.name, accentColor)
 
             tvTitle.text = prog.title
             tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (largeText) 16.5f else 15f)
             tvMeta.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (largeText) 13.5f else 12f)
+            val numPrefix = if (ch.number > 0) "#${ch.number} " else ""
             tvMeta.text = if (prog.description.isNotBlank()) {
-                "${ch.name} · ${prog.description}"
+                "$numPrefix${ch.name} · ${prog.description}"
             } else {
-                "${ch.name} · ${ch.category}"
+                "$numPrefix${ch.name} · ${ch.category}"
             }
 
             if (row.isLive) {

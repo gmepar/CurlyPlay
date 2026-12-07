@@ -65,6 +65,10 @@ class DrawerController(
     }
 
     @Volatile
+    var masterNumberedChannels: List<Channel> = emptyList()
+        private set
+
+    @Volatile
     var visibleChannels: List<Channel> = emptyList()
         private set
 
@@ -91,6 +95,21 @@ class DrawerController(
     private var pendingCategoryFocusKey: String? = null
     private var pendingPreviewChannel: Channel? = null
     private val previewTimeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+    private val categoriesStepper = VerticalFocusStepper(
+        recyclerView = rvCategories,
+        focusChildResolver = { holder ->
+            holder.itemView.findViewById<View>(R.id.categoryRowCard) ?: holder.itemView
+        }
+    )
+    private val channelsStepper = VerticalFocusStepper(recyclerView = rvChannels)
+
+    fun onCategoryItemFocused(position: Int) {
+        categoriesStepper.onItemFocused(position)
+    }
+
+    fun onChannelItemFocused(position: Int) {
+        channelsStepper.onItemFocused(position)
+    }
 
     private val categoryFocusSwitchRunnable = Runnable {
         val targetKey = pendingCategoryFocusKey ?: return@Runnable
@@ -172,7 +191,7 @@ class DrawerController(
         val startStr = previewTimeFormat.format(Date(currentProg.startMs))
         val endStr = previewTimeFormat.format(Date(currentProg.endMs))
         tvPreviewEpgTime.text = "$startStr–$endStr"
-        tvPreviewEpgChannel.text = channel.name
+        tvPreviewEpgChannel.text = if (channel.number > 0) "#${channel.number} · ${channel.name}" else channel.name
         tvPreviewEpgTitle.text = currentProg.title
 
         val duration = (currentProg.endMs - currentProg.startMs).coerceAtLeast(1L)
@@ -214,14 +233,29 @@ class DrawerController(
             type == CategoryType.REFRESH ||
             type == CategoryType.SETTINGS
 
+    fun findChannelByGlobalNumber(channelNumber: Int): Channel? {
+        if (channelNumber < 1) return null
+        return masterNumberedChannels.firstOrNull { it.number == channelNumber }
+    }
+
+    fun resolveNumberedChannel(channel: Channel): Channel {
+        return masterNumberedChannels.firstOrNull { it.url == channel.url } ?: channel
+    }
+
     fun rebuildVisibleChannelsAndCategories() {
         val rawAll = callbacks.getRawAllChannels()
+        val orderedMaster = preferencesManager.applyChannelOrdering(rawAll)
+        val numberedMaster = orderedMaster.mapIndexed { idx, ch ->
+            val globalNum = idx + 1
+            if (ch.number == globalNum) ch else ch.copy(number = globalNum)
+        }
+        masterNumberedChannels = numberedMaster
+
         val hiddenUrls = preferencesManager.getHiddenChannelUrls()
         val hiddenCats = preferencesManager.getHiddenCategories()
-        val baseFiltered = rawAll.filter { ch ->
+        val orderedBase = numberedMaster.filter { ch ->
             !hiddenUrls.contains(ch.url) && !hiddenCats.contains(ch.category)
         }
-        val orderedBase = preferencesManager.applyChannelOrdering(baseFiltered)
         baseVisibleChannels = orderedBase
 
         val workingFilterActive =
@@ -347,7 +381,7 @@ class DrawerController(
             }
             categoryKey == KEY_CONTINUE_WATCHING -> {
                 val vodItems = vodResumeManager.getAllItems()
-                val byUrl = callbacks.getRawAllChannels().associateBy { it.url }
+                val byUrl = masterNumberedChannels.associateBy { it.url }
                 val continueLabel = context.getString(R.string.category_continue_watching)
                 vodItems.map { vod ->
                     val existing = byUrl[vod.url]
@@ -378,6 +412,7 @@ class DrawerController(
     }
 
     fun selectBrowsingCategory(categoryKey: String) {
+        channelsStepper.reset()
         browsingCategoryKey = categoryKey
         categoryAdapter.setActiveCategoryKey(categoryKey)
         updateBrowsingChannels(categoryKey)
@@ -464,6 +499,8 @@ class DrawerController(
 
     fun closeDrawer() {
         if (!isDrawerOpen) return
+        categoriesStepper.reset()
+        channelsStepper.reset()
         cancelPendingCategoryFocusSwitch()
         hideEpgPreview(immediate = true)
         if (reorderingChannelUrl != null) {
@@ -551,7 +588,7 @@ class DrawerController(
             }
             preferencesManager.setFavoriteOrder(favUrls)
         } else {
-            val fullUrls = visibleChannels.map { it.url }.toMutableList()
+            val fullUrls = masterNumberedChannels.map { it.url }.toMutableList()
             fullUrls.remove(url)
             val otherPos = fullUrls.indexOf(otherUrl)
             if (otherPos >= 0) {
@@ -596,31 +633,38 @@ class DrawerController(
 
     fun pageJumpChannels(delta: Int): Boolean {
         if (!isDrawerOpen || reorderingChannelUrl != null) return false
-        if (!isFocusInside(rvChannels) || browsingChannels.isEmpty()) return false
-        val currentPos = focusedAdapterPosition(rvChannels).let { pos ->
-            if (pos == RecyclerView.NO_POSITION) 0 else pos
+        if ((!isFocusInside(rvChannels) && !channelsStepper.hasPendingFocus()) || browsingChannels.isEmpty()) return false
+        val handled = channelsStepper.step(delta, isRepeating = false)
+        if (handled) {
+            val pos = focusedAdapterPosition(rvChannels)
+            if (pos in browsingChannels.indices) {
+                scheduleEpgPreview(browsingChannels[pos])
+            }
         }
-        val targetPos = (currentPos + delta).coerceIn(0, browsingChannels.lastIndex)
-        if (targetPos == currentPos) return true
-        focusRecyclerViewPosition(rvChannels, targetPos)
-        scheduleEpgPreview(browsingChannels.getOrNull(targetPos))
-        return true
+        return handled
     }
 
-    fun handleDrawerDpadUp(): Boolean {
+    fun handleDrawerDpadUp(repeatCount: Int = 0): Boolean {
         val focus = callbacks.getCurrentFocusView()
+        val isRepeating = repeatCount > 0
         return when {
             focus === btnDrawerSettings -> {
+                categoriesStepper.reset()
                 btnDrawerRefresh.requestFocus()
                 true
             }
             focus === btnDrawerRefresh -> {
+                categoriesStepper.reset()
                 val lastCat = (categoryAdapter.itemCount - 1).coerceAtLeast(0)
                 focusRecyclerViewPosition(rvCategories, lastCat)
                 true
             }
-            isFocusInside(rvCategories) -> focusedAdapterPosition(rvCategories) == 0
-            isFocusInside(rvChannels) -> focusedAdapterPosition(rvChannels) == 0
+            isFocusInside(rvCategories) || categoriesStepper.hasPendingFocus() -> {
+                categoriesStepper.step(-1, isRepeating = isRepeating)
+            }
+            isFocusInside(rvChannels) || channelsStepper.hasPendingFocus() -> {
+                channelsStepper.step(-1, isRepeating = isRepeating)
+            }
             else -> {
                 restoreDrawerFocus()
                 true
@@ -628,26 +672,28 @@ class DrawerController(
         }
     }
 
-    fun handleDrawerDpadDown(): Boolean {
+    fun handleDrawerDpadDown(repeatCount: Int = 0): Boolean {
         val focus = callbacks.getCurrentFocusView()
+        val isRepeating = repeatCount > 0
         return when {
             focus === btnDrawerSettings -> true
             focus === btnDrawerRefresh -> {
+                categoriesStepper.reset()
                 btnDrawerSettings.requestFocus()
                 true
             }
-            isFocusInside(rvCategories) -> {
-                val last = (categoryAdapter.itemCount - 1).coerceAtLeast(0)
-                if (focusedAdapterPosition(rvCategories) >= last) {
-                    btnDrawerRefresh.requestFocus()
-                    true
-                } else {
-                    false
-                }
+            isFocusInside(rvCategories) || categoriesStepper.hasPendingFocus() -> {
+                categoriesStepper.step(
+                    delta = 1,
+                    isRepeating = isRepeating,
+                    onEscapeBottom = {
+                        btnDrawerRefresh.requestFocus()
+                        true
+                    }
+                )
             }
-            isFocusInside(rvChannels) -> {
-                val last = (channelAdapter.itemCount - 1).coerceAtLeast(0)
-                focusedAdapterPosition(rvChannels) >= last
+            isFocusInside(rvChannels) || channelsStepper.hasPendingFocus() -> {
+                channelsStepper.step(1, isRepeating = isRepeating)
             }
             else -> {
                 restoreDrawerFocus()
@@ -657,6 +703,8 @@ class DrawerController(
     }
 
     fun moveFocusToChannelsColumn() {
+        categoriesStepper.reset()
+        channelsStepper.reset()
         val pendingKey = pendingCategoryFocusKey
         if (pendingKey != null) {
             cancelPendingCategoryFocusSwitch()
@@ -672,6 +720,8 @@ class DrawerController(
     }
 
     fun moveFocusToCategoriesColumn() {
+        channelsStepper.reset()
+        categoriesStepper.reset()
         val catIdx = categoryAdapter.indexOfKey(browsingCategoryKey).coerceAtLeast(0)
         focusRecyclerViewPosition(rvCategories, catIdx)
     }
@@ -755,6 +805,8 @@ class DrawerController(
     }
 
     fun release() {
+        categoriesStepper.reset()
+        channelsStepper.reset()
         cancelPendingCategoryFocusSwitch()
         hideEpgPreview(immediate = true)
     }

@@ -228,7 +228,8 @@ class ChannelAdapter(
                 ivReorder.setColorFilter(accentColor)
             }
 
-            tvNumber.text = (position + 1).toString()
+            val displayNum = if (channel.number > 0) channel.number else position + 1
+            tvNumber.text = displayNum.toString()
             tvName.text = channel.name
             tvName.setTextSize(
                 TypedValue.COMPLEX_UNIT_PX,
@@ -247,7 +248,8 @@ class ChannelAdapter(
         }
 
         fun updateState(channel: Channel, position: Int) {
-            tvNumber.text = (position + 1).toString()
+            val displayNum = if (channel.number > 0) channel.number else position + 1
+            tvNumber.text = displayNum.toString()
             val isPlaying = channel.url == playingUrl
             val isFav = favoriteUrls.contains(channel.url)
             val isPinned = pinnedUrls.contains(channel.url)

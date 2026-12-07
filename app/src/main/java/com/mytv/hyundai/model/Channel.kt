@@ -13,7 +13,8 @@ data class Channel(
     val backupUrls: List<String> = emptyList(),
     val catchupType: String? = null,
     val catchupSource: String? = null,
-    val catchupDays: Int = 0
+    val catchupDays: Int = 0,
+    val number: Int = 0
 ) {
     fun allStreamUrls(): List<String> {
         if (backupUrls.isEmpty()) return listOf(url)

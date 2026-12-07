@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [3.2.1] — 2026-12-07
+
+### Fixed
+- **Permanent Unique Global Channel Numbering (`1..N` Everywhere)**: Added a persistent global `number: Int` on `Channel` derived from the ordered master channel list (`DrawerController.masterNumberedChannels`), preserved across all filtered categories, Favorites, Top 15, Recent, Hidden/Working filters, EPG Grid, On Now Hub, Global Search, Recent Channels Strip, Bottom Info Pill, Ambient overlay, 48h Schedule / Program Detail headers, and Phone PWA Remote (`/api/state`, `/api/now-playing`, `/api/epg/now`). TV numeric keypad (`1..999`) and Phone voice/keyboard number entry now always tune by unique global channel number with a clean `"არხი #N ვერ მოიძებნა"` fallback pill.
+- **100% Working Raster Channel Logo Coverage & Offline Georgian Assets**: Audited and upgraded `channels.json` logo coverage from `102/131` to `131/131` (`100%`) and Georgian channels from `3/18` (`0/11` `ქართული` TV) to `18/18` (`100%`), replacing all missing, 404, >512 KB, and Wikimedia HTTP 429 URLs with live-verified non-Wikimedia PNG/JPG/WebP assets. Bundled `128×128 px` (`3–13 KB`) local PNG fallbacks for all 18 Georgian channels under `app/src/main/assets/logos/` and hardened `LogoLoader.kt` with `asset://logos/...` offline loading, 4-hop manual HTTP↔HTTPS redirect following with per-hop SSRF validation, `Accept: image/webp,image/png,image/jpeg,*/*`, and raster magic-byte verification.
+- **Continuous Non-Looping Fast Vertical Scrolling in EPG Grid & Lists**: Added `VerticalFocusStepper` + `SafeLinearLayoutManager.onFocusSearchFailed()` fallback + explicit `android:focusable="false"` across all vertical `RecyclerView`s (`rvEpgGrid`, `rvOnNow`, `rvChannelSchedule`, `rvChannels`, `rvCategories`, `rvSearchResults`, `rvMenuOptions`, Settings Hub) and removed competing `smoothScrollBy` calls on focus change so holding `DPAD_DOWN` / `DPAD_UP` glides continuously from the first item to the last without looping among visible rows.
+
+---
+
 ## [3.2.0] — 2026-12-07
 
 ### Fixed

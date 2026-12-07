@@ -54,8 +54,8 @@ class KeyInputHandler(
         fun onExitReorderMode(showSavedMsg: Boolean)
         fun onDrawerDpadRight(): Boolean
         fun onDrawerDpadLeft(): Boolean
-        fun onDrawerDpadUp(): Boolean
-        fun onDrawerDpadDown(): Boolean
+        fun onDrawerDpadUp(repeatCount: Int): Boolean
+        fun onDrawerDpadDown(repeatCount: Int): Boolean
         fun onDrawerPageJump(delta: Int): Boolean
         fun onSwitchChannel(delta: Int)
         fun onTuneChannelNumber(channelNumber: Int)
@@ -369,8 +369,8 @@ class KeyInputHandler(
                 when (keyCode) {
                     KeyEvent.KEYCODE_DPAD_RIGHT -> return callbacks.onDrawerDpadRight()
                     KeyEvent.KEYCODE_DPAD_LEFT -> return callbacks.onDrawerDpadLeft()
-                    KeyEvent.KEYCODE_DPAD_UP -> if (callbacks.onDrawerDpadUp()) return true
-                    KeyEvent.KEYCODE_DPAD_DOWN -> if (callbacks.onDrawerDpadDown()) return true
+                    KeyEvent.KEYCODE_DPAD_UP -> if (callbacks.onDrawerDpadUp(event.repeatCount)) return true
+                    KeyEvent.KEYCODE_DPAD_DOWN -> if (callbacks.onDrawerDpadDown(event.repeatCount)) return true
                     KeyEvent.KEYCODE_PAGE_UP,
                     KeyEvent.KEYCODE_CHANNEL_UP,
                     KeyEvent.KEYCODE_MEDIA_REWIND -> {

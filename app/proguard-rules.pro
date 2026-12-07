@@ -18,6 +18,7 @@
 -keep class com.mytv.hyundai.ui.OnNowAdapter { *; }
 -keep class com.mytv.hyundai.ui.GlobalSearchAdapter { *; }
 -keep class com.mytv.hyundai.ui.SafeLinearLayoutManager { *; }
+-keep class com.mytv.hyundai.ui.VerticalFocusStepper { *; }
 -keep class com.mytv.hyundai.ui.DrawerController { *; }
 -keep class com.mytv.hyundai.ui.KeyInputHandler { *; }
 -keep class com.mytv.hyundai.ui.UiSoundEngine { *; }
