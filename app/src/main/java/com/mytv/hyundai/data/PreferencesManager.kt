@@ -7,6 +7,7 @@ import com.mytv.hyundai.model.Channel
 import com.mytv.hyundai.model.VodProgressItem
 import com.mytv.hyundai.remote.WebRemoteServer
 import com.mytv.hyundai.ui.AccentTheme
+import com.mytv.hyundai.ui.SurfaceTheme
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -137,6 +138,10 @@ class PreferencesManager(context: Context) {
 
     fun getRecentChannelUrls(): List<String> = readOrderedStringList(KEY_RECENT_URLS)
 
+    fun setRecentChannelUrls(urls: List<String>) {
+        writeOrderedStringList(KEY_RECENT_URLS, urls.distinct().take(MAX_RECENT_CHANNELS))
+    }
+
     fun recordRecentChannel(url: String) {
         if (url.isBlank()) return
         val list = readOrderedStringList(KEY_RECENT_URLS).toMutableList()
@@ -146,6 +151,42 @@ class PreferencesManager(context: Context) {
             list.removeAt(list.lastIndex)
         }
         writeOrderedStringList(KEY_RECENT_URLS, list)
+    }
+
+    // Cumulative watch time per channel URL in seconds (capped to top 60 entries)
+    fun getWatchTimeSecondsMap(): LinkedHashMap<String, Long> {
+        val result = LinkedHashMap<String, Long>()
+        val raw = prefs.getString(KEY_WATCH_TIME_MAP, null) ?: return result
+        try {
+            val obj = JSONObject(raw)
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next().trim()
+                val sec = obj.optLong(k, 0L)
+                if (k.isNotEmpty() && sec > 0L) {
+                    result[k] = sec
+                }
+            }
+        } catch (_: Exception) {
+            // Return empty on corrupt prefs
+        }
+        return result
+    }
+
+    fun addChannelWatchSeconds(url: String, deltaSeconds: Long) {
+        val key = url.trim()
+        if (key.isEmpty() || deltaSeconds <= 0L) return
+        val map = getWatchTimeSecondsMap()
+        val updated = (map[key] ?: 0L) + deltaSeconds
+        map[key] = updated
+        val capped = map.entries
+            .sortedByDescending { it.value }
+            .take(MAX_WATCH_TIME_ENTRIES)
+        val obj = JSONObject()
+        for ((k, v) in capped) {
+            obj.put(k, v)
+        }
+        prefs.edit().putString(KEY_WATCH_TIME_MAP, obj.toString()).apply()
     }
 
     fun getHiddenChannelUrls(): Set<String> {
@@ -200,6 +241,25 @@ class PreferencesManager(context: Context) {
     fun setAccentColorId(id: Int) {
         val valid = if (AccentTheme.ALL.any { it.id == id }) id else AccentTheme.ACCENT_WHITE
         prefs.edit().putInt(KEY_ACCENT_COLOR_ID, valid).apply()
+    }
+
+    // Curated Dark TV Surface Theme (Slate / OLED Black / Warm Graphite)
+    fun getSurfaceThemeId(): Int {
+        val raw = prefs.getInt(KEY_SURFACE_THEME_ID, SurfaceTheme.THEME_SLATE)
+        return if (SurfaceTheme.ALL.any { it.id == raw }) raw else SurfaceTheme.THEME_SLATE
+    }
+
+    fun setSurfaceThemeId(id: Int) {
+        val valid = if (SurfaceTheme.ALL.any { it.id == id }) id else SurfaceTheme.THEME_SLATE
+        prefs.edit().putInt(KEY_SURFACE_THEME_ID, valid).apply()
+    }
+
+    // Auto-Stall Guard (ON by default — smart session-only 720p stability adaptation)
+    fun isAutoStallGuardEnabled(): Boolean =
+        prefs.getBoolean(KEY_AUTO_STALL_GUARD, true)
+
+    fun setAutoStallGuardEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_STALL_GUARD, enabled).apply()
     }
 
     fun getAspectRatioMode(): Int = prefs.getInt(KEY_ASPECT_RATIO_MODE, ASPECT_FIT)
@@ -689,6 +749,7 @@ class PreferencesManager(context: Context) {
         root.put("customOrder", JSONArray(getCustomChannelOrder()))
         root.put("hiddenChannels", JSONArray(getHiddenChannelUrls().toList()))
         root.put("hiddenCategories", JSONArray(getHiddenCategories().toList()))
+        root.put("recentChannels", JSONArray(getRecentChannelUrls().take(MAX_RECENT_CHANNELS)))
         root.put("customM3uUrls", JSONArray(getCustomM3uUrls()))
 
         val customChArr = JSONArray()
@@ -755,6 +816,8 @@ class PreferencesManager(context: Context) {
             .put("overscanPercent", getOverscanPercent())
             .put("osdDurationSec", getOsdDurationSec())
             .put("ultraMinimalBanner", isUltraMinimalBannerEnabled())
+            .put("surfaceThemeId", getSurfaceThemeId())
+            .put("autoStallGuardEnabled", isAutoStallGuardEnabled())
             .put("audioBoostDb", getAudioBoostDb())
             .put("nightDimmerPercent", getNightDimmerPercent())
             .put("nightAudioEnabled", isNightAudioEnabled())
@@ -827,6 +890,17 @@ class PreferencesManager(context: Context) {
             for (i in 0 until arr.length().coerceAtMost(64)) {
                 val c = WebRemoteServer.sanitizeText(arr.optString(i, ""), 60)
                 if (c.isNotEmpty()) hiddenCats.add(c)
+            }
+        }
+
+        val recentChannels = ArrayList<String>()
+        val hasRecentField = root.has("recentChannels")
+        root.optJSONArray("recentChannels")?.let { arr ->
+            for (i in 0 until arr.length().coerceAtMost(MAX_RECENT_CHANNELS)) {
+                val u = arr.optString(i, "").trim()
+                if (WebRemoteServer.isSafeExternalStreamUrl(u) && !recentChannels.contains(u)) {
+                    recentChannels.add(u)
+                }
             }
         }
 
@@ -958,6 +1032,9 @@ class PreferencesManager(context: Context) {
         if (hasVodField) {
             setVodProgressList(vodList)
         }
+        if (hasRecentField) {
+            setRecentChannelUrls(recentChannels)
+        }
 
         root.optJSONObject("preferences")?.let { p ->
             if (p.has("aspectRatioMode")) setAspectRatioMode(p.optInt("aspectRatioMode", ASPECT_FIT))
@@ -977,6 +1054,12 @@ class PreferencesManager(context: Context) {
             }
             if (p.has("ultraMinimalBanner")) {
                 setUltraMinimalBannerEnabled(p.optBoolean("ultraMinimalBanner", false))
+            }
+            if (p.has("surfaceThemeId")) {
+                setSurfaceThemeId(p.optInt("surfaceThemeId", SurfaceTheme.THEME_SLATE))
+            }
+            if (p.has("autoStallGuardEnabled")) {
+                setAutoStallGuardEnabled(p.optBoolean("autoStallGuardEnabled", true))
             }
             if (p.has("audioBoostDb")) setAudioBoostDb(p.optInt("audioBoostDb", 0))
             if (p.has("nightDimmerPercent")) setNightDimmerPercent(p.optInt("nightDimmerPercent", 0))
@@ -1092,6 +1175,9 @@ class PreferencesManager(context: Context) {
         private const val KEY_HIDDEN_URLS = "hidden_channel_urls"
         private const val KEY_HIDDEN_CATEGORIES = "hidden_categories"
         private const val KEY_ACCENT_COLOR_ID = "accent_color_id"
+        private const val KEY_SURFACE_THEME_ID = "surface_theme_id"
+        private const val KEY_AUTO_STALL_GUARD = "auto_stall_guard_enabled"
+        private const val KEY_WATCH_TIME_MAP = "channel_watch_time_sec_map"
         private const val KEY_ASPECT_RATIO_MODE = "aspect_ratio_mode"
         private const val KEY_MAX_VIDEO_HEIGHT = "max_video_height"
         private const val KEY_BUFFER_MODE = "buffer_mode"
@@ -1127,6 +1213,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_VOD_PROGRESS_LIST = "vod_progress_list"
 
         const val MAX_RECENT_CHANNELS = 8
+        const val MAX_WATCH_TIME_ENTRIES = 60
         const val MAX_VOD_PROGRESS_ITEMS = 30
         private const val MAX_ORDER_ENTRIES = 500
         private const val MAX_PER_CHANNEL_AUDIO_ENTRIES = 200

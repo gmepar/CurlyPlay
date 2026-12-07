@@ -24,6 +24,8 @@ class ChannelScheduleAdapter(
     private var items: List<EpgManager.ScheduleEntry> = emptyList()
     private var accentColor: Int = 0xFFFFFFFF.toInt()
     private var largeText: Boolean = false
+    private var catchUpEnabled: Boolean = false
+    private var referenceNowMs: Long = 0L
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
@@ -56,11 +58,15 @@ class ChannelScheduleAdapter(
     fun submitList(
         entries: List<EpgManager.ScheduleEntry>,
         accent: Int,
-        large: Boolean
+        large: Boolean,
+        hasCatchUp: Boolean = false,
+        nowMs: Long = System.currentTimeMillis()
     ) {
         items = entries.toList()
         accentColor = accent
         largeText = large
+        catchUpEnabled = hasCatchUp
+        referenceNowMs = nowMs
         safeNotify { notifyDataSetChanged() }
     }
 
@@ -133,6 +139,7 @@ class ChannelScheduleAdapter(
         private val tvTime: TextView = itemView.findViewById(R.id.tvScheduleTime)
         private val tvTitle: TextView = itemView.findViewById(R.id.tvScheduleProgTitle)
         private val tvDesc: TextView = itemView.findViewById(R.id.tvScheduleProgDesc)
+        private val tvCatchupBadge: TextView = itemView.findViewById(R.id.tvScheduleCatchupBadge)
         private val pillLive: LinearLayout = itemView.findViewById(R.id.pillScheduleLive)
         private var appliedAccent: Int = 0
 
@@ -175,6 +182,8 @@ class ChannelScheduleAdapter(
             } else {
                 tvDesc.visibility = View.GONE
             }
+            val showCatchup = catchUpEnabled && !isLive && program.endMs <= referenceNowMs
+            tvCatchupBadge.visibility = if (showCatchup) View.VISIBLE else View.GONE
             pillLive.visibility = if (isLive) View.VISIBLE else View.GONE
             applyColors(isLive, itemView.hasFocus())
         }

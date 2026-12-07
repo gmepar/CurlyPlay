@@ -28,6 +28,7 @@ import com.mytv.hyundai.data.UpdateManager
 import com.mytv.hyundai.model.AppUpdateInfo
 import com.mytv.hyundai.model.Channel
 import com.mytv.hyundai.model.EpgProgram
+import com.mytv.hyundai.player.CatchUpHelper
 import com.mytv.hyundai.remote.QrCodeGenerator
 import com.mytv.hyundai.remote.WebRemoteServer
 import java.io.File
@@ -37,6 +38,12 @@ import java.util.Locale
 import java.util.concurrent.ExecutorService
 
 object MenuDialogs {
+
+    var activeSurfaceThemeId: Int = SurfaceTheme.THEME_SLATE
+
+    private fun applySurface(activity: Activity, root: View) {
+        root.background = SurfaceTheme.createDialogDrawable(activity, activeSurfaceThemeId)
+    }
 
     data class MenuOption(
         val title: String,
@@ -284,6 +291,7 @@ object MenuDialogs {
             )
         }
 
+        applySurface(activity, root)
         dialog.setContentView(root)
         dialog.window?.setLayout(
             widthPx,
@@ -586,6 +594,7 @@ object MenuDialogs {
         val dialogW = minOf((dm.widthPixels * 0.92f).toInt(), dm.widthPixels - overscanPx)
         val dialogH = minOf((dm.heightPixels * 0.88f).toInt(), dm.heightPixels - overscanPx)
 
+        applySurface(activity, root)
         dialog.setContentView(root)
         dialog.window?.setLayout(dialogW, dialogH)
         dialog.show()
@@ -607,7 +616,8 @@ object MenuDialogs {
         accentColor: Int = 0xFFFFFFFF.toInt(),
         onWatchNow: () -> Unit,
         onOpenArchive: (() -> Unit)? = null,
-        onOpenSchedule: (() -> Unit)? = null
+        onOpenSchedule: (() -> Unit)? = null,
+        onPlayCatchUp: (() -> Unit)? = null
     ): Dialog {
         val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_program_detail, null)
@@ -644,8 +654,14 @@ object MenuDialogs {
         }
 
         tvDesc.text = program.description.ifBlank { activity.getString(R.string.program_no_description) }
+        val isCatchUpPlayable = !isLive && onPlayCatchUp != null &&
+            CatchUpHelper.canPlayProgramCatchUp(channel, program)
         btnWatch.text = activity.getString(
-            if (isLive) R.string.program_watch_now else R.string.program_go_to_channel
+            when {
+                isCatchUpPlayable -> R.string.program_watch_catchup
+                isLive -> R.string.program_watch_now
+                else -> R.string.program_go_to_channel
+            }
         )
 
         btnClose.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
@@ -660,7 +676,11 @@ object MenuDialogs {
         btnClose.setOnClickListener { dialog.dismiss() }
         btnWatch.setOnClickListener {
             dialog.dismiss()
-            onWatchNow()
+            if (isCatchUpPlayable) {
+                onPlayCatchUp?.invoke()
+            } else {
+                onWatchNow()
+            }
         }
         if (onOpenSchedule != null) {
             btnSchedule.visibility = View.VISIBLE
@@ -671,11 +691,12 @@ object MenuDialogs {
         } else {
             btnSchedule.visibility = View.GONE
         }
-        if (onOpenArchive != null) {
+        val showArchiveBtn = onOpenArchive != null && CatchUpHelper.supportsCatchUp(channel)
+        if (showArchiveBtn) {
             btnArchive.visibility = View.VISIBLE
             btnArchive.setOnClickListener {
                 dialog.dismiss()
-                onOpenArchive()
+                onOpenArchive?.invoke()
             }
         } else {
             btnArchive.visibility = View.GONE
@@ -683,6 +704,7 @@ object MenuDialogs {
 
         val widthPx = computeClampedWidthPx(activity, targetWidthDp = 620, maxFraction = 0.88f)
         val maxHeightPx = computeMaxHeightPx(activity, maxFraction = 0.86f)
+        applySurface(activity, root)
         dialog.setContentView(root)
         dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
         dialog.show()
@@ -704,7 +726,8 @@ object MenuDialogs {
         accentColor: Int = 0xFFFFFFFF.toInt(),
         largeText: Boolean = false,
         onTuneChannel: () -> Unit,
-        onOpenArchive: (() -> Unit)? = null
+        onOpenArchive: (() -> Unit)? = null,
+        onPlayCatchUp: ((EpgProgram) -> Unit)? = null
     ): Dialog {
         val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_channel_schedule, null)
@@ -728,8 +751,11 @@ object MenuDialogs {
             nowMs = nowMs
         )
 
+        val hasCatchUp = CatchUpHelper.supportsCatchUp(channel)
         val adapter = ChannelScheduleAdapter(
             onProgramClick = { prog, isLive ->
+                val canCatchUp = !isLive && onPlayCatchUp != null &&
+                    CatchUpHelper.canPlayProgramCatchUp(channel, prog, nowMs)
                 showProgramDetailDialog(
                     activity = activity,
                     channel = channel,
@@ -741,7 +767,15 @@ object MenuDialogs {
                         dialog.dismiss()
                         onTuneChannel()
                     },
-                    onOpenArchive = onOpenArchive
+                    onOpenArchive = if (hasCatchUp) onOpenArchive else null,
+                    onPlayCatchUp = if (canCatchUp) {
+                        {
+                            dialog.dismiss()
+                            onPlayCatchUp?.invoke(prog)
+                        }
+                    } else {
+                        null
+                    }
                 )
             },
             onProgramFocused = { pos ->
@@ -761,7 +795,7 @@ object MenuDialogs {
         rvSchedule.layoutManager = SafeLinearLayoutManager(activity)
         rvSchedule.adapter = adapter
         rvSchedule.itemAnimator = null
-        adapter.submitList(entries, accentColor, largeText)
+        adapter.submitList(entries, accentColor, largeText, hasCatchUp = hasCatchUp, nowMs = nowMs)
         tvEmpty.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
 
         dialog.setOnKeyListener { _, keyCode, event ->
@@ -805,6 +839,7 @@ object MenuDialogs {
         val dialogW = minOf((dm.widthPixels * 0.84f).toInt(), (760 * dm.density).toInt(), dm.widthPixels - overscanPx)
         val dialogH = minOf((dm.heightPixels * 0.86f).toInt(), dm.heightPixels - overscanPx)
 
+        applySurface(activity, root)
         dialog.setContentView(root)
         dialog.window?.setLayout(dialogW, dialogH)
         dialog.show()
@@ -1082,6 +1117,7 @@ object MenuDialogs {
         val dialogW = minOf((dm.widthPixels * 0.92f).toInt(), dm.widthPixels - overscanPx)
         val dialogH = minOf((dm.heightPixels * 0.88f).toInt(), dm.heightPixels - overscanPx)
 
+        applySurface(activity, root)
         dialog.setContentView(root)
         dialog.window?.setLayout(dialogW, dialogH)
         dialog.show()
@@ -1163,6 +1199,7 @@ object MenuDialogs {
         btnClose.setOnClickListener { dialog.dismiss() }
 
         val widthPx = computeClampedWidthPx(activity, targetWidthDp = 500, maxFraction = 0.75f)
+        applySurface(activity, root)
         dialog.setContentView(root)
         dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
         dialog.show()
@@ -1305,6 +1342,7 @@ object MenuDialogs {
         val widthPx = computeClampedWidthPx(activity, targetWidthDp = 620, maxFraction = 0.88f)
         val heightPx = minOf((520 * dm.density).toInt(), computeMaxHeightPx(activity, maxFraction = 0.86f))
 
+        applySurface(activity, root)
         dialog.setContentView(root)
         dialog.window?.setLayout(widthPx, heightPx)
         dialog.show()
@@ -1337,6 +1375,7 @@ object MenuDialogs {
         }
 
         val widthPx = computeClampedWidthPx(activity, targetWidthDp = 520, maxFraction = 0.84f)
+        applySurface(activity, root)
         dialog.setContentView(root)
         dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
         dialog.show()
@@ -1519,6 +1558,7 @@ object MenuDialogs {
 
         val widthPx = computeClampedWidthPx(activity, targetWidthDp = 520, maxFraction = 0.86f)
         dialog.setCancelable(true)
+        applySurface(activity, root)
         dialog.setContentView(root)
         dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
         dialog.show()
@@ -1602,6 +1642,7 @@ object MenuDialogs {
         btnClose.setOnClickListener { dialog.dismiss() }
 
         val widthPx = computeClampedWidthPx(activity, targetWidthDp = 500, maxFraction = 0.84f)
+        applySurface(activity, root)
         dialog.setContentView(root)
         dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
         dialog.show()

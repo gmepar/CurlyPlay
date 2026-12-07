@@ -69,15 +69,21 @@ class PlayerConfigHelper {
         maxHeight: Int,
         lowInternet: Boolean,
         preferredLangPreset: Int,
-        clearAudioOverride: Boolean = false
+        clearAudioOverride: Boolean = false,
+        sessionStallCap720p: Boolean = false
     ) {
         if (selector == null) return
         val builder = selector.buildUponParameters()
-        if (lowInternet) {
+        if (lowInternet || sessionStallCap720p) {
             val effectiveHeight = if (maxHeight in 1..720) maxHeight else 720
             val effectiveWidth = if (effectiveHeight == 720) 1280 else Int.MAX_VALUE
+            val effectiveBitrate = if (sessionStallCap720p) {
+                AutoStallGuard.AUTO_STALL_MAX_BITRATE_BPS
+            } else {
+                LOW_INTERNET_MAX_BITRATE_BPS
+            }
             builder.setMaxVideoSize(effectiveWidth, effectiveHeight)
-            builder.setMaxVideoBitrate(LOW_INTERNET_MAX_BITRATE_BPS)
+            builder.setMaxVideoBitrate(effectiveBitrate)
         } else {
             builder.setMaxVideoBitrate(Int.MAX_VALUE)
             if (maxHeight > 0) {

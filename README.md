@@ -1,4 +1,4 @@
-# CurlyPlay (`com.mytv.hyundai`) — v2.9.0
+# CurlyPlay (`com.mytv.hyundai`) — v3.0.0
 
 Lightweight, secure, minimalist Android TV IPTV & Radio player built strictly in Kotlin + XML Views and tuned for low-RAM (1–1.5 GB) 4K TVs such as the **Hyundai 50HY8800SMUHD** running AOSP Android 9.0.
 
@@ -16,6 +16,16 @@ Configure these 4 secrets in **Repository Settings → Secrets and variables →
 - `KEYSTORE_PASSWORD`
 - `KEY_ALIAS`
 - `KEY_PASSWORD`
+
+## Highlights in v3.0.0 (UI De-Clutter, 2-Pane Settings Hub, Surface Themes, Recent Strip, Auto Top 15, Auto-Stall Guard & Catch-Up Timeshift)
+- **Categorized 2-Pane Settings Hub (`SettingsHubController` + `dialog_settings_hub.xml`)**: Replaced the long flat scrolling Settings menu with a spacious 2-pane floating hub (34% Left Category Rail with 5 monochrome-icon categories: `გამოსახულება და თემა`, `ხმა და სუბტიტრები`, `პლეერი და არხები`, `პულტი და მართვა`, `სისტემა` | 66% Right Options Pane showing only 3–8 clean rows with live in-place toggle/value updates and pinned credits footer).
+- **De-Cluttered Quick Controls Bar**: Trimmed the Quick Controls overlay to a single sleek row of 7 focused daily chips (`წინა არხი`, `ახლა გადის`, `ხარისხი / აუდიო`, `მასშტაბი`, `A/V სინქრ.`, `მხოლოდ ხმა`, `პარამეტრები`, plus contextual `თავიდან დაწყება` only during VOD) with zero permanent HUD clutter over live video.
+- **Premium Dark TV Surface Themes & 0.4s Cinema Splash (`SurfaceTheme`)**: Added 3 live zero-restart surface palettes (`კინო-სლეიტი`, `OLED შავი` with crisp 1dp hairlines, `თბილი გრაფიტი`) harmonizing with all 5 `AccentTheme` colors, plus an ultra-lightweight pure-XML 0.4s cold-start splash (`0.94 → 1.0` scale, skipped on config changes).
+- **Recent Channels Quick Strip (`RecentChannelsManager` + `RecentStripAdapter`)**: Pressing `DPAD_UP` during full-screen playback slides up a horizontal strip of up to 8 recently watched channels with logo, number, name, and live EPG title (`DPAD_LEFT`/`RIGHT` to browse, `OK` to tune, `DPAD_DOWN`/`BACK` or 5s idle to dismiss).
+- **Auto "ხშირად ნანახი" Top 15 (`WatchStatsManager`)**: Automatically tracks continuous viewing sessions strictly `>= 5 minutes` (ignoring channel surfing) and reveals a dynamic `"ხშირად ნანახი"` drawer category below Favorites once 3+ channels qualify (capped to Top 15).
+- **Auto-Stall Guard (`AutoStallGuard`)**: Enabled by default in `პლეერი და არხები`; if an active stream suffers 2+ mid-playback rebuffer stalls within 2 minutes (excluding seeks/pauses/offline drops), automatically applies a **session-only** 720p / 2.5 Mbps cap (`"სტრიმი ოპტიმიზდა სტაბილურობისთვის (720p)"`) and clears immediately on channel switch without altering permanent Settings.
+- **Catch-Up & Precision Timeshift Seek UI (`CatchUpHelper` + `timeshiftOverlay`)**: Plays past programs directly from the 48h Schedule and Program Detail Card strictly on channels declaring catch-up metadata (never showing dead archive buttons on live-only channels), plus a floating bottom Timeshift Seek OSD (`DPAD_LEFT`/`RIGHT` or Rewind/FF on seekable streams) with progressive `±10 წმ → ±1 წთ → ±5 წთ` steps, contextual `"LIVE-ზე დაბრუნება"`, and 3.5s auto-hide.
+- **Backup/Restore v2 Sync**: Syncs `surfaceThemeId`, `autoStallGuardEnabled`, and `recentChannels` cleanly in JSON backups (never exporting tokens or PINs).
 
 ## Highlights in v2.9.0 (Cinema Visual Polish, Overscan, OSD Modes, Fast Page Jump, 48h Schedule & Installable PWA Remote)
 - **Seamless Channel Switch Fade & Ultra-Slim Top Progress Loader (`TopSlimLoaderView`)**: Eliminates harsh frozen-frame cuts with a hardware-accelerated dark veil (`0 → 0.88` over `120ms`, dissolving `0.88 → 0` over `180ms` on `onRenderedFirstFrame` / `STATE_READY` with a `1.5s` audio/radio fallback) and replaces the centered spinner with an accent-tinted `2.5dp` top progress bar.

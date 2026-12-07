@@ -10,6 +10,9 @@
 -keep class com.mytv.hyundai.ui.TopSlimLoaderView { *; }
 -keep class com.mytv.hyundai.ui.TvFocusAnimator { *; }
 -keep class com.mytv.hyundai.ui.AccentTheme { *; }
+-keep class com.mytv.hyundai.ui.SurfaceTheme { *; }
+-keep class com.mytv.hyundai.ui.SettingsHubController { *; }
+-keep class com.mytv.hyundai.ui.RecentStripAdapter { *; }
 -keep class com.mytv.hyundai.ui.EpgGridAdapter { *; }
 -keep class com.mytv.hyundai.ui.ChannelScheduleAdapter { *; }
 -keep class com.mytv.hyundai.ui.OnNowAdapter { *; }
@@ -20,6 +23,8 @@
 -keep class com.mytv.hyundai.data.CrashGuard { *; }
 -keep class com.mytv.hyundai.data.MemoryHygieneManager { *; }
 -keep class com.mytv.hyundai.data.HealthStatusManager { *; }
+-keep class com.mytv.hyundai.data.RecentChannelsManager { *; }
+-keep class com.mytv.hyundai.data.WatchStatsManager { *; }
 
 # Keep modular player/audio/network helpers
 -keep class com.mytv.hyundai.player.** { *; }

@@ -11,6 +11,7 @@ import com.mytv.hyundai.R
 import com.mytv.hyundai.data.EpgManager
 import com.mytv.hyundai.data.HealthStatusManager
 import com.mytv.hyundai.data.PreferencesManager
+import com.mytv.hyundai.data.WatchStatsManager
 import com.mytv.hyundai.model.CategoryItem
 import com.mytv.hyundai.model.CategoryType
 import com.mytv.hyundai.model.Channel
@@ -27,6 +28,7 @@ class DrawerController(
     private val vodResumeManager: VodResumeManager,
     private val healthStatusManager: HealthStatusManager,
     private val epgManager: EpgManager,
+    private val watchStatsManager: WatchStatsManager,
     private val drawerContainer: LinearLayout,
     private val drawerScrim: View,
     private val rvCategories: RecyclerView,
@@ -107,6 +109,15 @@ class DrawerController(
 
     fun setAccentColor(accentColor: Int) {
         pbPreviewEpgProgress.progressDrawable = AccentTheme.createProgressDrawable(context, accentColor)
+    }
+
+    fun setSurfaceTheme(themeId: Int) {
+        drawerEpgPreviewCard.background = SurfaceTheme.createPanelDrawable(
+            context = context,
+            themeId = themeId,
+            cornerRadiusDp = 18f,
+            elevated = true
+        )
     }
 
     fun scheduleEpgPreview(channel: Channel?) {
@@ -237,6 +248,17 @@ class DrawerController(
         list.add(CategoryItem(KEY_ON_NOW, context.getString(R.string.action_on_now), CategoryType.ON_NOW, null))
         list.add(CategoryItem(KEY_GUIDE, context.getString(R.string.action_epg_guide), CategoryType.GUIDE, null))
         list.add(CategoryItem(KEY_FAVORITES, context.getString(R.string.category_favorites), CategoryType.FAVORITES, favCount))
+        val topWatched = watchStatsManager.getTopWatchedChannels(visibleChannels)
+        if (topWatched.size >= WatchStatsManager.MIN_CHANNELS_TO_SHOW) {
+            list.add(
+                CategoryItem(
+                    KEY_TOP_WATCHED,
+                    context.getString(R.string.category_top_watched),
+                    CategoryType.TOP_WATCHED,
+                    topWatched.size
+                )
+            )
+        }
         list.add(CategoryItem(KEY_RECENT, context.getString(R.string.category_recent), CategoryType.RECENT, recentCount))
         val vodItems = vodResumeManager.getAllItems()
         if (vodItems.isNotEmpty()) {
@@ -306,6 +328,9 @@ class DrawerController(
                 preferencesManager.applyFavoritesOrdering(
                     baseVisibleChannels.filter { favs.contains(it.url) }
                 )
+            }
+            categoryKey == KEY_TOP_WATCHED -> {
+                watchStatsManager.getTopWatchedChannels(visibleChannels)
             }
             categoryKey == KEY_RECENT -> {
                 val recentUrls = preferencesManager.getRecentChannelUrls()
@@ -734,6 +759,7 @@ class DrawerController(
         const val KEY_ON_NOW = "__on_now__"
         const val KEY_GUIDE = "__guide__"
         const val KEY_FAVORITES = "__favorites__"
+        const val KEY_TOP_WATCHED = "__top_watched__"
         const val KEY_RECENT = "__recent__"
         const val KEY_CONTINUE_WATCHING = "__continue__"
         const val KEY_ALL = "__all__"

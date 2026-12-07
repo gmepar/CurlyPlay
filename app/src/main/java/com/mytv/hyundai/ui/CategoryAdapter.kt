@@ -120,6 +120,7 @@ class CategoryAdapter(
     private fun iconForItem(item: CategoryItem): Int = when (item.type) {
         CategoryType.ALL -> R.drawable.ic_tv
         CategoryType.FAVORITES -> R.drawable.ic_star_outline
+        CategoryType.TOP_WATCHED -> R.drawable.ic_top_watched
         CategoryType.RECENT -> R.drawable.ic_clock
         CategoryType.CONTINUE_WATCHING -> R.drawable.ic_continue
         CategoryType.SEARCH -> R.drawable.ic_search

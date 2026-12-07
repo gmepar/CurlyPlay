@@ -3,6 +3,7 @@ package com.mytv.hyundai.model
 enum class CategoryType {
     ALL,
     FAVORITES,
+    TOP_WATCHED,
     RECENT,
     CONTINUE_WATCHING,
     CATEGORY,

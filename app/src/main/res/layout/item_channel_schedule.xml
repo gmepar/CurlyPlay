@@ -65,6 +65,25 @@
             android:visibility="gone" />
     </LinearLayout>
 
+    <!-- Catch-Up Badge (ONLY visible for past programs on catch-up-enabled channels) -->
+    <TextView
+        android:id="@+id/tvScheduleCatchupBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:background="@drawable/bg_meta_badge"
+        android:focusable="false"
+        android:includeFontPadding="true"
+        android:paddingStart="8dp"
+        android:paddingTop="3dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="3dp"
+        android:text="@string/schedule_catchup_badge"
+        android:textColor="@color/text_secondary"
+        android:textSize="10sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
     <!-- Live Pill on Currently Airing Program -->
     <LinearLayout
         android:id="@+id/pillScheduleLive"

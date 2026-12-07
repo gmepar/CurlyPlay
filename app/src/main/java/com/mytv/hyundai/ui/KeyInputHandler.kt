@@ -18,6 +18,14 @@ class KeyInputHandler(
         fun exitAmbientModeIfActive(): Boolean
         fun isAvSyncVisible(): Boolean
         fun hideAvSyncOverlay()
+        fun isRecentStripVisible(): Boolean
+        fun showRecentStrip(): Boolean
+        fun hideRecentStrip()
+        fun scheduleRecentStripAutoHide()
+        fun isTimeshiftVisible(): Boolean
+        fun hideTimeshiftOverlay()
+        fun scheduleTimeshiftAutoHide()
+        fun isSeekablePlayback(): Boolean
         fun isDvrVisible(): Boolean
         fun hideDvrOverlay()
         fun scheduleDvrAutoHide()
@@ -36,7 +44,7 @@ class KeyInputHandler(
         fun onMediaPlayPause()
         fun onMediaPause()
         fun onMediaPlay()
-        fun onMediaSeekRelative(deltaMs: Long)
+        fun onProgressiveSeek(direction: Int, repeatCount: Int)
         fun onMoveReorderingChannel(delta: Int)
         fun onExitReorderMode(showSavedMsg: Boolean)
         fun onDrawerDpadRight(): Boolean
@@ -111,6 +119,8 @@ class KeyInputHandler(
                 keyCode == KeyEvent.KEYCODE_BOOKMARK)
         ) {
             if (event.repeatCount == 0) {
+                callbacks.hideRecentStrip()
+                callbacks.hideTimeshiftOverlay()
                 callbacks.hideDvrOverlay()
                 callbacks.hideAvSyncOverlay()
                 callbacks.openEpgGrid()
@@ -126,6 +136,8 @@ class KeyInputHandler(
             if (event.repeatCount == 0) {
                 clearNumberEntry()
                 callbacks.closeDrawer()
+                callbacks.hideRecentStrip()
+                callbacks.hideTimeshiftOverlay()
                 callbacks.hideDvrOverlay()
                 callbacks.hideAvSyncOverlay()
                 callbacks.onRecallPreviousChannel()
@@ -162,7 +174,59 @@ class KeyInputHandler(
             return false
         }
 
-        // Global media keys operate unified Quick Controls + Timeshift/DVR bar
+        // Recent Channels Quick Strip open
+        if (callbacks.isRecentStripVisible()) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_DOWN,
+                    KeyEvent.KEYCODE_MENU,
+                    KeyEvent.KEYCODE_INFO -> {
+                        if (event.repeatCount == 0) callbacks.hideRecentStrip()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        callbacks.scheduleRecentStripAutoHide()
+                        return true
+                    }
+                    else -> callbacks.scheduleRecentStripAutoHide()
+                }
+            }
+            return false
+        }
+
+        // Precision Timeshift / Catch-Up Seek OSD open
+        if (callbacks.isTimeshiftVisible()) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_DOWN,
+                    KeyEvent.KEYCODE_MENU,
+                    KeyEvent.KEYCODE_INFO -> {
+                        if (event.repeatCount == 0) callbacks.hideTimeshiftOverlay()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        callbacks.scheduleTimeshiftAutoHide()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                        callbacks.onProgressiveSeek(-1, event.repeatCount)
+                        return true
+                    }
+                    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                        callbacks.onProgressiveSeek(1, event.repeatCount)
+                        return true
+                    }
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                        if (event.repeatCount == 0) callbacks.onMediaPlayPause()
+                        return true
+                    }
+                    else -> callbacks.scheduleTimeshiftAutoHide()
+                }
+            }
+            return false
+        }
+
+        // Global media keys operate Quick Controls + Precision Timeshift OSD
         if (!callbacks.isDrawerOpen() && event.action == KeyEvent.ACTION_DOWN) {
             when (keyCode) {
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
@@ -178,11 +242,11 @@ class KeyInputHandler(
                     return true
                 }
                 KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                    callbacks.onMediaSeekRelative(-10_000L)
+                    callbacks.onProgressiveSeek(-1, event.repeatCount)
                     return true
                 }
                 KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                    callbacks.onMediaSeekRelative(10_000L)
+                    callbacks.onProgressiveSeek(1, event.repeatCount)
                     return true
                 }
             }
@@ -271,7 +335,15 @@ class KeyInputHandler(
         // Drawer is CLOSED
         if (event.action == KeyEvent.ACTION_DOWN) {
             when (keyCode) {
-                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    if (event.repeatCount == 0) {
+                        clearNumberEntry()
+                        if (!callbacks.showRecentStrip()) {
+                            callbacks.onSwitchChannel(1)
+                        }
+                    }
+                    return true
+                }
                 KeyEvent.KEYCODE_CHANNEL_UP,
                 KeyEvent.KEYCODE_PAGE_UP -> {
                     clearNumberEntry()
@@ -299,14 +371,20 @@ class KeyInputHandler(
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_LEFT -> {
-                    if (event.repeatCount == 0) {
+                    if (callbacks.isSeekablePlayback()) {
+                        clearNumberEntry()
+                        callbacks.onProgressiveSeek(-1, event.repeatCount)
+                    } else if (event.repeatCount == 0) {
                         suppressNextKeyUpCode = keyCode
                         callbacks.openDrawer()
                     }
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    if (event.repeatCount == 0) {
+                    if (callbacks.isSeekablePlayback()) {
+                        clearNumberEntry()
+                        callbacks.onProgressiveSeek(1, event.repeatCount)
+                    } else if (event.repeatCount == 0) {
                         clearNumberEntry()
                         callbacks.onRecallPreviousChannel()
                     }
@@ -342,6 +420,16 @@ class KeyInputHandler(
 
     fun handleBackAction() {
         if (callbacks.exitAmbientModeIfActive()) return
+
+        if (callbacks.isRecentStripVisible()) {
+            callbacks.hideRecentStrip()
+            return
+        }
+
+        if (callbacks.isTimeshiftVisible()) {
+            callbacks.hideTimeshiftOverlay()
+            return
+        }
 
         if (callbacks.isAvSyncVisible()) {
             callbacks.hideAvSyncOverlay()
