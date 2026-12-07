@@ -72,13 +72,15 @@
             android:id="@+id/tvUpdateStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
             android:focusable="false"
             android:includeFontPadding="true"
+            android:lineSpacingMultiplier="1.25"
             android:textColor="@color/text_primary"
             android:textSize="13sp"
             android:visibility="gone" />
 
+        <!-- Primary Action Buttons -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -100,6 +102,8 @@
                 android:includeFontPadding="true"
                 android:minHeight="44dp"
                 android:minWidth="124dp"
+                android:nextFocusDown="@+id/btnUpdateOpenSettings"
+                android:nextFocusRight="@+id/btnUpdateNow"
                 android:paddingStart="18dp"
                 android:paddingTop="10dp"
                 android:paddingEnd="18dp"
@@ -121,6 +125,8 @@
                 android:includeFontPadding="true"
                 android:minHeight="44dp"
                 android:minWidth="124dp"
+                android:nextFocusDown="@+id/btnUpdateSaveDownloads"
+                android:nextFocusLeft="@+id/btnUpdateLater"
                 android:paddingStart="18dp"
                 android:paddingTop="10dp"
                 android:paddingEnd="18dp"
@@ -128,6 +134,80 @@
                 android:text="@string/update_button_now"
                 android:textColor="@color/text_primary"
                 android:textSize="14sp" />
+        </LinearLayout>
+
+        <!-- Secondary TV-Focusable Fallback Helpers (Revealed After SHA-256 Verification) -->
+        <LinearLayout
+            android:id="@+id/updateHelperButtonsRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginBottom="14dp"
+                android:background="@color/divider_subtle"
+                android:focusable="false" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp">
+
+                <TextView
+                    android:id="@+id/btnUpdateOpenSettings"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_quick_chip"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:includeFontPadding="true"
+                    android:maxLines="2"
+                    android:minHeight="44dp"
+                    android:nextFocusRight="@+id/btnUpdateSaveDownloads"
+                    android:nextFocusUp="@+id/btnUpdateLater"
+                    android:paddingStart="12dp"
+                    android:paddingTop="10dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="10dp"
+                    android:text="@string/update_button_open_settings"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/btnUpdateSaveDownloads"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_quick_chip"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:includeFontPadding="true"
+                    android:maxLines="2"
+                    android:minHeight="44dp"
+                    android:nextFocusLeft="@+id/btnUpdateOpenSettings"
+                    android:nextFocusUp="@+id/btnUpdateNow"
+                    android:paddingStart="12dp"
+                    android:paddingTop="10dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="10dp"
+                    android:text="@string/update_button_save_downloads"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+            </LinearLayout>
         </LinearLayout>
 
     </LinearLayout>

@@ -1,4 +1,4 @@
-# CurlyPlay (`com.mytv.hyundai`) — v2.5.1
+# CurlyPlay (`com.mytv.hyundai`) — v2.5.2
 
 Lightweight, secure, minimalist Android TV IPTV & Radio player built strictly in Kotlin + XML Views and tuned for low-RAM (1–1.5 GB) 4K TVs such as the **Hyundai 50HY8800SMUHD** running AOSP Android 9.0.
 
@@ -16,6 +16,10 @@ Configure these 4 secrets in **Repository Settings → Secrets and variables →
 - `KEYSTORE_PASSWORD`
 - `KEY_ALIAS`
 - `KEY_PASSWORD`
+
+## Highlights in v2.5.2 (AOSP Android 9 TV Self-Update Fix)
+- **Direct Package Installer Launch**: Removed the hard `canRequestPackageInstalls()` pre-block in `UpdateManager` (strictly after HTTPS + ZIP `PK` magic + constant-time SHA-256 checksum verification), launching `ACTION_VIEW` directly with automatic fallback to `ACTION_INSTALL_PACKAGE`.
+- **Hidden Android Settings & 1-Click Save-to-Downloads**: Added `openHiddenInstallSettings()` (tries `ACTION_MANAGE_UNKNOWN_APP_SOURCES` → `ACTION_APPLICATION_DETAILS_SETTINGS` → `ACTION_SECURITY_SETTINGS` → `ACTION_SETTINGS`) and `exportVerifiedApkToDownloads()` (`Download/CurlyPlay-update.apk`) with `"ნებართვის გახსნა"` and `"Download-ში შენახვა"` buttons in the Update dialog plus `"სისტემური ნებართვა (Android)"` inside Settings.
 
 ## Highlights in v2.5.1 (Stability & UI Polish Hotfix)
 - **Strict Drawer Clipping & Elevated Opaque Headers**: Separated both left/right floating drawer headers (`elevation="4dp"`, opaque charcoal surfaces + dividers) cleanly from `RecyclerView`s (`clipChildren="true"`, `clipToPadding="true"`) with subtle `1.015f` focus zoom so scrolled rows never overlap the CurlyPlay logo.

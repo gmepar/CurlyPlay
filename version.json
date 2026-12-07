@@ -1,6 +1,6 @@
 {
-  "versionCode": 9,
-  "versionName": "2.5.1",
+  "versionCode": 10,
+  "versionName": "2.5.2",
   "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
-  "notes": "CurlyPlay 2.5.1: გამოსწორდა მენიუს ლოგო, სწრაფი სქროლვის სტაბილურობა და ტექსტების განლაგება"
+  "notes": "CurlyPlay 2.5.2: Android 9 ტელევიზორებზე შიდა განახლების ბლოკის მოხსნა და Download-ში შენახვა"
 }

@@ -110,6 +110,7 @@
     <string name="settings_manage_m3u">გარე M3U პლეილისტების მართვა</string>
     <string name="settings_restore_hidden">დამალული არხების აღდგენა</string>
     <string name="settings_check_update">განახლების შემოწმება</string>
+    <string name="settings_system_permission">სისტემური ნებართვა (Android)</string>
     <string name="settings_credits">შესახებ / კრედიტები</string>
     <string name="settings_footer_credit">CurlyPlay v%1$s  ·  გიგი მეფარიშვილი</string>
 
@@ -186,6 +187,8 @@
     <string name="update_title">განახლება %1$s</string>
     <string name="update_button_now">განახლება</string>
     <string name="update_button_later">მოგვიანებით</string>
+    <string name="update_button_open_settings">ნებართვის გახსნა</string>
+    <string name="update_button_save_downloads">Download-ში შენახვა</string>
     <string name="update_checking">განახლების შემოწმება…</string>
     <string name="update_up_to_date">თქვენ უკვე გაქვთ უახლესი ვერსია (%1$s)</string>
     <string name="update_downloading">იტვირთება… %1$d%%</string>
@@ -193,6 +196,12 @@
     <string name="update_invalid_apk">ჩამოტვირთული APK ფაილი დაზიანებულია — სცადეთ ხელახლა</string>
     <string name="update_checksum_mismatch">უსაფრთხოების გაფრთხილება: APK ფაილის SHA-256 არ ემთხვევა — განახლება შეჩერებულია</string>
     <string name="update_invalid_url">უსაფრთხოების გაფრთხილება: განახლების მისამართი არ არის სანდო</string>
+    <string name="update_installer_launched">ინსტალერი გაეშვა — თუ დაიბლოკა, გამოიყენეთ ქვედა ღილაკები</string>
     <string name="update_allow_install">დაუშვით უცნობი წყაროებიდან ინსტალაცია და დააჭირეთ განახლებას ხელახლა</string>
-    <string name="update_install_blocked">სისტემურმა ინსტალერმა დაბლოკა გაშვება — გთხოვთ განაახლოთ ხელით</string>
+    <string name="update_install_blocked">სისტემურმა ინსტალერმა დაბლოკა გაშვება — გამოიყენეთ ნებართვის გახსნა ან Download-ში შენახვა</string>
+    <string name="update_settings_opened">სისტემური ნებართვის ეკრანი გაიხსნა</string>
+    <string name="update_settings_unavailable">ტელევიზორის სისტემური პარამეტრები მიუწვდომელია — გამოიყენეთ Download-ში შენახვა</string>
+    <string name="update_saved_to_downloads">შენახულია: Download/CurlyPlay-update.apk — გახსენით ფაილ-მენეჯერიდან</string>
+    <string name="update_save_failed">Download საქაღალდეში შენახვა ვერ მოხერხდა</string>
+    <string name="update_storage_permission_needed">დაუშვით მეხსიერების ნებართვა Download-ში შესანახად</string>
 </resources>

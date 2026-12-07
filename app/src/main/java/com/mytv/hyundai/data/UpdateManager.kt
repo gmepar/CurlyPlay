@@ -1,10 +1,15 @@
 package com.mytv.hyundai.data
 
 import android.app.Activity
+import android.app.DownloadManager
+import android.content.ActivityNotFoundException
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.mytv.hyundai.BuildConfig
@@ -38,7 +43,6 @@ class UpdateManager(private val context: Context) {
 
     enum class InstallResult {
         LAUNCHED,
-        NEEDS_PERMISSION,
         FAILED
     }
 
@@ -57,7 +61,7 @@ class UpdateManager(private val context: Context) {
                 useCaches = false
                 instanceFollowRedirects = true
                 setRequestProperty("Cache-Control", "no-cache")
-                setRequestProperty("User-Agent", "CurlyPlay/2.3 (Android TV)")
+                setRequestProperty("User-Agent", "CurlyPlay/2.5.2 (Android TV)")
             }
             if (connection.responseCode !in 200..299) return null
 
@@ -117,7 +121,7 @@ class UpdateManager(private val context: Context) {
         return try {
             val updatesDir = File(context.cacheDir, "updates")
             if (!updatesDir.exists()) updatesDir.mkdirs()
-            val targetFile = File(updatesDir, "CurlyPlay-update.apk")
+            val targetFile = File(updatesDir, EXPORT_APK_FILENAME)
             if (targetFile.exists()) targetFile.delete()
 
             val conn = openHttpsWithRedirects(apkUrl) ?: return DownloadResult(DownloadStatus.NETWORK_ERROR)
@@ -191,7 +195,7 @@ class UpdateManager(private val context: Context) {
             conn.readTimeout = DOWNLOAD_READ_TIMEOUT_MS
             conn.useCaches = false
             conn.instanceFollowRedirects = false
-            conn.setRequestProperty("User-Agent", "CurlyPlay/2.3 (Android TV)")
+            conn.setRequestProperty("User-Agent", "CurlyPlay/2.5.2 (Android TV)")
 
             val code = conn.responseCode
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
@@ -233,36 +237,50 @@ class UpdateManager(private val context: Context) {
         }
     }
 
+    /**
+     * Launches the Android Package Installer directly for an already SHA-256-verified APK.
+     * Does NOT pre-block on canRequestPackageInstalls() so stripped AOSP Android 9 TVs
+     * that hide unknown-sources toggles can still invoke the system installer directly.
+     */
     fun installApk(activity: Activity, apkFile: File): InstallResult {
         if (!apkFile.exists() || !isValidZipMagic(apkFile)) {
             return InstallResult.FAILED
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !activity.packageManager.canRequestPackageInstalls()
-        ) {
-            val settingsIntent = Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:${activity.packageName}")
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            try {
-                activity.startActivity(settingsIntent)
-            } catch (_: Exception) {
-                return InstallResult.FAILED
-            }
-            return InstallResult.NEEDS_PERMISSION
-        }
-
-        return try {
-            val uri = FileProvider.getUriForFile(
+        val apkUri = try {
+            FileProvider.getUriForFile(
                 activity,
                 "${activity.packageName}.fileprovider",
                 apkFile
             )
-            val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        } catch (_: Exception) {
+            return InstallResult.FAILED
+        }
+
+        // Primary attempt: ACTION_VIEW with APK MIME type
+        try {
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, APK_MIME_TYPE)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            activity.startActivity(viewIntent)
+            return InstallResult.LAUNCHED
+        } catch (_: ActivityNotFoundException) {
+            // Fall through to ACTION_INSTALL_PACKAGE
+        } catch (_: SecurityException) {
+            // Fall through to ACTION_INSTALL_PACKAGE
+        } catch (_: Exception) {
+            // Fall through to ACTION_INSTALL_PACKAGE
+        }
+
+        // Fallback attempt: ACTION_INSTALL_PACKAGE
+        return try {
+            @Suppress("DEPRECATION")
+            val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                data = apkUri
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             activity.startActivity(installIntent)
             InstallResult.LAUNCHED
@@ -271,10 +289,103 @@ class UpdateManager(private val context: Context) {
         }
     }
 
+    /**
+     * Attempts to open hidden AOSP Settings screens on Android TV in descending specificity.
+     */
+    fun openHiddenInstallSettings(activity: Activity): Boolean {
+        val pkgUri = Uri.parse("package:${activity.packageName}")
+        val intents = ArrayList<Intent>(4)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            intents.add(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkgUri))
+        }
+        intents.add(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri))
+        intents.add(Intent(Settings.ACTION_SECURITY_SETTINGS))
+        intents.add(Intent(Settings.ACTION_SETTINGS))
+
+        for (intent in intents) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                activity.startActivity(intent)
+                return true
+            } catch (_: ActivityNotFoundException) {
+                // Try next settings screen
+            } catch (_: SecurityException) {
+                // Try next settings screen
+            } catch (_: Exception) {
+                // Try next settings screen
+            }
+        }
+        return false
+    }
+
+    /**
+     * Copies an already SHA-256-verified cached APK into the public Download directory
+     * so users on stripped AOSP Android 9 TVs can install it via the built-in File Manager.
+     */
+    fun exportVerifiedApkToDownloads(context: Context, cachedApk: File): File? {
+        if (!cachedApk.exists() || cachedApk.length() < MIN_APK_BYTES || !isValidZipMagic(cachedApk)) {
+            return null
+        }
+
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val resolver = context.contentResolver
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, EXPORT_APK_FILENAME)
+                    put(MediaStore.Downloads.MIME_TYPE, APK_MIME_TYPE)
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                }
+                val itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: return null
+                resolver.openOutputStream(itemUri)?.use { out ->
+                    FileInputStream(cachedApk).use { input ->
+                        input.copyTo(out, 16 * 1024)
+                    }
+                    out.flush()
+                } ?: return null
+                @Suppress("DEPRECATION")
+                File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    EXPORT_APK_FILENAME
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                if (!downloadsDir.exists()) {
+                    downloadsDir.mkdirs()
+                }
+                val outFile = File(downloadsDir, EXPORT_APK_FILENAME)
+                FileInputStream(cachedApk).use { input ->
+                    FileOutputStream(outFile).use { output ->
+                        input.copyTo(output, 16 * 1024)
+                        output.flush()
+                    }
+                }
+                if (outFile.exists() && outFile.length() == cachedApk.length()) outFile else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun openDownloadsViewer(activity: Activity): Boolean {
+        return try {
+            val intent = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            activity.startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     companion object {
         private const val ALLOWED_PREFIX = "https://github.com/gmepar/CurlyPlay/"
         const val MANIFEST_URL =
             "https://github.com/gmepar/CurlyPlay/releases/download/latest/update-manifest.json"
+        private const val EXPORT_APK_FILENAME = "CurlyPlay-update.apk"
+        private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
         private const val MIN_APK_BYTES = 1024L
         private const val MAX_APK_BYTES = 64L * 1024L * 1024L
         private const val MAX_MANIFEST_CHARS = 32 * 1024

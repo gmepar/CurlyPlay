@@ -29,6 +29,7 @@ import com.mytv.hyundai.model.AppUpdateInfo
 import com.mytv.hyundai.model.Channel
 import com.mytv.hyundai.remote.QrCodeGenerator
 import com.mytv.hyundai.remote.WebRemoteServer
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -640,6 +641,7 @@ object MenuDialogs {
         executor: ExecutorService,
         mainHandler: Handler,
         accentColor: Int = 0xFFFFFFFF.toInt(),
+        onSaveToDownloadsRequested: (File, (String, Boolean) -> Unit) -> Unit,
         onMessage: (String, Boolean) -> Unit
     ): Dialog {
         val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
@@ -650,40 +652,102 @@ object MenuDialogs {
         val tvStatus: TextView = root.findViewById(R.id.tvUpdateStatus)
         val btnLater: TextView = root.findViewById(R.id.btnUpdateLater)
         val btnNow: TextView = root.findViewById(R.id.btnUpdateNow)
+        val helperRow: LinearLayout = root.findViewById(R.id.updateHelperButtonsRow)
+        val btnOpenSettings: TextView = root.findViewById(R.id.btnUpdateOpenSettings)
+        val btnSaveDownloads: TextView = root.findViewById(R.id.btnUpdateSaveDownloads)
 
         tvTitle.text = activity.getString(R.string.update_title, updateInfo.versionName)
         tvNotes.text = updateInfo.notes.ifEmpty { updateInfo.versionName }
         pbDownload.progressDrawable = AccentTheme.createProgressDrawable(activity, accentColor)
         btnLater.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
         btnNow.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
+        btnOpenSettings.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
+        btnSaveDownloads.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
 
         TvFocusAnimator.attach(btnLater, scale = 1.015f)
         TvFocusAnimator.attach(btnNow, scale = 1.015f)
+        TvFocusAnimator.attach(btnOpenSettings, scale = 1.015f)
+        TvFocusAnimator.attach(btnSaveDownloads, scale = 1.015f)
 
         var isDownloading = false
+        var verifiedApkFile: File? = null
 
-        fun resetButtons(errorText: String) {
-            btnNow.isEnabled = true
-            btnLater.isEnabled = true
-            btnNow.alpha = 1f
-            btnLater.alpha = 1f
+        fun setButtonsEnabled(enabled: Boolean) {
+            btnNow.isEnabled = enabled
+            btnLater.isEnabled = enabled
+            btnOpenSettings.isEnabled = enabled
+            btnSaveDownloads.isEnabled = enabled
+            val alpha = if (enabled) 1f else 0.5f
+            btnNow.alpha = alpha
+            btnLater.alpha = alpha
+            btnOpenSettings.alpha = alpha
+            btnSaveDownloads.alpha = alpha
+        }
+
+        fun showStatus(message: String, isError: Boolean) {
             tvStatus.visibility = View.VISIBLE
-            tvStatus.text = errorText
-            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.error_red))
-            btnNow.requestFocus()
+            tvStatus.text = message
+            tvStatus.setTextColor(
+                if (isError) ContextCompat.getColor(activity, R.color.error_red)
+                else ContextCompat.getColor(activity, R.color.text_primary)
+            )
+        }
+
+        fun launchVerifiedInstaller(apkFile: File) {
+            verifiedApkFile = apkFile
+            setButtonsEnabled(true)
+            helperRow.visibility = View.VISIBLE
+            when (updateManager.installApk(activity, apkFile)) {
+                UpdateManager.InstallResult.LAUNCHED -> {
+                    showStatus(activity.getString(R.string.update_installer_launched), isError = false)
+                    btnSaveDownloads.post { btnSaveDownloads.requestFocus() }
+                }
+                UpdateManager.InstallResult.FAILED -> {
+                    val msg = activity.getString(R.string.update_install_blocked)
+                    showStatus(msg, isError = true)
+                    onMessage(msg, true)
+                    btnSaveDownloads.post { btnSaveDownloads.requestFocus() }
+                }
+            }
         }
 
         btnLater.setOnClickListener {
             if (!isDownloading) dialog.dismiss()
         }
 
+        btnOpenSettings.setOnClickListener {
+            if (isDownloading) return@setOnClickListener
+            val opened = updateManager.openHiddenInstallSettings(activity)
+            if (opened) {
+                showStatus(activity.getString(R.string.update_settings_opened), isError = false)
+            } else {
+                val msg = activity.getString(R.string.update_settings_unavailable)
+                showStatus(msg, isError = true)
+                onMessage(msg, true)
+            }
+        }
+
+        btnSaveDownloads.setOnClickListener {
+            if (isDownloading) return@setOnClickListener
+            val apk = verifiedApkFile ?: return@setOnClickListener
+            onSaveToDownloadsRequested(apk) { msg, isErr ->
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    showStatus(msg, isError = isErr)
+                }
+                onMessage(msg, isErr)
+            }
+        }
+
         btnNow.setOnClickListener {
             if (isDownloading) return@setOnClickListener
+            val alreadyVerified = verifiedApkFile
+            if (alreadyVerified != null && alreadyVerified.exists()) {
+                launchVerifiedInstaller(alreadyVerified)
+                return@setOnClickListener
+            }
+
             isDownloading = true
-            btnNow.isEnabled = false
-            btnLater.isEnabled = false
-            btnNow.alpha = 0.5f
-            btnLater.alpha = 0.5f
+            setButtonsEnabled(false)
             pbDownload.visibility = View.VISIBLE
             pbDownload.progress = 0
             tvStatus.visibility = View.VISIBLE
@@ -706,47 +770,43 @@ object MenuDialogs {
                         UpdateManager.DownloadStatus.SUCCESS -> {
                             val apkFile = result.file
                             if (apkFile == null) {
-                                resetButtons(activity.getString(R.string.update_download_failed))
+                                setButtonsEnabled(true)
+                                showStatus(activity.getString(R.string.update_download_failed), isError = true)
+                                btnNow.requestFocus()
                                 return@post
                             }
-                            when (updateManager.installApk(activity, apkFile)) {
-                                UpdateManager.InstallResult.LAUNCHED -> {
-                                    dialog.dismiss()
-                                }
-                                UpdateManager.InstallResult.NEEDS_PERMISSION -> {
-                                    val msg = activity.getString(R.string.update_allow_install)
-                                    resetButtons(msg)
-                                    onMessage(msg, false)
-                                }
-                                UpdateManager.InstallResult.FAILED -> {
-                                    val msg = activity.getString(R.string.update_install_blocked)
-                                    resetButtons(msg)
-                                    onMessage(msg, true)
-                                }
-                            }
+                            launchVerifiedInstaller(apkFile)
                         }
                         UpdateManager.DownloadStatus.CHECKSUM_MISMATCH -> {
                             val msg = activity.getString(R.string.update_checksum_mismatch)
-                            resetButtons(msg)
+                            setButtonsEnabled(true)
+                            showStatus(msg, isError = true)
                             onMessage(msg, true)
+                            btnNow.requestFocus()
                         }
                         UpdateManager.DownloadStatus.INVALID_URL -> {
                             val msg = activity.getString(R.string.update_invalid_url)
-                            resetButtons(msg)
+                            setButtonsEnabled(true)
+                            showStatus(msg, isError = true)
                             onMessage(msg, true)
+                            btnNow.requestFocus()
                         }
                         UpdateManager.DownloadStatus.INVALID_APK -> {
-                            resetButtons(activity.getString(R.string.update_invalid_apk))
+                            setButtonsEnabled(true)
+                            showStatus(activity.getString(R.string.update_invalid_apk), isError = true)
+                            btnNow.requestFocus()
                         }
                         UpdateManager.DownloadStatus.NETWORK_ERROR -> {
-                            resetButtons(activity.getString(R.string.update_download_failed))
+                            setButtonsEnabled(true)
+                            showStatus(activity.getString(R.string.update_download_failed), isError = true)
+                            btnNow.requestFocus()
                         }
                     }
                 }
             }
         }
 
-        val widthPx = computeClampedWidthPx(activity, targetWidthDp = 500, maxFraction = 0.84f)
+        val widthPx = computeClampedWidthPx(activity, targetWidthDp = 520, maxFraction = 0.86f)
         dialog.setCancelable(true)
         dialog.setContentView(root)
         dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)

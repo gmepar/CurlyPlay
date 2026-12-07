@@ -1,8 +1,10 @@
 package com.mytv.hyundai
 
+import android.Manifest
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.audiofx.LoudnessEnhancer
@@ -11,6 +13,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -27,6 +30,7 @@ import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -221,6 +225,7 @@ class MainActivity : AppCompatActivity() {
     private var wasPausedByLifecycle: Boolean = false
     private var lastBackPressTime: Long = 0L
     private var suppressNextKeyUpCode: Int = KeyEvent.KEYCODE_UNKNOWN
+    private var pendingStoragePermissionAction: (() -> Unit)? = null
 
     private val numberBuffer = StringBuilder()
 
@@ -2947,6 +2952,11 @@ class MainActivity : AppCompatActivity() {
                     onClick = { checkAppUpdate(manual = true) }
                 ),
                 MenuDialogs.MenuOption(
+                    title = getString(R.string.settings_system_permission),
+                    iconRes = R.drawable.ic_settings,
+                    onClick = { openHiddenSystemSettings() }
+                ),
+                MenuDialogs.MenuOption(
                     title = getString(R.string.settings_credits),
                     iconRes = R.drawable.ic_info,
                     onClick = { MenuDialogs.showCreditsDialog(this, accentColor = currentAccentColor) }
@@ -3480,6 +3490,54 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun openHiddenSystemSettings() {
+        val opened = updateManager.openHiddenInstallSettings(this)
+        if (!opened) {
+            showBannerMessage(
+                message = getString(R.string.update_settings_unavailable),
+                isError = true,
+                autoHideMs = BANNER_HIDE_DELAY_MS
+            )
+        }
+    }
+
+    private fun requestStoragePermissionAndRun(onGranted: () -> Unit) {
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            onGranted()
+        } else {
+            pendingStoragePermissionAction = onGranted
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                REQ_WRITE_EXTERNAL_STORAGE
+            )
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_WRITE_EXTERNAL_STORAGE) {
+            val action = pendingStoragePermissionAction
+            pendingStoragePermissionAction = null
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                action?.invoke()
+            } else {
+                showBannerMessage(
+                    message = getString(R.string.update_storage_permission_needed),
+                    isError = true,
+                    autoHideMs = BANNER_HIDE_DELAY_MS
+                )
+            }
+        }
+    }
+
     private fun checkAppUpdate(manual: Boolean) {
         if (manual) {
             showBannerMessage(
@@ -3501,6 +3559,25 @@ class MainActivity : AppCompatActivity() {
                         executor = backgroundExecutor,
                         mainHandler = mainHandler,
                         accentColor = currentAccentColor,
+                        onSaveToDownloadsRequested = { cachedApk, callback ->
+                            requestStoragePermissionAndRun {
+                                backgroundExecutor.execute {
+                                    val exported = updateManager.exportVerifiedApkToDownloads(
+                                        this@MainActivity,
+                                        cachedApk
+                                    )
+                                    mainHandler.post {
+                                        if (isFinishing || isDestroyed) return@post
+                                        if (exported != null) {
+                                            callback(getString(R.string.update_saved_to_downloads), false)
+                                            updateManager.openDownloadsViewer(this@MainActivity)
+                                        } else {
+                                            callback(getString(R.string.update_save_failed), true)
+                                        }
+                                    }
+                                }
+                            }
+                        },
                         onMessage = { msg, isErr ->
                             showBannerMessage(msg, isErr, BANNER_HIDE_DELAY_MS)
                         }
@@ -4259,7 +4336,8 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PLAYLIST_URL =
             "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/channels.json"
-        private const val DEFAULT_USER_AGENT = "CurlyPlay/2.5.1 (Android TV; ExoPlayer)"
+        private const val DEFAULT_USER_AGENT = "CurlyPlay/2.5.2 (Android TV; ExoPlayer)"
+        private const val REQ_WRITE_EXTERNAL_STORAGE = 2001
 
         private const val HTTP_CONNECT_TIMEOUT_MS = 6_000
         private const val HTTP_READ_TIMEOUT_MS = 8_000
