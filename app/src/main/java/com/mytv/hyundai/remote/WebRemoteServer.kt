@@ -30,6 +30,8 @@ class WebRemoteServer(
 
     interface Controller {
         fun buildStateJson(): JSONObject
+        fun buildNowPlayingJson(): JSONObject
+        fun getAppIconPngBytes(): ByteArray?
         fun onRemoteCommand(action: String)
         fun onPlayChannelByUrl(url: String): Boolean
         fun onCastStreamUrl(url: String, title: String?): Boolean
@@ -72,6 +74,8 @@ class WebRemoteServer(
 
     @Volatile
     private var serverSocket: ServerSocket? = null
+    @Volatile
+    private var cachedIconPng: ByteArray? = null
     private var acceptThread: Thread? = null
     private var workerPool: ExecutorService? = null
 
@@ -306,6 +310,36 @@ class WebRemoteServer(
                 return
             }
 
+            // Public static PWA assets only (required by iOS Safari / Android Chrome Home Screen install)
+            if (method == "GET" && rawPath == "/manifest.json") {
+                writeResponse(
+                    output = output,
+                    status = 200,
+                    contentType = "application/manifest+json; charset=utf-8",
+                    body = PWA_MANIFEST_JSON.toByteArray(Charsets.UTF_8),
+                    cacheControl = "public, max-age=86400"
+                )
+                output.flush()
+                return
+            }
+
+            if (method == "GET" && rawPath == "/icon.png") {
+                val png = cachedIconPng ?: controller.getAppIconPngBytes()?.also { cachedIconPng = it }
+                if (png != null && png.isNotEmpty()) {
+                    writeResponse(
+                        output = output,
+                        status = 200,
+                        contentType = "image/png",
+                        body = png,
+                        cacheControl = "public, max-age=86400"
+                    )
+                } else {
+                    writeResponse(output, 404, "text/plain; charset=utf-8", "Not Found".toByteArray(Charsets.UTF_8))
+                }
+                output.flush()
+                return
+            }
+
             // Dedicated PIN -> Session Token exchange endpoint (unauthenticated entry)
             if (method == "POST" && rawPath == "/api/auth") {
                 val lockedSecs = getPinThrottleRemainingSeconds(clientIp)
@@ -363,6 +397,10 @@ class WebRemoteServer(
                 when {
                     method == "GET" && rawPath == "/api/state" -> {
                         val json = controller.buildStateJson().toString()
+                        writeResponse(output, 200, "application/json; charset=utf-8", json.toByteArray(Charsets.UTF_8))
+                    }
+                    method == "GET" && rawPath == "/api/now-playing" -> {
+                        val json = controller.buildNowPlayingJson().toString()
                         writeResponse(output, 200, "application/json; charset=utf-8", json.toByteArray(Charsets.UTF_8))
                     }
                     method == "GET" && rawPath == "/api/last-crash" -> {
@@ -592,7 +630,8 @@ class WebRemoteServer(
         status: Int,
         contentType: String,
         body: ByteArray,
-        extraHeaders: String = ""
+        extraHeaders: String = "",
+        cacheControl: String = "no-store"
     ) {
         val reason = when (status) {
             200 -> "OK"
@@ -610,7 +649,7 @@ class WebRemoteServer(
             append("Content-Length: ").append(body.size).append("\r\n")
             append("X-Content-Type-Options: nosniff\r\n")
             append("X-Frame-Options: DENY\r\n")
-            append("Cache-Control: no-store\r\n")
+            append("Cache-Control: ").append(cacheControl).append("\r\n")
             if (extraHeaders.isNotEmpty()) append(extraHeaders)
             append("Connection: close\r\n\r\n")
         }
@@ -731,29 +770,67 @@ class WebRemoteServer(
             return fallback
         }
 
+        private val PWA_MANIFEST_JSON = """
+{
+  "name": "CurlyPlay Remote",
+  "short_name": "CurlyPlay",
+  "display": "standalone",
+  "start_url": "/",
+  "theme_color": "#111115",
+  "background_color": "#111115",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
+        """.trimIndent()
+
         private val WEB_UI_HTML = """
 <!DOCTYPE html>
 <html lang="ka">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b0b0f">
+<meta name="theme-color" content="#111115">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CurlyPlay">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" type="image/png" href="/icon.png">
 <title>CurlyPlay პულტი</title>
 <style>
-:root{--bg:#0b0b0f;--card:rgba(20,20,27,.92);--card2:rgba(30,30,40,.9);--border:rgba(255,255,255,.12);--border-strong:rgba(255,255,255,.26);--accent:#fff;--text:#fff;--sub:#a6a6b0;--muted:#6e6e78;--red:#ff5252;--red-bg:rgba(255,82,82,.16)}
+:root{--bg:#111115;--card:rgba(20,20,27,.92);--card2:rgba(30,30,40,.9);--border:rgba(255,255,255,.12);--border-strong:rgba(255,255,255,.26);--accent:#fff;--text:#fff;--sub:#a6a6b0;--muted:#6e6e78;--red:#ff5252;--red-bg:rgba(255,82,82,.16)}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
-body{background:radial-gradient(circle at top,#171722 0%,#0b0b0f 58%);color:var(--text);min-height:100vh;padding:16px 14px 96px;max-width:560px;margin:0 auto}
+body{background:radial-gradient(circle at top,#191924 0%,#111115 58%);color:var(--text);min-height:100vh;padding:calc(16px + env(safe-area-inset-top)) 14px calc(96px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto}
 .hdr{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 14px}
 .brand-wrap{display:flex;align-items:center;gap:10px}
 .logo-mark{width:30px;height:30px;border-radius:9px;background:#1e1e26;border:1px solid var(--border-strong);display:flex;align-items:center;justify-content:center}
 .brand{font-size:19px;font-weight:700;letter-spacing:.2px}
 .badge{font-size:11px;font-weight:600;color:var(--sub);background:rgba(255,255,255,.08);border:1px solid var(--border);padding:4px 10px;border-radius:999px}
 .card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:16px;margin-bottom:12px}
-.now-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.now-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.now-lbl{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
 .live-pill{display:inline-flex;align-items:center;gap:6px;background:var(--red-bg);border:1px solid rgba(255,82,82,.35);color:var(--red);font-size:10px;font-weight:700;padding:3px 9px;border-radius:999px;letter-spacing:.5px}
 .live-dot{width:6px;height:6px;border-radius:50%;background:var(--red)}
+.now-title-row{display:flex;align-items:center;gap:8px}
+.now-num{font-size:11px;font-weight:700;color:var(--sub);background:rgba(255,255,255,.08);border:1px solid var(--border);padding:2px 8px;border-radius:999px;flex-shrink:0}
 .now-name{font-size:20px;font-weight:700;line-height:1.25;word-break:break-word}
-.now-cat{font-size:13px;color:var(--sub);margin-top:3px}
+.now-cat{font-size:12px;color:var(--sub);margin-top:3px}
+.now-epg{margin-top:10px;padding-top:10px;border-top:1px solid var(--border);display:none}
+.now-epg-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.now-epg-title{font-size:13px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.now-epg-time{font-size:11px;color:var(--sub);font-family:monospace;flex-shrink:0}
+.epg-track{height:3px;width:100%;background:rgba(255,255,255,.12);border-radius:999px;overflow:hidden;margin-top:7px}
+.epg-fill{height:100%;width:0%;background:#fff;border-radius:999px;transition:width .3s ease}
+.now-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.micro-pill{font-size:10px;font-weight:700;color:var(--sub);background:rgba(255,255,255,.08);border:1px solid var(--border);padding:3px 8px;border-radius:999px}
+.micro-pill.warn{color:#fbbf24;border-color:rgba(251,191,36,.35);background:rgba(251,191,36,.12)}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
 .btn{background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:15px;padding:15px 10px;font-size:13px;font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;transition:transform .12s cubic-bezier(.2,.8,.2,1),background .12s,border-color .12s;touch-action:manipulation}
 .btn:active{transform:scale(.95);background:rgba(255,255,255,.16);border-color:var(--accent)}
@@ -801,7 +878,7 @@ summary{font-size:14px;font-weight:600;cursor:pointer;color:var(--text);list-sty
 .form{margin-top:12px}
 .page{display:none}
 .page.active{display:block}
-.bnav{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);width:calc(100% - 28px);max-width:532px;background:rgba(18,18,24,.95);border:1px solid var(--border-strong);border-radius:999px;padding:6px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;box-shadow:0 12px 32px rgba(0,0,0,.55);z-index:20}
+.bnav{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:calc(100% - 28px);max-width:532px;background:rgba(18,18,24,.95);border:1px solid var(--border-strong);border-radius:999px;padding:6px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;box-shadow:0 12px 32px rgba(0,0,0,.55);z-index:20}
 .nav-btn{border:none;background:transparent;color:var(--sub);border-radius:999px;padding:10px 8px;font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;transition:background .15s,color .15s,transform .12s}
 .nav-btn.active{background:#fff;color:#111115}
 .nav-btn:active{transform:scale(.96)}
@@ -847,11 +924,25 @@ svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-l
   <div id="pageRemote" class="page active">
     <div class="card">
       <div class="now-top">
-        <span class="live-pill" id="liveBadge"><span class="live-dot"></span><span id="liveBadgeTxt">LIVE</span></span>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span class="live-pill" id="liveBadge"><span class="live-dot"></span><span id="liveBadgeTxt">LIVE</span></span>
+          <span class="now-lbl">ახლა გადის ტელევიზორზე</span>
+        </div>
         <span style="font-size:12px;color:var(--sub)" id="nowState">უყურებთ</span>
       </div>
-      <div class="now-name" id="nowName">—</div>
+      <div class="now-title-row">
+        <span class="now-num" id="nowNum" style="display:none"></span>
+        <div class="now-name" id="nowName">—</div>
+      </div>
       <div class="now-cat" id="nowCat"></div>
+      <div class="now-epg" id="nowEpgBox">
+        <div class="now-epg-row">
+          <div class="now-epg-title" id="nowEpgTitle"></div>
+          <div class="now-epg-time" id="nowEpgTime"></div>
+        </div>
+        <div class="epg-track"><div class="epg-fill" id="nowEpgBar"></div></div>
+      </div>
+      <div class="now-pills" id="nowPills" style="display:none"></div>
     </div>
 
     <div class="card">
@@ -1294,7 +1385,7 @@ async function addM3u(){
 }
 function renderCatVis(){
   const el=document.getElementById('catVisTabs');
-  el.innerHTML='';
+  el.textContent='';
   const hiddenSet=new Set(state.hiddenCategories||[]);
   (state.allCategories||state.categories||[]).forEach(cat=>{
     const isH=hiddenSet.has(cat);
@@ -1311,7 +1402,7 @@ function renderTabs(){
   const counts={ALL:state.channels.length,FAV:state.channels.filter(c=>favSet.has(c.url)).length};
   state.channels.forEach(c=>{counts[c.category]=(counts[c.category]||0)+1;});
   const cats=['ALL','FAV',...state.categories];
-  el.innerHTML='';
+  el.textContent='';
   cats.forEach(c=>{
     const b=document.createElement('button');
     b.className='tab'+(selectedCat===c?' active':'');
@@ -1325,7 +1416,7 @@ function renderTabs(){
 function renderChannels(){
   const q=document.getElementById('search').value.trim().toLowerCase();
   const el=document.getElementById('chList');
-  el.innerHTML='';
+  el.textContent='';
   const favSet=new Set(state.favorites||[]);
   const pinSet=new Set(state.pinnedUrls||[]);
   const hiddenSet=new Set(state.hiddenChannels||[]);
@@ -1373,6 +1464,65 @@ function renderChannels(){
     el.appendChild(row);
   });
 }
+function applyNowPlaying(np){
+  if(!np)return;
+  if(np.channelName)document.getElementById('nowName').textContent=np.channelName;
+  if(typeof np.category==='string')document.getElementById('nowCat').textContent=np.category;
+  const numEl=document.getElementById('nowNum');
+  if(numEl){
+    if(np.channelNumber&&np.channelNumber>0){numEl.textContent='#'+np.channelNumber;numEl.style.display='inline-block';}
+    else{numEl.style.display='none';}
+  }
+  const stMap={playing:'უყურებთ',paused:'პაუზა',buffering:'იტვირთება...'};
+  document.getElementById('nowState').textContent=stMap[np.playbackState]||'პაუზა';
+  document.getElementById('liveBadgeTxt').textContent=np.isCast?'CAST':'LIVE';
+
+  const epgBox=document.getElementById('nowEpgBox');
+  if(epgBox){
+    if(np.epgTitle){
+      document.getElementById('nowEpgTitle').textContent=np.epgTitle;
+      document.getElementById('nowEpgTime').textContent=(np.epgStart&&np.epgEnd)?(np.epgStart+'–'+np.epgEnd):'';
+      const pct=Math.max(0,Math.min(100,Number(np.epgProgress)||0));
+      document.getElementById('nowEpgBar').style.width=pct+'%';
+      epgBox.style.display='block';
+    }else{
+      epgBox.style.display='none';
+    }
+  }
+
+  const pillsBox=document.getElementById('nowPills');
+  if(pillsBox){
+    pillsBox.textContent='';
+    const pills=[];
+    if(np.muted)pills.push({text:'ხმა გათიშულია',warn:true});
+    if(np.audioBoostDb&&np.audioBoostDb>0)pills.push({text:'+'+np.audioBoostDb+' dB',warn:false});
+    if(np.source==='backup')pills.push({text:'სათადარიგო წყარო',warn:true});
+    if(np.audioOnly)pills.push({text:'მხოლოდ ხმა',warn:false});
+    if(pills.length){
+      pills.forEach(p=>{
+        const sp=document.createElement('span');
+        sp.className='micro-pill'+(p.warn?' warn':'');
+        sp.textContent=p.text;
+        pillsBox.appendChild(sp);
+      });
+      pillsBox.style.display='flex';
+    }else{
+      pillsBox.style.display='none';
+    }
+  }
+}
+async function pollNowPlaying(){
+  if(!authToken||document.visibilityState!=='visible')return;
+  if(document.getElementById('appBox').style.display!=='block')return;
+  try{
+    const np=await api('/api/now-playing');
+    applyNowPlaying(np);
+    if(np.channelUrl&&np.channelUrl!==state.currentUrl){
+      state.currentUrl=np.channelUrl;
+      if(!manageMode)renderChannels();
+    }
+  }catch(e){}
+}
 async function loadState(){
   const s=await api('/api/state');
   state=s;
@@ -1383,6 +1533,7 @@ async function loadState(){
   document.getElementById('liveBadgeTxt').textContent=s.isCast?'CAST':'LIVE';
   document.getElementById('hdrStatus').textContent=(s.channels?s.channels.length:0)+' არხი';
   renderTabs();if(manageMode)renderCatVis();renderChannels();
+  pollNowPlaying();
 }
 if(authToken){
   loadState().catch(e=>{
@@ -1392,7 +1543,12 @@ if(authToken){
 }else{
   showPin('');
 }
-setInterval(()=>{if(authToken&&document.getElementById('appBox').style.display==='block'&&!manageMode)loadState().catch(()=>{});},3500);
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'&&authToken&&document.getElementById('appBox').style.display==='block'){
+    pollNowPlaying();
+  }
+});
+setInterval(()=>{pollNowPlaying();},4000);
 </script>
 </body>
 </html>

@@ -22,6 +22,18 @@
         app:surface_type="surface_view"
         app:use_controller="false" />
 
+    <!-- Seamless Channel Switch Black Veil (hardware alpha over video, strictly below OSD/drawer/dialogs) -->
+    <View
+        android:id="@+id/vSwitchFadeVeil"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:background="@color/pure_black"
+        android:clickable="false"
+        android:focusable="false"
+        android:focusableInTouchMode="false"
+        android:visibility="gone" />
+
     <!-- Night Dimmer Overlay (above video, beneath menus/banners/dialogs) -->
     <View
         android:id="@+id/nightDimmerOverlay"
@@ -65,15 +77,23 @@
         android:focusable="false"
         android:visibility="gone" />
 
-    <ProgressBar
-        android:id="@+id/bufferingProgress"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
-        android:layout_gravity="center"
+    <!-- Ultra-Slim 2.5dp Accent-Tinted Top Progress Loader (connecting/buffering only) -->
+    <com.mytv.hyundai.ui.TopSlimLoaderView
+        android:id="@+id/topSlimLoader"
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:layout_gravity="top"
         android:focusable="false"
-        android:indeterminate="true"
-        android:indeterminateTint="@color/text_primary"
         android:visibility="gone" />
+
+    <!-- TV Overscan Safe-Area HUD Container (0% / 2% / 4% dynamic padding without restart) -->
+    <FrameLayout
+        android:id="@+id/hudOverscanContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:focusable="false">
 
     <!-- Ambient / Audio-Only Pure-Black Overlay -->
     <FrameLayout
@@ -655,6 +675,118 @@
                 android:textColor="@color/text_muted"
                 android:textSize="11sp" />
         </LinearLayout>
+    </LinearLayout>
+
+    <!-- Floating Non-Focusable Drawer EPG Preview Mini-Card (bottom-right, debounced 180ms) -->
+    <LinearLayout
+        android:id="@+id/drawerEpgPreviewCard"
+        android:layout_width="310dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="20dp"
+        android:layout_marginBottom="20dp"
+        android:background="@drawable/bg_banner"
+        android:clickable="false"
+        android:focusable="false"
+        android:focusableInTouchMode="false"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="14dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:focusable="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="7dp"
+                android:layout_height="7dp"
+                android:contentDescription="@null"
+                android:focusable="false"
+                android:src="@drawable/ic_live_dot" />
+
+            <TextView
+                android:id="@+id/tvPreviewEpgTime"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:focusable="false"
+                android:includeFontPadding="true"
+                android:maxLines="1"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp"
+                android:typeface="monospace" />
+
+            <TextView
+                android:id="@+id/tvPreviewEpgChannel"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:focusable="false"
+                android:gravity="end"
+                android:includeFontPadding="true"
+                android:maxLines="1"
+                android:textColor="@color/text_muted"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvPreviewEpgTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:ellipsize="end"
+            android:focusable="false"
+            android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="true"
+            android:maxLines="2"
+            android:textColor="@color/text_primary"
+            android:textSize="14sp" />
+
+        <ProgressBar
+            android:id="@+id/pbPreviewEpgProgress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_marginTop="7dp"
+            android:layout_marginBottom="7dp"
+            android:focusable="false"
+            android:max="100"
+            android:progress="0"
+            android:progressDrawable="@drawable/bg_progress_slim" />
+
+        <TextView
+            android:id="@+id/tvPreviewEpgDesc"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:focusable="false"
+            android:includeFontPadding="true"
+            android:lineSpacingMultiplier="1.15"
+            android:maxLines="2"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvPreviewEpgNext"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:ellipsize="end"
+            android:focusable="false"
+            android:includeFontPadding="true"
+            android:maxLines="1"
+            android:textColor="@color/text_muted"
+            android:textSize="11sp"
+            android:visibility="gone" />
     </LinearLayout>
 
     <!-- Floating Cinema Bottom Info Pill (OSD) -->
@@ -2219,6 +2351,8 @@
         android:textSize="30sp"
         android:typeface="monospace"
         android:visibility="gone" />
+
+    </FrameLayout>
 
     <!-- Full-screen 60fps Hardware-Accelerated Motion Design Splash Overlay -->
     <com.mytv.hyundai.ui.CurlyPlayIntroView

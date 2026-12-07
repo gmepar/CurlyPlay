@@ -7,9 +7,11 @@
 -keep class com.mytv.hyundai.BootReceiver { *; }
 -keep class com.mytv.hyundai.ui.CurlyPlayIntroView { *; }
 -keep class com.mytv.hyundai.ui.EqualizerIndicatorView { *; }
+-keep class com.mytv.hyundai.ui.TopSlimLoaderView { *; }
 -keep class com.mytv.hyundai.ui.TvFocusAnimator { *; }
 -keep class com.mytv.hyundai.ui.AccentTheme { *; }
 -keep class com.mytv.hyundai.ui.EpgGridAdapter { *; }
+-keep class com.mytv.hyundai.ui.ChannelScheduleAdapter { *; }
 -keep class com.mytv.hyundai.ui.OnNowAdapter { *; }
 -keep class com.mytv.hyundai.ui.GlobalSearchAdapter { *; }
 -keep class com.mytv.hyundai.ui.SafeLinearLayoutManager { *; }

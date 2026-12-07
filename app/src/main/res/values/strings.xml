@@ -122,6 +122,7 @@
     <string name="ctx_reorder_channel">რიგითობის შეცვლა (ზევით / ქვევით)</string>
     <string name="ctx_quick_controls">სწრაფი პანელი (Quick Controls)</string>
     <string name="ctx_epg_archive">გადაცემების პროგრამა / არქივი</string>
+    <string name="ctx_schedule_48h">სრული განრიგი (48 სთ)</string>
     <string name="ctx_hide_channel">არხის დამალვა</string>
     <string name="ctx_cancel">გაუქმება</string>
 
@@ -144,6 +145,9 @@
     <string name="settings_warm_filter">თბილი ფილტრი</string>
     <string name="settings_accent_color">აქცენტის ფერი</string>
     <string name="settings_text_size">ტექსტის ზომა</string>
+    <string name="settings_overscan">ეკრანის კიდეები (Overscan)</string>
+    <string name="settings_osd_duration">ბანერის დრო</string>
+    <string name="settings_ultra_minimal_banner">სუფთა ბანერი (მინიმალური)</string>
     <string name="settings_color_keys">პულტის ფერადი ღილაკები</string>
     <string name="settings_buffer_mode">ბუფერის პროფილი</string>
     <string name="settings_working_channels_only">მხოლოდ მუშა არხები</string>
@@ -208,6 +212,22 @@
 
     <!-- Memory Hygiene -->
     <string name="msg_cache_cleared">ქეში გასუფთავდა: გათავისუფლდა %1$s</string>
+
+    <!-- TV Overscan & OSD Duration -->
+    <string name="overscan_0">0% (ნაგულისხმევი)</string>
+    <string name="overscan_2">2%</string>
+    <string name="overscan_4">4%</string>
+    <string name="osd_duration_2s">2 წმ</string>
+    <string name="osd_duration_4s">4 წმ</string>
+    <string name="osd_duration_6s">6 წმ</string>
+
+    <!-- Channel 48-Hour Schedule -->
+    <string name="btn_schedule_48h">განრიგი (48 სთ)</string>
+    <string name="schedule_48h_title">სრული განრიგი (48 საათი)</string>
+    <string name="schedule_today">დღეს</string>
+    <string name="schedule_tomorrow">ხვალ</string>
+    <string name="schedule_48h_empty">ამ არხისთვის 48-საათიანი განრიგი ვერ მოიძებნა</string>
+    <string name="schedule_48h_hint">OK — დეტალები   |   CH+/CH- — 10 არხით გადახტომა   |   BACK — დახურვა</string>
 
     <string name="text_size_standard">სტანდარტული</string>
     <string name="text_size_large">დიდი</string>

@@ -40,7 +40,7 @@ class EpgManager {
         val nowMs = System.currentTimeMillis()
         val pastHours = maxPastHours.coerceIn(1, 72)
         val windowStartMs = nowMs - pastHours * ONE_HOUR_MS
-        val windowEndMs = nowMs + TWELVE_HOURS_MS
+        val windowEndMs = nowMs + FORTY_EIGHT_HOURS_MS
 
         val collected = HashMap<String, MutableList<EpgProgram>>()
 
@@ -100,6 +100,73 @@ class EpgManager {
         val program: EpgProgram,
         val isLive: Boolean
     )
+
+    data class ScheduleEntry(
+        val isHeader: Boolean,
+        val headerTitle: String = "",
+        val program: EpgProgram? = null,
+        val isLive: Boolean = false
+    )
+
+    fun getChannelSchedule48h(
+        epgId: String?,
+        todayLabel: String = "დღეს",
+        tomorrowLabel: String = "ხვალ",
+        nowMs: Long = System.currentTimeMillis()
+    ): List<ScheduleEntry> {
+        val programs = getProgramsForChannel(epgId)
+        if (programs.isEmpty()) return emptyList()
+
+        val cal = Calendar.getInstance()
+        cal.timeInMillis = nowMs
+        cal.set(Calendar.HOUR_OF_DAY, 0)
+        cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        val startOfToday = cal.timeInMillis
+        cal.add(Calendar.DAY_OF_YEAR, 1)
+        val startOfTomorrow = cal.timeInMillis
+        cal.add(Calendar.DAY_OF_YEAR, 1)
+        val endOfTomorrow = cal.timeInMillis
+
+        val todayList = ArrayList<EpgProgram>()
+        val tomorrowList = ArrayList<EpgProgram>()
+        for (p in programs) {
+            if (p.endMs <= startOfToday || p.startMs >= endOfTomorrow) continue
+            if (p.startMs < startOfTomorrow) {
+                todayList.add(p)
+            } else {
+                tomorrowList.add(p)
+            }
+        }
+
+        val entries = ArrayList<ScheduleEntry>(todayList.size + tomorrowList.size + 2)
+        if (todayList.isNotEmpty()) {
+            entries.add(ScheduleEntry(isHeader = true, headerTitle = todayLabel))
+            for (p in todayList) {
+                entries.add(
+                    ScheduleEntry(
+                        isHeader = false,
+                        program = p,
+                        isLive = p.startMs <= nowMs && p.endMs > nowMs
+                    )
+                )
+            }
+        }
+        if (tomorrowList.isNotEmpty()) {
+            entries.add(ScheduleEntry(isHeader = true, headerTitle = tomorrowLabel))
+            for (p in tomorrowList) {
+                entries.add(
+                    ScheduleEntry(
+                        isHeader = false,
+                        program = p,
+                        isLive = p.startMs <= nowMs && p.endMs > nowMs
+                    )
+                )
+            }
+        }
+        return entries
+    }
 
     fun getLivePrograms(
         channels: List<Channel>,
@@ -384,7 +451,7 @@ class EpgManager {
         private const val STREAM_BUFFER_BYTES = 16 * 1024
         private const val MAX_EPG_STREAM_BYTES = 25L * 1024L * 1024L
         private const val ONE_HOUR_MS = 60L * 60L * 1000L
-        private const val TWELVE_HOURS_MS = 12L * 60L * 60L * 1000L
+        private const val FORTY_EIGHT_HOURS_MS = 48L * 60L * 60L * 1000L
         private const val MAX_DESC_CHARS = 260
         private const val MAX_CATEGORY_CHARS = 48
     }

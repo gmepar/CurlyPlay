@@ -5,6 +5,8 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -76,9 +78,11 @@ import com.mytv.hyundai.ui.EqualizerIndicatorView
 import com.mytv.hyundai.ui.KeyInputHandler
 import com.mytv.hyundai.ui.MenuDialogs
 import com.mytv.hyundai.ui.SafeLinearLayoutManager
+import com.mytv.hyundai.ui.TopSlimLoaderView
 import com.mytv.hyundai.ui.TvFocusAnimator
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -89,11 +93,13 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
 
     private lateinit var playerView: PlayerView
+    private lateinit var vSwitchFadeVeil: View
     private lateinit var nightDimmerOverlay: View
     private lateinit var warmFilterOverlay: View
     private lateinit var drawerScrim: View
     private lateinit var bottomScrim: View
-    private lateinit var bufferingProgress: ProgressBar
+    private lateinit var topSlimLoader: TopSlimLoaderView
+    private lateinit var hudOverscanContainer: FrameLayout
     private lateinit var ambientOverlay: FrameLayout
     private lateinit var ambientContent: LinearLayout
     private lateinit var tvAmbientClock: TextView
@@ -118,6 +124,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvCategoryCountPill: TextView
     private lateinit var tvReorderBanner: TextView
     private lateinit var tvEmptyChannels: TextView
+    private lateinit var drawerEpgPreviewCard: LinearLayout
+    private lateinit var tvPreviewEpgTime: TextView
+    private lateinit var tvPreviewEpgChannel: TextView
+    private lateinit var tvPreviewEpgTitle: TextView
+    private lateinit var pbPreviewEpgProgress: ProgressBar
+    private lateinit var tvPreviewEpgDesc: TextView
+    private lateinit var tvPreviewEpgNext: TextView
 
     private lateinit var channelBanner: LinearLayout
     private lateinit var bannerChannelHeader: LinearLayout
@@ -241,6 +254,10 @@ class MainActivity : AppCompatActivity() {
     private var isCastMode: Boolean = false
     @Volatile
     private var isPlayerPlayingSnapshot: Boolean = false
+    @Volatile
+    private var playbackStateSnapshot: String = "paused"
+    @Volatile
+    private var isUsingBackupSnapshot: Boolean = false
     private var isCurrentPlaybackVod: Boolean = false
     private var pendingVodResumeUrl: String? = null
     private var pendingVodResumePositionMs: Long = 0L
@@ -360,13 +377,16 @@ class MainActivity : AppCompatActivity() {
         dismissIntroOverlay(force = true)
     }
 
+    private val switchFadeFallbackRunnable = Runnable {
+        dissolveSwitchFadeVeil()
+    }
+
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
             when (playbackState) {
                 Player.STATE_BUFFERING -> {
-                    if (!isIntroVisible) {
-                        bufferingProgress.visibility = View.VISIBLE
-                    }
+                    playbackStateSnapshot = "buffering"
+                    setTopLoaderActive(true)
                     updateKeepScreenOn(true)
                     failoverManager.onBufferingStarted(
                         isPlayWhenReady = exoPlayer?.playWhenReady == true && !wasPausedByLifecycle && !networkWatchdog.isOffline(),
@@ -378,7 +398,8 @@ class MainActivity : AppCompatActivity() {
                 Player.STATE_READY -> {
                     failoverManager.cancelBufferingMonitor()
                     cancelStallWatchdog()
-                    bufferingProgress.visibility = View.GONE
+                    setTopLoaderActive(false)
+                    dissolveSwitchFadeVeil()
                     retryCount = 0
                     isRetryPending = false
                     stallReconnectAttempted = false
@@ -405,7 +426,9 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                     }
-                    isPlayerPlayingSnapshot = exoPlayer?.isPlaying == true
+                    val playingNow = exoPlayer?.isPlaying == true
+                    isPlayerPlayingSnapshot = playingNow
+                    playbackStateSnapshot = if (playingNow) "playing" else "paused"
                     updateKeepScreenOn(exoPlayer?.playWhenReady == true)
                     updateBackupSourcePill()
                     markIntroContentReady()
@@ -413,10 +436,12 @@ class MainActivity : AppCompatActivity() {
                 }
                 Player.STATE_ENDED -> {
                     isPlayerPlayingSnapshot = false
+                    playbackStateSnapshot = "paused"
                     failoverManager.cancelBufferingMonitor()
                     cancelStallWatchdog()
                     saveActiveVodProgressIfNeeded(forceCompletedCheck = true)
-                    bufferingProgress.visibility = View.GONE
+                    setTopLoaderActive(false)
+                    dissolveSwitchFadeVeil()
                     updateKeepScreenOn(false)
                     if (isArchiveMode) {
                         returnToLive()
@@ -424,23 +449,34 @@ class MainActivity : AppCompatActivity() {
                 }
                 Player.STATE_IDLE -> {
                     isPlayerPlayingSnapshot = false
+                    playbackStateSnapshot = "paused"
                     failoverManager.cancelBufferingMonitor()
                     cancelStallWatchdog()
                     if (!isRetryPending) {
-                        bufferingProgress.visibility = View.GONE
+                        setTopLoaderActive(false)
                     }
+                    dissolveSwitchFadeVeil()
                     updateKeepScreenOn(false)
                 }
             }
         }
 
         override fun onRenderedFirstFrame() {
+            dissolveSwitchFadeVeil()
             markIntroContentReady()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             isPlayerPlayingSnapshot = isPlaying
             val buffering = exoPlayer?.playbackState == Player.STATE_BUFFERING
+            playbackStateSnapshot = when {
+                isPlaying -> "playing"
+                buffering -> "buffering"
+                else -> "paused"
+            }
+            if (isPlaying) {
+                setTopLoaderActive(false)
+            }
             updateKeepScreenOn(isPlaying || buffering)
             if (isDvrVisible) {
                 updateDvrUi()
@@ -539,6 +575,72 @@ class MainActivity : AppCompatActivity() {
             root.put("hiddenChannels", JSONArray(preferencesManager.getHiddenChannelUrls().toList()))
             root.put("hiddenCategories", JSONArray(preferencesManager.getHiddenCategories().toList()))
             return root
+        }
+
+        override fun buildNowPlayingJson(): JSONObject {
+            val root = JSONObject()
+            val cur = currentChannel
+            val snapshotList = visibleChannels
+            val channelNum = if (cur != null && !isCastMode) {
+                val idx = snapshotList.indexOfFirst { it.url == cur.url }
+                if (idx >= 0) idx + 1 else 0
+            } else {
+                0
+            }
+
+            root.put("channelName", cur?.name.orEmpty())
+            root.put("channelUrl", cur?.url.orEmpty())
+            root.put("channelNumber", channelNum)
+            root.put("category", cur?.category.orEmpty())
+            root.put("playbackState", playbackStateSnapshot)
+            root.put("isCast", isCastMode)
+            root.put("audioOnly", isAmbientMode)
+            root.put("source", if (isUsingBackupSnapshot) "backup" else "primary")
+            root.put("audioBoostDb", preferencesManager.getEffectiveAudioBoostDb(cur?.url))
+
+            val isMuted = try {
+                audioManager.isStreamMute(AudioManager.STREAM_MUSIC) ||
+                    audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
+            } catch (_: Exception) {
+                false
+            }
+            root.put("muted", isMuted)
+
+            val nowMs = System.currentTimeMillis()
+            val currentProg = epgManager.getCurrentAndNext(cur?.epgId, nowMs).first
+            if (currentProg != null) {
+                val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+                val dur = (currentProg.endMs - currentProg.startMs).coerceAtLeast(1L)
+                val elapsed = (nowMs - currentProg.startMs).coerceIn(0L, dur)
+                val progressPct = ((elapsed * 100L) / dur).toInt()
+                root.put("epgTitle", currentProg.title)
+                root.put("epgStart", fmt.format(Date(currentProg.startMs)))
+                root.put("epgEnd", fmt.format(Date(currentProg.endMs)))
+                root.put("epgProgress", progressPct)
+            } else {
+                root.put("epgTitle", "")
+                root.put("epgStart", "")
+                root.put("epgEnd", "")
+                root.put("epgProgress", 0)
+            }
+            return root
+        }
+
+        override fun getAppIconPngBytes(): ByteArray? {
+            return try {
+                val drawable = ContextCompat.getDrawable(this@MainActivity, R.mipmap.ic_launcher) ?: return null
+                val size = 192
+                val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bmp)
+                drawable.setBounds(0, 0, size, size)
+                drawable.draw(canvas)
+                val out = ByteArrayOutputStream()
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                bmp.recycle()
+                out.toByteArray()
+            } catch (_: Throwable) {
+                null
+            }
         }
 
         override fun onRemoteCommand(action: String) {
@@ -667,7 +769,7 @@ class MainActivity : AppCompatActivity() {
                     showBannerMessage(
                         message = "+ ${channel.name}",
                         isError = false,
-                        autoHideMs = BANNER_HIDE_DELAY_MS
+                        autoHideMs = bannerAutoHideMs()
                     )
                 }
             }
@@ -739,6 +841,7 @@ class MainActivity : AppCompatActivity() {
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
                 applyAccentTheme()
+                applyOverscanMargins()
                 applyTextSizeScale(preferencesManager.isLargeTextEnabled())
                 applyNightDimmer(preferencesManager.getNightDimmerPercent())
                 applyWarmFilter(preferencesManager.getWarmFilterMode())
@@ -755,7 +858,7 @@ class MainActivity : AppCompatActivity() {
                 showBannerMessage(
                     message = getString(R.string.msg_backup_restored),
                     isError = false,
-                    autoHideMs = BANNER_HIDE_DELAY_MS
+                    autoHideMs = bannerAutoHideMs()
                 )
             }
             return true
@@ -840,6 +943,7 @@ class MainActivity : AppCompatActivity() {
         setupDvrControls()
         setupBackHandling()
         hideSystemBars()
+        applyOverscanMargins()
         applyAccentTheme()
         applyTextSizeScale(preferencesManager.isLargeTextEnabled())
         applyNightDimmer(preferencesManager.getNightDimmerPercent())
@@ -903,6 +1007,9 @@ class MainActivity : AppCompatActivity() {
         releaseIntroSound()
         isRetryPending = false
         isPlayerPlayingSnapshot = false
+        playbackStateSnapshot = "paused"
+        setTopLoaderActive(false)
+        dissolveSwitchFadeVeil(immediate = true)
         exoPlayer?.let { player ->
             player.playWhenReady = false
             player.pause()
@@ -955,11 +1062,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun bindViews() {
         playerView = findViewById(R.id.playerView)
+        vSwitchFadeVeil = findViewById(R.id.vSwitchFadeVeil)
         nightDimmerOverlay = findViewById(R.id.nightDimmerOverlay)
         warmFilterOverlay = findViewById(R.id.warmFilterOverlay)
         drawerScrim = findViewById(R.id.drawerScrim)
         bottomScrim = findViewById(R.id.bottomScrim)
-        bufferingProgress = findViewById(R.id.bufferingProgress)
+        topSlimLoader = findViewById(R.id.topSlimLoader)
+        hudOverscanContainer = findViewById(R.id.hudOverscanContainer)
         ambientOverlay = findViewById(R.id.ambientOverlay)
         ambientContent = findViewById(R.id.ambientContent)
         tvAmbientClock = findViewById(R.id.tvAmbientClock)
@@ -984,6 +1093,13 @@ class MainActivity : AppCompatActivity() {
         tvCategoryCountPill = findViewById(R.id.tvCategoryCountPill)
         tvReorderBanner = findViewById(R.id.tvReorderBanner)
         tvEmptyChannels = findViewById(R.id.tvEmptyChannels)
+        drawerEpgPreviewCard = findViewById(R.id.drawerEpgPreviewCard)
+        tvPreviewEpgTime = findViewById(R.id.tvPreviewEpgTime)
+        tvPreviewEpgChannel = findViewById(R.id.tvPreviewEpgChannel)
+        tvPreviewEpgTitle = findViewById(R.id.tvPreviewEpgTitle)
+        pbPreviewEpgProgress = findViewById(R.id.pbPreviewEpgProgress)
+        tvPreviewEpgDesc = findViewById(R.id.tvPreviewEpgDesc)
+        tvPreviewEpgNext = findViewById(R.id.tvPreviewEpgNext)
 
         channelBanner = findViewById(R.id.channelBanner)
         bannerChannelHeader = findViewById(R.id.bannerChannelHeader)
@@ -1128,8 +1244,9 @@ class MainActivity : AppCompatActivity() {
                     showChannelContextMenu(channel, position)
                 }
             },
-            onChannelFocused = { _, pos ->
+            onChannelFocused = { ch, pos ->
                 drawerController.smoothCenterRecyclerViewChild(rvChannels, pos)
+                drawerController.scheduleEpgPreview(ch)
             }
         )
 
@@ -1153,6 +1270,7 @@ class MainActivity : AppCompatActivity() {
             preferencesManager = preferencesManager,
             vodResumeManager = vodResumeManager,
             healthStatusManager = healthStatusManager,
+            epgManager = epgManager,
             drawerContainer = drawerContainer,
             drawerScrim = drawerScrim,
             rvCategories = rvCategories,
@@ -1164,6 +1282,13 @@ class MainActivity : AppCompatActivity() {
             tvReorderBanner = tvReorderBanner,
             btnDrawerRefresh = btnDrawerRefresh,
             btnDrawerSettings = btnDrawerSettings,
+            drawerEpgPreviewCard = drawerEpgPreviewCard,
+            tvPreviewEpgTime = tvPreviewEpgTime,
+            tvPreviewEpgChannel = tvPreviewEpgChannel,
+            tvPreviewEpgTitle = tvPreviewEpgTitle,
+            pbPreviewEpgProgress = pbPreviewEpgProgress,
+            tvPreviewEpgDesc = tvPreviewEpgDesc,
+            tvPreviewEpgNext = tvPreviewEpgNext,
             categoryAdapter = categoryAdapter,
             channelAdapter = channelAdapter,
             callbacks = object : DrawerController.Callbacks {
@@ -1244,6 +1369,7 @@ class MainActivity : AppCompatActivity() {
                 override fun onDrawerDpadLeft(): Boolean = drawerController.handleDrawerDpadLeft()
                 override fun onDrawerDpadUp(): Boolean = drawerController.handleDrawerDpadUp()
                 override fun onDrawerDpadDown(): Boolean = drawerController.handleDrawerDpadDown()
+                override fun onDrawerPageJump(delta: Int): Boolean = drawerController.pageJumpChannels(delta)
                 override fun onSwitchChannel(delta: Int) = switchChannel(delta = delta, immediate = false)
                 override fun onTuneChannelNumber(channelNumber: Int) = tuneToChannelNumber(channelNumber)
                 override fun onPromptBackExitAgain(windowMs: Long) {
@@ -1551,6 +1677,10 @@ class MainActivity : AppCompatActivity() {
         categoryAdapter.setAccentColor(accent)
         channelAdapter.setAccentColor(accent)
         eqAmbientWave.setBarColor(accent)
+        topSlimLoader.setAccentColor(accent)
+        if (::drawerController.isInitialized) {
+            drawerController.setAccentColor(accent)
+        }
 
         btnDrawerRefresh.background = AccentTheme.createFocusItemDrawable(this, accent, 14f, isChip = false)
         btnDrawerSettings.background = AccentTheme.createFocusItemDrawable(this, accent, 14f, isChip = false)
@@ -1681,7 +1811,7 @@ class MainActivity : AppCompatActivity() {
         introOverlay.scaleX = 1f
         introOverlay.scaleY = 1f
         introOverlay.visibility = View.VISIBLE
-        bufferingProgress.visibility = View.GONE
+        setTopLoaderActive(false)
 
         introOverlay.startAnimation {
             introCoreFinished = true
@@ -1743,7 +1873,7 @@ class MainActivity : AppCompatActivity() {
                     pillNetworkOffline.visibility = if (networkWatchdog.isOffline()) View.VISIBLE else View.GONE
                     updateBackupSourcePill()
                     if (currentChannel != null && !isDrawerOpen && !isAmbientMode) {
-                        showChannelInfoBanner(errorMessage = null, autoHideMs = BANNER_HIDE_DELAY_MS)
+                        showChannelInfoBanner(errorMessage = null, autoHideMs = bannerAutoHideMs())
                     }
                 }
             })
@@ -1762,8 +1892,62 @@ class MainActivity : AppCompatActivity() {
         introMediaPlayer = null
     }
 
+    private fun applyOverscanMargins() {
+        val pct = preferencesManager.getOverscanPercent()
+        val dm = resources.displayMetrics
+        val padX = (dm.widthPixels * pct / 100f).toInt()
+        val padY = (dm.heightPixels * pct / 100f).toInt()
+        hudOverscanContainer.setPadding(padX, padY, padX, padY)
+    }
+
+    private fun bannerAutoHideMs(): Long = preferencesManager.getOsdDurationMs()
+
+    private fun setTopLoaderActive(active: Boolean) {
+        if (active && !isIntroVisible && !isAmbientMode) {
+            topSlimLoader.startLoading()
+        } else {
+            topSlimLoader.stopLoading()
+        }
+    }
+
+    private fun showSwitchFadeVeil() {
+        if (isIntroVisible || isAmbientMode) return
+        mainHandler.removeCallbacks(switchFadeFallbackRunnable)
+        vSwitchFadeVeil.animate().cancel()
+        if (vSwitchFadeVeil.visibility != View.VISIBLE) {
+            vSwitchFadeVeil.alpha = 0f
+            vSwitchFadeVeil.visibility = View.VISIBLE
+        }
+        vSwitchFadeVeil.animate()
+            .alpha(SWITCH_VEIL_ALPHA)
+            .setDuration(SWITCH_VEIL_FADE_IN_MS)
+            .setListener(null)
+            .start()
+        mainHandler.postDelayed(switchFadeFallbackRunnable, SWITCH_VEIL_FALLBACK_MS)
+    }
+
+    private fun dissolveSwitchFadeVeil(immediate: Boolean = false) {
+        mainHandler.removeCallbacks(switchFadeFallbackRunnable)
+        vSwitchFadeVeil.animate().cancel()
+        if (vSwitchFadeVeil.visibility != View.VISIBLE) return
+        if (immediate) {
+            vSwitchFadeVeil.alpha = 0f
+            vSwitchFadeVeil.visibility = View.GONE
+            return
+        }
+        vSwitchFadeVeil.animate()
+            .alpha(0f)
+            .setDuration(SWITCH_VEIL_FADE_OUT_MS)
+            .setListener(null)
+            .withEndAction { vSwitchFadeVeil.visibility = View.GONE }
+            .start()
+    }
+
     private fun releasePlayer() {
         isPlayerPlayingSnapshot = false
+        playbackStateSnapshot = "paused"
+        setTopLoaderActive(false)
+        dissolveSwitchFadeVeil(immediate = true)
         releaseAudioBoost()
         nightAudioController.release()
         exoPlayer?.removeListener(playerListener)
@@ -1875,6 +2059,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateBackupSourcePill() {
+        isUsingBackupSnapshot = failoverManager.isUsingBackup && !isCastMode && !isArchiveMode
         val show = failoverManager.isUsingBackup &&
             !isIntroVisible &&
             !isAmbientMode &&
@@ -2025,7 +2210,7 @@ class MainActivity : AppCompatActivity() {
         ambientContent.translationX = 0f
         ambientContent.translationY = 0f
         updateBackupSourcePill()
-        showChannelInfoBanner(errorMessage = null, autoHideMs = BANNER_HIDE_DELAY_MS)
+        showChannelInfoBanner(errorMessage = null, autoHideMs = bannerAutoHideMs())
         return true
     }
 
@@ -2534,10 +2719,10 @@ class MainActivity : AppCompatActivity() {
             showBannerMessage(
                 message = getString(R.string.msg_refreshing),
                 isError = false,
-                autoHideMs = BANNER_HIDE_DELAY_MS
+                autoHideMs = bannerAutoHideMs()
             )
         } else if (!isIntroVisible) {
-            bufferingProgress.visibility = View.VISIBLE
+            setTopLoaderActive(true)
         }
 
         val requestUrl = "$PLAYLIST_URL?t=${System.currentTimeMillis()}"
@@ -2581,7 +2766,7 @@ class MainActivity : AppCompatActivity() {
                 showBannerMessage(
                     message = getString(R.string.msg_refresh_success, visibleChannels.size),
                     isError = false,
-                    autoHideMs = BANNER_HIDE_DELAY_MS
+                    autoHideMs = bannerAutoHideMs()
                 )
             } else {
                 startInitialPlayback()
@@ -2599,7 +2784,7 @@ class MainActivity : AppCompatActivity() {
                 showBannerMessage(
                     message = getString(R.string.msg_refresh_failed),
                     isError = true,
-                    autoHideMs = BANNER_HIDE_DELAY_MS
+                    autoHideMs = bannerAutoHideMs()
                 )
             } else {
                 startInitialPlayback()
@@ -2642,7 +2827,7 @@ class MainActivity : AppCompatActivity() {
     private fun startInitialPlayback() {
         val list = visibleChannels.ifEmpty { rawAllChannels }
         if (list.isEmpty()) {
-            bufferingProgress.visibility = View.GONE
+            setTopLoaderActive(false)
             markIntroContentReady()
             return
         }
@@ -2701,6 +2886,7 @@ class MainActivity : AppCompatActivity() {
             updateAmbientMetadata()
         }
 
+        showSwitchFadeVeil()
         prepareAndPlay(channel, 0)
 
         if (showBanner && !isAmbientMode && !isIntroVisible) {
@@ -2709,10 +2895,10 @@ class MainActivity : AppCompatActivity() {
                 showBannerMessage(
                     message = getString(R.string.msg_audio_hint),
                     isError = false,
-                    autoHideMs = BANNER_HIDE_DELAY_MS
+                    autoHideMs = bannerAutoHideMs()
                 )
             } else {
-                showChannelInfoBanner(errorMessage = null, autoHideMs = BANNER_HIDE_DELAY_MS)
+                showChannelInfoBanner(errorMessage = null, autoHideMs = bannerAutoHideMs())
             }
         }
     }
@@ -2751,12 +2937,13 @@ class MainActivity : AppCompatActivity() {
         applyTrackParameters(clearAudioOverride = true)
         applyAspectRatioMode(preferencesManager.getEffectiveAspectRatioMode(tempChannel.url))
         applyChannelAudioSettings(tempChannel.url)
+        showSwitchFadeVeil()
         prepareUrl(tempChannel, url)
 
         showBannerMessage(
             message = getString(R.string.msg_cast_playing, displayTitle),
             isError = false,
-            autoHideMs = BANNER_HIDE_DELAY_MS
+            autoHideMs = bannerAutoHideMs()
         )
     }
 
@@ -2779,11 +2966,12 @@ class MainActivity : AppCompatActivity() {
         applyTrackParameters(clearAudioOverride = true)
         applyAspectRatioMode(preferencesManager.getEffectiveAspectRatioMode(channel.url))
         applyChannelAudioSettings(channel.url)
+        showSwitchFadeVeil()
         prepareUrl(channel, archiveUrl)
         showBannerMessage(
             message = getString(R.string.msg_archive_playing, programTitle),
             isError = false,
-            autoHideMs = BANNER_HIDE_DELAY_MS
+            autoHideMs = bannerAutoHideMs()
         )
     }
 
@@ -2813,9 +3001,8 @@ class MainActivity : AppCompatActivity() {
             vodResumeAppliedForUrl = null
         }
         cancelStallWatchdog()
-        if (!isIntroVisible) {
-            bufferingProgress.visibility = View.VISIBLE
-        }
+        playbackStateSnapshot = "buffering"
+        setTopLoaderActive(true)
         updateKeepScreenOn(true)
 
         try {
@@ -2874,7 +3061,8 @@ class MainActivity : AppCompatActivity() {
         if (isFinishing || isDestroyed || wasPausedByLifecycle) return
         val channel = currentChannel
         if (channel == null) {
-            bufferingProgress.visibility = View.GONE
+            setTopLoaderActive(false)
+            dissolveSwitchFadeVeil()
             return
         }
 
@@ -2883,7 +3071,9 @@ class MainActivity : AppCompatActivity() {
 
         if (networkWatchdog.isOffline()) {
             isRetryPending = false
-            bufferingProgress.visibility = View.GONE
+            playbackStateSnapshot = "paused"
+            setTopLoaderActive(false)
+            dissolveSwitchFadeVeil()
             return
         }
 
@@ -2896,7 +3086,7 @@ class MainActivity : AppCompatActivity() {
             showBannerMessage(
                 message = getString(R.string.msg_playback_error),
                 isError = true,
-                autoHideMs = BANNER_HIDE_DELAY_MS
+                autoHideMs = bannerAutoHideMs()
             )
             return
         }
@@ -2909,14 +3099,17 @@ class MainActivity : AppCompatActivity() {
         if (retryCount < MAX_RETRIES) {
             retryCount++
             isRetryPending = true
-            bufferingProgress.visibility = View.VISIBLE
+            playbackStateSnapshot = "buffering"
+            setTopLoaderActive(true)
             mainHandler.postDelayed(retryPlaybackRunnable, RETRY_DELAY_MS)
             return
         }
 
         isRetryPending = false
         hasTerminalPlaybackError = true
-        bufferingProgress.visibility = View.GONE
+        playbackStateSnapshot = "paused"
+        setTopLoaderActive(false)
+        dissolveSwitchFadeVeil()
         updateKeepScreenOn(false)
         markIntroContentReady()
         showChannelInfoBanner(
@@ -3027,6 +3220,11 @@ class MainActivity : AppCompatActivity() {
                     }
                 ),
                 MenuDialogs.MenuOption(
+                    title = getString(R.string.ctx_schedule_48h),
+                    iconRes = R.drawable.ic_guide,
+                    onClick = { openChannelScheduleDialog(channel) }
+                ),
+                MenuDialogs.MenuOption(
                     title = getString(R.string.ctx_epg_archive),
                     iconRes = R.drawable.ic_archive,
                     onClick = { openEpgArchiveDialog(channel) }
@@ -3129,6 +3327,31 @@ class MainActivity : AppCompatActivity() {
                 playChannel(channel, recordPrevious = true, showBanner = true)
             },
             onChannelArchive = { channel ->
+                openEpgArchiveDialog(channel)
+            },
+            onChannelSchedule = { channel ->
+                openChannelScheduleDialog(channel)
+            }
+        )
+    }
+
+    private fun openChannelScheduleDialog(channel: Channel) {
+        MenuDialogs.showChannelScheduleDialog(
+            activity = this,
+            channel = channel,
+            epgManager = epgManager,
+            logoLoader = logoLoader,
+            accentColor = currentAccentColor,
+            largeText = preferencesManager.isLargeTextEnabled(),
+            onTuneChannel = {
+                drawerController.activeCategoryKey = DrawerController.KEY_ALL
+                drawerController.currentPlaybackList = visibleChannels
+                closeDrawer()
+                hideDvrOverlay()
+                hideAvSyncOverlay()
+                playChannel(channel, recordPrevious = true, showBanner = true)
+            },
+            onOpenArchive = {
                 openEpgArchiveDialog(channel)
             }
         )
@@ -3512,6 +3735,38 @@ class MainActivity : AppCompatActivity() {
         )
         options.add(
             MenuDialogs.MenuOption(
+                title = getString(R.string.settings_overscan),
+                value = overscanLabel(preferencesManager.getOverscanPercent()),
+                iconRes = R.drawable.ic_aspect,
+                onClick = { openOverscanDialog() }
+            )
+        )
+        options.add(
+            MenuDialogs.MenuOption(
+                title = getString(R.string.settings_osd_duration),
+                value = osdDurationLabel(preferencesManager.getOsdDurationSec()),
+                iconRes = R.drawable.ic_clock,
+                onClick = { openOsdDurationDialog() }
+            )
+        )
+        val ultraMinimalIdx = options.size
+        options.add(
+            MenuDialogs.MenuOption(
+                title = getString(R.string.settings_ultra_minimal_banner),
+                toggleState = preferencesManager.isUltraMinimalBannerEnabled(),
+                iconRes = R.drawable.ic_tv,
+                onClick = {
+                    val next = !preferencesManager.isUltraMinimalBannerEnabled()
+                    preferencesManager.setUltraMinimalBannerEnabled(next)
+                    if (channelBanner.visibility == View.VISIBLE) {
+                        refreshLiveBannerMetadata()
+                    }
+                    openSettingsDialog(initialFocusIndex = ultraMinimalIdx)
+                }
+            )
+        )
+        options.add(
+            MenuDialogs.MenuOption(
                 title = getString(R.string.settings_color_keys),
                 iconRes = R.drawable.ic_remote_keys,
                 onClick = { openColorKeysDialog() }
@@ -3612,7 +3867,7 @@ class MainActivity : AppCompatActivity() {
                         showBannerMessage(
                             message = getString(R.string.msg_hidden_restored, restored),
                             isError = false,
-                            autoHideMs = BANNER_HIDE_DELAY_MS
+                            autoHideMs = bannerAutoHideMs()
                         )
                     } else {
                         showBannerMessage(
@@ -3677,6 +3932,83 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+    }
+
+    private fun openOverscanDialog() {
+        val current = preferencesManager.getOverscanPercent()
+        val choices = listOf(
+            PreferencesManager.OVERSCAN_0 to getString(R.string.overscan_0),
+            PreferencesManager.OVERSCAN_2 to getString(R.string.overscan_2),
+            PreferencesManager.OVERSCAN_4 to getString(R.string.overscan_4)
+        )
+        val initialIdx = choices.indexOfFirst { it.first == current }.coerceAtLeast(0)
+        MenuDialogs.showListMenu(
+            activity = this,
+            title = getString(R.string.settings_overscan),
+            titleIconRes = R.drawable.ic_aspect,
+            accentColor = currentAccentColor,
+            options = choices.map { (pct, label) ->
+                MenuDialogs.MenuOption(
+                    title = label,
+                    iconRes = if (pct == current) R.drawable.ic_check else 0,
+                    isSelected = pct == current,
+                    onClick = {
+                        preferencesManager.setOverscanPercent(pct)
+                        applyOverscanMargins()
+                        showBannerMessage(
+                            message = "${getString(R.string.settings_overscan)}: $label",
+                            isError = false,
+                            autoHideMs = 2_500L
+                        )
+                    }
+                )
+            },
+            initialFocusIndex = initialIdx
+        )
+    }
+
+    private fun openOsdDurationDialog() {
+        val current = preferencesManager.getOsdDurationSec()
+        val choices = listOf(
+            PreferencesManager.OSD_DURATION_2S to getString(R.string.osd_duration_2s),
+            PreferencesManager.OSD_DURATION_4S to getString(R.string.osd_duration_4s),
+            PreferencesManager.OSD_DURATION_6S to getString(R.string.osd_duration_6s)
+        )
+        val initialIdx = choices.indexOfFirst { it.first == current }.coerceAtLeast(0)
+        MenuDialogs.showListMenu(
+            activity = this,
+            title = getString(R.string.settings_osd_duration),
+            titleIconRes = R.drawable.ic_clock,
+            accentColor = currentAccentColor,
+            options = choices.map { (sec, label) ->
+                MenuDialogs.MenuOption(
+                    title = label,
+                    iconRes = if (sec == current) R.drawable.ic_check else 0,
+                    isSelected = sec == current,
+                    onClick = {
+                        preferencesManager.setOsdDurationSec(sec)
+                        showBannerMessage(
+                            message = "${getString(R.string.settings_osd_duration)}: $label",
+                            isError = false,
+                            autoHideMs = preferencesManager.getOsdDurationMs()
+                        )
+                    }
+                )
+            },
+            initialFocusIndex = initialIdx
+        )
+    }
+
+    private fun overscanLabel(percent: Int): String = when (percent) {
+        PreferencesManager.OVERSCAN_2 -> getString(R.string.overscan_2)
+        PreferencesManager.OVERSCAN_4 -> getString(R.string.overscan_4)
+        else -> "0%"
+    }
+
+    private fun osdDurationLabel(sec: Int): String = when (sec) {
+        PreferencesManager.OSD_DURATION_2S -> getString(R.string.osd_duration_2s)
+        PreferencesManager.OSD_DURATION_6S -> getString(R.string.osd_duration_6s)
+        else -> getString(R.string.osd_duration_4s)
     }
 
     private fun openPreferredLanguageDialog() {
@@ -4558,7 +4890,7 @@ class MainActivity : AppCompatActivity() {
                                 showBannerMessage(
                                     message = getString(R.string.m3u_added_msg),
                                     isError = false,
-                                    autoHideMs = BANNER_HIDE_DELAY_MS
+                                    autoHideMs = bannerAutoHideMs()
                                 )
                                 loadPlaylist(isManualRefresh = true)
                             }
@@ -4566,7 +4898,7 @@ class MainActivity : AppCompatActivity() {
                             showBannerMessage(
                                 message = getString(R.string.m3u_invalid_url),
                                 isError = true,
-                                autoHideMs = BANNER_HIDE_DELAY_MS
+                                autoHideMs = bannerAutoHideMs()
                             )
                         }
                     }
@@ -4585,7 +4917,7 @@ class MainActivity : AppCompatActivity() {
                         showBannerMessage(
                             message = getString(R.string.m3u_removed_msg),
                             isError = false,
-                            autoHideMs = BANNER_HIDE_DELAY_MS
+                            autoHideMs = bannerAutoHideMs()
                         )
                         loadPlaylist(isManualRefresh = true)
                     }
@@ -4608,7 +4940,7 @@ class MainActivity : AppCompatActivity() {
             showBannerMessage(
                 message = getString(R.string.update_settings_unavailable),
                 isError = true,
-                autoHideMs = BANNER_HIDE_DELAY_MS
+                autoHideMs = bannerAutoHideMs()
             )
         }
     }
@@ -4644,7 +4976,7 @@ class MainActivity : AppCompatActivity() {
                 showBannerMessage(
                     message = getString(R.string.update_storage_permission_needed),
                     isError = true,
-                    autoHideMs = BANNER_HIDE_DELAY_MS
+                    autoHideMs = bannerAutoHideMs()
                 )
             }
         }
@@ -4655,7 +4987,7 @@ class MainActivity : AppCompatActivity() {
             showBannerMessage(
                 message = getString(R.string.update_checking),
                 isError = false,
-                autoHideMs = BANNER_HIDE_DELAY_MS
+                autoHideMs = bannerAutoHideMs()
             )
         }
 
@@ -4691,14 +5023,14 @@ class MainActivity : AppCompatActivity() {
                             }
                         },
                         onMessage = { msg, isErr ->
-                            showBannerMessage(msg, isErr, BANNER_HIDE_DELAY_MS)
+                            showBannerMessage(msg, isErr, bannerAutoHideMs())
                         }
                     )
                 } else if (manual) {
                     showBannerMessage(
                         message = getString(R.string.update_up_to_date, "v${BuildConfig.VERSION_NAME}"),
                         isError = false,
-                        autoHideMs = BANNER_HIDE_DELAY_MS
+                        autoHideMs = bannerAutoHideMs()
                     )
                 }
             }
@@ -4766,7 +5098,7 @@ class MainActivity : AppCompatActivity() {
                 showBannerMessage(
                     message = getString(R.string.msg_channel_not_found, channelNumber),
                     isError = false,
-                    autoHideMs = BANNER_HIDE_DELAY_MS
+                    autoHideMs = bannerAutoHideMs()
                 )
             }
         }
@@ -4775,7 +5107,7 @@ class MainActivity : AppCompatActivity() {
     private fun showChannelPreviewBanner(channel: Channel) {
         populateBannerChannelHeader(channel, isPreview = true)
         tvBannerMessage.visibility = View.GONE
-        displayBanner(BANNER_HIDE_DELAY_MS)
+        displayBanner(bannerAutoHideMs())
     }
 
     private fun showChannelInfoBanner(errorMessage: String?, autoHideMs: Long?) {
@@ -4849,65 +5181,76 @@ class MainActivity : AppCompatActivity() {
         isPreview: Boolean = pendingZapChannel != null
     ) {
         val channel = targetChannel ?: return
+        val ultraMinimal = preferencesManager.isUltraMinimalBannerEnabled()
         tvBannerClock.text = formatClock(System.currentTimeMillis())
+        tvBannerClock.visibility = if (ultraMinimal) View.GONE else View.VISIBLE
 
-        when {
-            isCastMode && !isPreview -> {
-                pillBannerLive.setBackgroundResource(R.drawable.bg_meta_badge)
-                ivBannerLiveDot.visibility = View.GONE
-                tvBannerLiveText.text = getString(R.string.epg_tag_cast)
-                tvBannerLiveText.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
-            }
-            isArchiveMode && !isPreview -> {
-                pillBannerLive.setBackgroundResource(R.drawable.bg_meta_badge)
-                ivBannerLiveDot.visibility = View.GONE
-                tvBannerLiveText.text = getString(R.string.epg_tag_archive)
-                tvBannerLiveText.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
-            }
-            else -> {
-                pillBannerLive.setBackgroundResource(R.drawable.bg_pill_live)
-                ivBannerLiveDot.visibility = View.VISIBLE
-                tvBannerLiveText.text = getString(R.string.epg_tag_live)
-                tvBannerLiveText.setTextColor(ContextCompat.getColor(this, R.color.live_red))
-            }
-        }
-
-        if (!isPreview && !currentResolutionBadge.isNullOrEmpty()) {
-            tvBannerResolution.text = currentResolutionBadge
-            tvBannerResolution.visibility = View.VISIBLE
+        if (ultraMinimal) {
+            bannerMetaRow.visibility = View.GONE
         } else {
-            tvBannerResolution.visibility = View.GONE
-        }
+            bannerMetaRow.visibility = View.VISIBLE
+            when {
+                isCastMode && !isPreview -> {
+                    pillBannerLive.setBackgroundResource(R.drawable.bg_meta_badge)
+                    ivBannerLiveDot.visibility = View.GONE
+                    tvBannerLiveText.text = getString(R.string.epg_tag_cast)
+                    tvBannerLiveText.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+                }
+                isArchiveMode && !isPreview -> {
+                    pillBannerLive.setBackgroundResource(R.drawable.bg_meta_badge)
+                    ivBannerLiveDot.visibility = View.GONE
+                    tvBannerLiveText.text = getString(R.string.epg_tag_archive)
+                    tvBannerLiveText.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+                }
+                else -> {
+                    pillBannerLive.setBackgroundResource(R.drawable.bg_pill_live)
+                    ivBannerLiveDot.visibility = View.VISIBLE
+                    tvBannerLiveText.text = getString(R.string.epg_tag_live)
+                    tvBannerLiveText.setTextColor(ContextCompat.getColor(this, R.color.live_red))
+                }
+            }
 
-        if (!isPreview && !currentAudioBadge.isNullOrEmpty()) {
-            tvBannerAudio.text = currentAudioBadge
-            tvBannerAudio.visibility = View.VISIBLE
-        } else {
-            tvBannerAudio.visibility = View.GONE
-        }
+            if (!isPreview && !currentResolutionBadge.isNullOrEmpty()) {
+                tvBannerResolution.text = currentResolutionBadge
+                tvBannerResolution.visibility = View.VISIBLE
+            } else {
+                tvBannerResolution.visibility = View.GONE
+            }
 
-        val boostDb = preferencesManager.getEffectiveAudioBoostDb(channel.url)
-        val trimPct = preferencesManager.getChannelVolumeTrimPercent(channel.url)
-        val boostText = when {
-            boostDb > 0 && trimPct < 100 -> "+$boostDb dB · $trimPct%"
-            boostDb > 0 -> "+$boostDb dB"
-            trimPct < 100 -> "$trimPct%"
-            else -> null
-        }
-        if (boostText != null) {
-            tvBannerBoost.text = boostText
-            tvBannerBoost.visibility = View.VISIBLE
-        } else {
-            tvBannerBoost.visibility = View.GONE
+            if (!isPreview && !currentAudioBadge.isNullOrEmpty()) {
+                tvBannerAudio.text = currentAudioBadge
+                tvBannerAudio.visibility = View.VISIBLE
+            } else {
+                tvBannerAudio.visibility = View.GONE
+            }
+
+            val boostDb = preferencesManager.getEffectiveAudioBoostDb(channel.url)
+            val trimPct = preferencesManager.getChannelVolumeTrimPercent(channel.url)
+            val boostText = when {
+                boostDb > 0 && trimPct < 100 -> "+$boostDb dB · $trimPct%"
+                boostDb > 0 -> "+$boostDb dB"
+                trimPct < 100 -> "$trimPct%"
+                else -> null
+            }
+            if (boostText != null) {
+                tvBannerBoost.text = boostText
+                tvBannerBoost.visibility = View.VISIBLE
+            } else {
+                tvBannerBoost.visibility = View.GONE
+            }
         }
 
         val nowMs = System.currentTimeMillis()
         val (currentProg, nextProg) = epgManager.getCurrentAndNext(channel.epgId, nowMs)
-        if (currentProg != null || nextProg != null) {
+        if (currentProg != null || (!ultraMinimal && nextProg != null)) {
             epgContainer.visibility = View.VISIBLE
             if (currentProg != null) {
                 val timeStr = formatClock(currentProg.startMs)
-                tvEpgNow.text = getString(R.string.epg_now_prefix, "$timeStr ${currentProg.title}")
+                tvEpgNow.text = if (ultraMinimal) {
+                    currentProg.title
+                } else {
+                    getString(R.string.epg_now_prefix, "$timeStr ${currentProg.title}")
+                }
                 tvEpgNow.visibility = View.VISIBLE
                 val duration = (currentProg.endMs - currentProg.startMs).coerceAtLeast(1L)
                 val elapsed = (nowMs - currentProg.startMs).coerceIn(0L, duration)
@@ -4917,7 +5260,7 @@ class MainActivity : AppCompatActivity() {
                 tvEpgNow.visibility = View.GONE
                 pbEpgProgress.visibility = View.GONE
             }
-            if (nextProg != null) {
+            if (!ultraMinimal && nextProg != null) {
                 val nextTime = formatClock(nextProg.startMs)
                 tvEpgNext.text = getString(R.string.epg_next_prefix, "$nextTime ${nextProg.title}")
                 tvEpgNext.visibility = View.VISIBLE
@@ -4969,7 +5312,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PLAYLIST_URL =
             "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/channels.json"
-        private const val DEFAULT_USER_AGENT = "CurlyPlay/2.8 (Android TV; ExoPlayer)"
+        private const val DEFAULT_USER_AGENT = "CurlyPlay/2.9 (Android TV; ExoPlayer)"
         private const val REQ_WRITE_EXTERNAL_STORAGE = 2001
 
         private const val HTTP_CONNECT_TIMEOUT_MS = 6_000
@@ -4979,8 +5322,11 @@ class MainActivity : AppCompatActivity() {
         private const val RETRY_DELAY_MS = 3_000L
         private const val STALL_WATCHDOG_MS = 10_000L
         private const val INTRO_HARD_CAP_MS = 3_800L
+        private const val SWITCH_VEIL_ALPHA = 0.88f
+        private const val SWITCH_VEIL_FADE_IN_MS = 120L
+        private const val SWITCH_VEIL_FADE_OUT_MS = 180L
+        private const val SWITCH_VEIL_FALLBACK_MS = 1_500L
         private const val ZAP_DEBOUNCE_MS = 450L
-        private const val BANNER_HIDE_DELAY_MS = 4_000L
         private const val DVR_HIDE_DELAY_MS = 5_000L
         private const val VOD_RESUME_PILL_MS = 4_500L
         private const val AMBIENT_SHIFT_INTERVAL_MS = 45_000L

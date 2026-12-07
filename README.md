@@ -1,4 +1,4 @@
-# CurlyPlay (`com.mytv.hyundai`) — v2.8.0
+# CurlyPlay (`com.mytv.hyundai`) — v2.9.0
 
 Lightweight, secure, minimalist Android TV IPTV & Radio player built strictly in Kotlin + XML Views and tuned for low-RAM (1–1.5 GB) 4K TVs such as the **Hyundai 50HY8800SMUHD** running AOSP Android 9.0.
 
@@ -16,6 +16,15 @@ Configure these 4 secrets in **Repository Settings → Secrets and variables →
 - `KEYSTORE_PASSWORD`
 - `KEY_ALIAS`
 - `KEY_PASSWORD`
+
+## Highlights in v2.9.0 (Cinema Visual Polish, Overscan, OSD Modes, Fast Page Jump, 48h Schedule & Installable PWA Remote)
+- **Seamless Channel Switch Fade & Ultra-Slim Top Progress Loader (`TopSlimLoaderView`)**: Eliminates harsh frozen-frame cuts with a hardware-accelerated dark veil (`0 → 0.88` over `120ms`, dissolving `0.88 → 0` over `180ms` on `onRenderedFirstFrame` / `STATE_READY` with a `1.5s` audio/radio fallback) and replaces the centered spinner with an accent-tinted `2.5dp` top progress bar.
+- **TV Overscan / Safe Area Calibration (`ეკრანის კიდეები (Overscan)`)**: Instant zero-restart `0%` / `2%` / `4%` HUD safe-area padding (`hudOverscanContainer`) so every overlay fits cleanly on TVs with non-disableable panel overscan while keeping video full-bleed.
+- **OSD Auto-Hide Timer & Ultra-Minimal Banner Mode**: Configurable banner timeout (`2 წმ` / `4 წმ` / `6 წმ`, default `4 წმ`) plus `"სუფთა ბანერი (მინიმალური)"` (OFF by default) hiding clock, category, resolution, audio, boost, and "Next" metadata for a minimalist bottom strip.
+- **Fast 10-Channel Page Jump & Debounced Drawer EPG Preview**: `PAGE_UP`/`DOWN`, `CHANNEL_UP`/`DOWN`, and `MEDIA_REWIND`/`FAST_FORWARD` jump 10 rows at a time in the channel drawer and EPG Grid; focusing any channel in the drawer updates a non-focusable `180ms`-debounced bottom-right live EPG Preview Card (hidden on `< 900dp` viewports).
+- **Channel Full 48-Hour Schedule (`განრიგი (48 სთ)`)**: Expanded `EpgManager` forward window to 48 hours (`დღეს` / `ხვალ`) with `ChannelScheduleAdapter` and `dialog_channel_schedule.xml` auto-scrolling to the live show and opening the Program Detail Card on `OK` — reachable from the channel context menu, Program Detail Card, and EPG Grid.
+- **Installable Standalone PWA Phone Remote + Live Now-Playing Sync (`WebRemoteServer`)**: Adds public `GET /manifest.json` & `GET /icon.png` (cached 192×192 PNG), iOS/Android standalone PWA meta tags + safe-area CSS, authenticated `GET /api/now-playing`, and a 4-second visibility-aware `"ახლა გადის ტელევიზორზე"` live card while preserving all v2.7.1 PIN/QR auth fixes.
+- **Backup/Restore v2 Sync**: Persists Overscan, OSD Timer, and Ultra-Minimal Banner in JSON backup export/import (never exporting tokens or PINs).
 
 ## Highlights in v2.8.0 (Modular Architecture, Low-RAM Memory Hygiene, Per-Channel Memory, Language Priority, Buffer Profiles & Live Health Status)
 - **Clean Modular Refactoring**: Extracted `KeyInputHandler`, `PlayerConfigHelper`, and `DrawerController` from `MainActivity` with clean callback interfaces and lifecycle teardown (`release()` in `onDestroy`), keeping `MainActivity` lean with zero behavioral regressions.

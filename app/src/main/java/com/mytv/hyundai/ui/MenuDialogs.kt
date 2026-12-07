@@ -326,7 +326,8 @@ object MenuDialogs {
         accentColor: Int,
         largeText: Boolean,
         onChannelSelected: (Channel) -> Unit,
-        onChannelArchive: (Channel) -> Unit
+        onChannelArchive: (Channel) -> Unit,
+        onChannelSchedule: ((Channel) -> Unit)? = null
     ): Dialog {
         val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_epg_grid, null)
@@ -367,8 +368,11 @@ object MenuDialogs {
                         },
                         onOpenArchive = {
                             onChannelArchive(ch)
-                        }
+                        },
+                        onOpenSchedule = onChannelSchedule?.let { cb -> { cb(ch) } }
                     )
+                } else if (onChannelSchedule != null) {
+                    onChannelSchedule(ch)
                 } else {
                     onChannelArchive(ch)
                 }
@@ -496,10 +500,55 @@ object MenuDialogs {
                                     },
                                     onOpenArchive = {
                                         onChannelArchive(ch)
-                                    }
+                                    },
+                                    onOpenSchedule = onChannelSchedule?.let { cb -> { cb(ch) } }
                                 )
+                            } else if (onChannelSchedule != null) {
+                                onChannelSchedule(ch)
                             } else {
                                 onChannelArchive(ch)
+                            }
+                            return@setOnKeyListener true
+                        }
+                    }
+                    KeyEvent.KEYCODE_PAGE_UP,
+                    KeyEvent.KEYCODE_CHANNEL_UP,
+                    KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                        val count = adapter.itemCount
+                        val focusedChild = rvGrid.focusedChild
+                        if (count > 0 && focusedChild != null) {
+                            val cur = rvGrid.getChildAdapterPosition(focusedChild).coerceAtLeast(0)
+                            val target = (cur - 10).coerceIn(0, count - 1)
+                            val lm = rvGrid.layoutManager as? SafeLinearLayoutManager
+                            val offset = (rvGrid.height / 3).coerceAtLeast(0)
+                            if (lm != null && offset > 0) {
+                                lm.scrollToPositionWithOffset(target, offset)
+                            } else {
+                                rvGrid.scrollToPosition(target)
+                            }
+                            rvGrid.post {
+                                rvGrid.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus()
+                            }
+                            return@setOnKeyListener true
+                        }
+                    }
+                    KeyEvent.KEYCODE_PAGE_DOWN,
+                    KeyEvent.KEYCODE_CHANNEL_DOWN,
+                    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                        val count = adapter.itemCount
+                        val focusedChild = rvGrid.focusedChild
+                        if (count > 0 && focusedChild != null) {
+                            val cur = rvGrid.getChildAdapterPosition(focusedChild).coerceAtLeast(0)
+                            val target = (cur + 10).coerceIn(0, count - 1)
+                            val lm = rvGrid.layoutManager as? SafeLinearLayoutManager
+                            val offset = (rvGrid.height / 3).coerceAtLeast(0)
+                            if (lm != null && offset > 0) {
+                                lm.scrollToPositionWithOffset(target, offset)
+                            } else {
+                                rvGrid.scrollToPosition(target)
+                            }
+                            rvGrid.post {
+                                rvGrid.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus()
                             }
                             return@setOnKeyListener true
                         }
@@ -557,7 +606,8 @@ object MenuDialogs {
         logoLoader: LogoLoader,
         accentColor: Int = 0xFFFFFFFF.toInt(),
         onWatchNow: () -> Unit,
-        onOpenArchive: (() -> Unit)? = null
+        onOpenArchive: (() -> Unit)? = null,
+        onOpenSchedule: (() -> Unit)? = null
     ): Dialog {
         val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_program_detail, null)
@@ -570,6 +620,7 @@ object MenuDialogs {
         val tvTitle: TextView = root.findViewById(R.id.tvDetailTitle)
         val tvDesc: TextView = root.findViewById(R.id.tvDetailDescription)
         val btnClose: TextView = root.findViewById(R.id.btnDetailClose)
+        val btnSchedule: TextView = root.findViewById(R.id.btnDetailSchedule)
         val btnArchive: TextView = root.findViewById(R.id.btnDetailArchive)
         val btnWatch: TextView = root.findViewById(R.id.btnDetailWatch)
 
@@ -598,9 +649,11 @@ object MenuDialogs {
         )
 
         btnClose.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
+        btnSchedule.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
         btnArchive.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
         btnWatch.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
         TvFocusAnimator.attach(btnClose, scale = 1.015f)
+        TvFocusAnimator.attach(btnSchedule, scale = 1.015f)
         TvFocusAnimator.attach(btnArchive, scale = 1.015f)
         TvFocusAnimator.attach(btnWatch, scale = 1.015f)
 
@@ -608,6 +661,15 @@ object MenuDialogs {
         btnWatch.setOnClickListener {
             dialog.dismiss()
             onWatchNow()
+        }
+        if (onOpenSchedule != null) {
+            btnSchedule.visibility = View.VISIBLE
+            btnSchedule.setOnClickListener {
+                dialog.dismiss()
+                onOpenSchedule()
+            }
+        } else {
+            btnSchedule.visibility = View.GONE
         }
         if (onOpenArchive != null) {
             btnArchive.visibility = View.VISIBLE
@@ -619,7 +681,7 @@ object MenuDialogs {
             btnArchive.visibility = View.GONE
         }
 
-        val widthPx = computeClampedWidthPx(activity, targetWidthDp = 580, maxFraction = 0.86f)
+        val widthPx = computeClampedWidthPx(activity, targetWidthDp = 620, maxFraction = 0.88f)
         val maxHeightPx = computeMaxHeightPx(activity, maxFraction = 0.86f)
         dialog.setContentView(root)
         dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -631,6 +693,138 @@ object MenuDialogs {
         }
         TvFocusAnimator.animateDialogEnter(root)
         btnWatch.post { btnWatch.requestFocus() }
+        return dialog
+    }
+
+    fun showChannelScheduleDialog(
+        activity: Activity,
+        channel: Channel,
+        epgManager: EpgManager,
+        logoLoader: LogoLoader,
+        accentColor: Int = 0xFFFFFFFF.toInt(),
+        largeText: Boolean = false,
+        onTuneChannel: () -> Unit,
+        onOpenArchive: (() -> Unit)? = null
+    ): Dialog {
+        val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
+        val root = LayoutInflater.from(activity).inflate(R.layout.dialog_channel_schedule, null)
+        val ivLogo: ImageView = root.findViewById(R.id.ivScheduleLogo)
+        val tvFallback: TextView = root.findViewById(R.id.tvScheduleLogoFallback)
+        val tvChannel: TextView = root.findViewById(R.id.tvScheduleChannel)
+        val tvClock: TextView = root.findViewById(R.id.tvScheduleClock)
+        val rvSchedule: RecyclerView = root.findViewById(R.id.rvChannelSchedule)
+        val tvEmpty: TextView = root.findViewById(R.id.tvScheduleEmpty)
+
+        val nowMs = System.currentTimeMillis()
+        tvFallback.text = channel.name.take(2).uppercase(Locale.getDefault())
+        logoLoader.load(channel.logo, ivLogo, tvFallback)
+        tvChannel.text = channel.name
+        tvClock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nowMs))
+
+        val entries = epgManager.getChannelSchedule48h(
+            epgId = channel.epgId,
+            todayLabel = activity.getString(R.string.schedule_today),
+            tomorrowLabel = activity.getString(R.string.schedule_tomorrow),
+            nowMs = nowMs
+        )
+
+        val adapter = ChannelScheduleAdapter(
+            onProgramClick = { prog, isLive ->
+                showProgramDetailDialog(
+                    activity = activity,
+                    channel = channel,
+                    program = prog,
+                    isLive = isLive,
+                    logoLoader = logoLoader,
+                    accentColor = accentColor,
+                    onWatchNow = {
+                        dialog.dismiss()
+                        onTuneChannel()
+                    },
+                    onOpenArchive = onOpenArchive
+                )
+            },
+            onProgramFocused = { pos ->
+                rvSchedule.post {
+                    if (rvSchedule.isComputingLayout || rvSchedule.height <= 0) return@post
+                    val holder = rvSchedule.findViewHolderForAdapterPosition(pos) ?: return@post
+                    val child = holder.itemView
+                    val dy = (child.top + child.bottom) / 2 - rvSchedule.height / 2
+                    val thresh = (32 * activity.resources.displayMetrics.density).toInt()
+                    if (kotlin.math.abs(dy) > thresh) {
+                        rvSchedule.smoothScrollBy(0, dy)
+                    }
+                }
+            }
+        )
+
+        rvSchedule.layoutManager = SafeLinearLayoutManager(activity)
+        rvSchedule.adapter = adapter
+        rvSchedule.itemAnimator = null
+        adapter.submitList(entries, accentColor, largeText)
+        tvEmpty.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
+
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN && adapter.itemCount > 0) {
+                val delta = when (keyCode) {
+                    KeyEvent.KEYCODE_PAGE_UP,
+                    KeyEvent.KEYCODE_CHANNEL_UP,
+                    KeyEvent.KEYCODE_MEDIA_REWIND -> -10
+                    KeyEvent.KEYCODE_PAGE_DOWN,
+                    KeyEvent.KEYCODE_CHANNEL_DOWN,
+                    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> 10
+                    else -> 0
+                }
+                if (delta != 0) {
+                    val focusedChild = rvSchedule.focusedChild
+                    val cur = if (focusedChild != null) {
+                        rvSchedule.getChildAdapterPosition(focusedChild).coerceAtLeast(0)
+                    } else {
+                        0
+                    }
+                    val rawTarget = (cur + delta).coerceIn(0, adapter.itemCount - 1)
+                    val target = adapter.findNearestFocusablePosition(rawTarget, preferDown = delta > 0)
+                    val lm = rvSchedule.layoutManager as? SafeLinearLayoutManager
+                    val offset = (rvSchedule.height / 3).coerceAtLeast(0)
+                    if (lm != null && offset > 0) {
+                        lm.scrollToPositionWithOffset(target, offset)
+                    } else {
+                        rvSchedule.scrollToPosition(target)
+                    }
+                    rvSchedule.post {
+                        rvSchedule.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus()
+                    }
+                    return@setOnKeyListener true
+                }
+            }
+            false
+        }
+
+        val dm = activity.resources.displayMetrics
+        val overscanPx = (48 * dm.density).toInt()
+        val dialogW = minOf((dm.widthPixels * 0.84f).toInt(), (760 * dm.density).toInt(), dm.widthPixels - overscanPx)
+        val dialogH = minOf((dm.heightPixels * 0.86f).toInt(), dm.heightPixels - overscanPx)
+
+        dialog.setContentView(root)
+        dialog.window?.setLayout(dialogW, dialogH)
+        dialog.show()
+        TvFocusAnimator.animateDialogEnter(root)
+
+        if (entries.isNotEmpty()) {
+            val startIdx = adapter.findInitialFocusPosition(nowMs)
+            rvSchedule.post {
+                val lm = rvSchedule.layoutManager as? SafeLinearLayoutManager
+                val offset = (rvSchedule.height / 3).coerceAtLeast(0)
+                if (lm != null && offset > 0) {
+                    lm.scrollToPositionWithOffset(startIdx, offset)
+                } else {
+                    rvSchedule.scrollToPosition(startIdx)
+                }
+                rvSchedule.post {
+                    rvSchedule.findViewHolderForAdapterPosition(startIdx)?.itemView?.requestFocus()
+                }
+            }
+        }
         return dialog
     }
 
@@ -702,6 +896,20 @@ object MenuDialogs {
                     onWatchNow = {
                         dialog.dismiss()
                         onChannelSelected(ch)
+                    },
+                    onOpenSchedule = {
+                        showChannelScheduleDialog(
+                            activity = activity,
+                            channel = ch,
+                            epgManager = epgManager,
+                            logoLoader = logoLoader,
+                            accentColor = accentColor,
+                            largeText = largeText,
+                            onTuneChannel = {
+                                dialog.dismiss()
+                                onChannelSelected(ch)
+                            }
+                        )
                     }
                 )
             },
@@ -822,6 +1030,20 @@ object MenuDialogs {
                                 onWatchNow = {
                                     dialog.dismiss()
                                     onChannelSelected(item.channel)
+                                },
+                                onOpenSchedule = {
+                                    showChannelScheduleDialog(
+                                        activity = activity,
+                                        channel = item.channel,
+                                        epgManager = epgManager,
+                                        logoLoader = logoLoader,
+                                        accentColor = accentColor,
+                                        largeText = largeText,
+                                        onTuneChannel = {
+                                            dialog.dismiss()
+                                            onChannelSelected(item.channel)
+                                        }
+                                    )
                                 }
                             )
                             return@setOnKeyListener true
@@ -981,6 +1203,22 @@ object MenuDialogs {
                 onWatchNow = {
                     dialog.dismiss()
                     onChannelSelected(ch)
+                },
+                onOpenSchedule = epgManager?.let { mgr ->
+                    {
+                        showChannelScheduleDialog(
+                            activity = activity,
+                            channel = ch,
+                            epgManager = mgr,
+                            logoLoader = logoLoader,
+                            accentColor = accentColor,
+                            largeText = largeText,
+                            onTuneChannel = {
+                                dialog.dismiss()
+                                onChannelSelected(ch)
+                            }
+                        )
+                    }
                 }
             )
         }

@@ -43,6 +43,7 @@ class KeyInputHandler(
         fun onDrawerDpadLeft(): Boolean
         fun onDrawerDpadUp(): Boolean
         fun onDrawerDpadDown(): Boolean
+        fun onDrawerPageJump(delta: Int): Boolean
         fun onSwitchChannel(delta: Int)
         fun onTuneChannelNumber(channelNumber: Int)
         fun onPromptBackExitAgain(windowMs: Long)
@@ -245,6 +246,16 @@ class KeyInputHandler(
                     KeyEvent.KEYCODE_DPAD_LEFT -> return callbacks.onDrawerDpadLeft()
                     KeyEvent.KEYCODE_DPAD_UP -> if (callbacks.onDrawerDpadUp()) return true
                     KeyEvent.KEYCODE_DPAD_DOWN -> if (callbacks.onDrawerDpadDown()) return true
+                    KeyEvent.KEYCODE_PAGE_UP,
+                    KeyEvent.KEYCODE_CHANNEL_UP,
+                    KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                        if (callbacks.onDrawerPageJump(-10)) return true
+                    }
+                    KeyEvent.KEYCODE_PAGE_DOWN,
+                    KeyEvent.KEYCODE_CHANNEL_DOWN,
+                    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                        if (callbacks.onDrawerPageJump(10)) return true
+                    }
                     KeyEvent.KEYCODE_MENU -> {
                         if (event.repeatCount == 0) {
                             callbacks.closeDrawer()

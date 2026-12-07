@@ -4,15 +4,20 @@ import android.content.Context
 import android.os.Handler
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.mytv.hyundai.R
+import com.mytv.hyundai.data.EpgManager
 import com.mytv.hyundai.data.HealthStatusManager
 import com.mytv.hyundai.data.PreferencesManager
 import com.mytv.hyundai.model.CategoryItem
 import com.mytv.hyundai.model.CategoryType
 import com.mytv.hyundai.model.Channel
 import com.mytv.hyundai.player.VodResumeManager
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.abs
 
 class DrawerController(
@@ -21,6 +26,7 @@ class DrawerController(
     private val preferencesManager: PreferencesManager,
     private val vodResumeManager: VodResumeManager,
     private val healthStatusManager: HealthStatusManager,
+    private val epgManager: EpgManager,
     private val drawerContainer: LinearLayout,
     private val drawerScrim: View,
     private val rvCategories: RecyclerView,
@@ -32,6 +38,13 @@ class DrawerController(
     private val tvReorderBanner: TextView,
     private val btnDrawerRefresh: View,
     private val btnDrawerSettings: View,
+    private val drawerEpgPreviewCard: LinearLayout,
+    private val tvPreviewEpgTime: TextView,
+    private val tvPreviewEpgChannel: TextView,
+    private val tvPreviewEpgTitle: TextView,
+    private val pbPreviewEpgProgress: ProgressBar,
+    private val tvPreviewEpgDesc: TextView,
+    private val tvPreviewEpgNext: TextView,
     private val categoryAdapter: CategoryAdapter,
     private val channelAdapter: ChannelAdapter,
     private val callbacks: Callbacks
@@ -72,12 +85,110 @@ class DrawerController(
         private set
 
     private var pendingCategoryFocusKey: String? = null
+    private var pendingPreviewChannel: Channel? = null
+    private val previewTimeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
     private val categoryFocusSwitchRunnable = Runnable {
         val targetKey = pendingCategoryFocusKey ?: return@Runnable
         pendingCategoryFocusKey = null
         if (isDrawerOpen && callbacks.isActivityAlive() && browsingCategoryKey != targetKey) {
             selectBrowsingCategory(targetKey)
+        }
+    }
+
+    private val epgPreviewRunnable = Runnable {
+        val ch = pendingPreviewChannel
+        if (!isDrawerOpen || !callbacks.isActivityAlive() || ch == null) {
+            hideEpgPreview(immediate = true)
+            return@Runnable
+        }
+        renderEpgPreview(ch)
+    }
+
+    fun setAccentColor(accentColor: Int) {
+        pbPreviewEpgProgress.progressDrawable = AccentTheme.createProgressDrawable(context, accentColor)
+    }
+
+    fun scheduleEpgPreview(channel: Channel?) {
+        mainHandler.removeCallbacks(epgPreviewRunnable)
+        pendingPreviewChannel = channel
+        if (!isDrawerOpen || channel == null || !canShowEpgPreview()) {
+            hideEpgPreview(immediate = !isDrawerOpen)
+            return
+        }
+        mainHandler.postDelayed(epgPreviewRunnable, EPG_PREVIEW_DEBOUNCE_MS)
+    }
+
+    fun hideEpgPreview(immediate: Boolean = false) {
+        mainHandler.removeCallbacks(epgPreviewRunnable)
+        pendingPreviewChannel = null
+        drawerEpgPreviewCard.animate().cancel()
+        if (drawerEpgPreviewCard.visibility != View.VISIBLE) return
+        if (immediate) {
+            drawerEpgPreviewCard.alpha = 0f
+            drawerEpgPreviewCard.visibility = View.GONE
+        } else {
+            drawerEpgPreviewCard.animate()
+                .alpha(0f)
+                .setDuration(120L)
+                .setListener(null)
+                .withEndAction { drawerEpgPreviewCard.visibility = View.GONE }
+                .start()
+        }
+    }
+
+    private fun canShowEpgPreview(): Boolean {
+        val screenWidthDp = context.resources.configuration.screenWidthDp
+        return screenWidthDp >= MIN_PREVIEW_VIEWPORT_DP
+    }
+
+    private fun renderEpgPreview(channel: Channel) {
+        if (!canShowEpgPreview()) {
+            hideEpgPreview(immediate = true)
+            return
+        }
+        val nowMs = System.currentTimeMillis()
+        val (currentProg, nextProg) = epgManager.getCurrentAndNext(channel.epgId, nowMs)
+        if (currentProg == null) {
+            hideEpgPreview(immediate = false)
+            return
+        }
+
+        val startStr = previewTimeFormat.format(Date(currentProg.startMs))
+        val endStr = previewTimeFormat.format(Date(currentProg.endMs))
+        tvPreviewEpgTime.text = "$startStr–$endStr"
+        tvPreviewEpgChannel.text = channel.name
+        tvPreviewEpgTitle.text = currentProg.title
+
+        val duration = (currentProg.endMs - currentProg.startMs).coerceAtLeast(1L)
+        val elapsed = (nowMs - currentProg.startMs).coerceIn(0L, duration)
+        pbPreviewEpgProgress.progress = ((elapsed * 100L) / duration).toInt()
+
+        if (currentProg.description.isNotBlank()) {
+            tvPreviewEpgDesc.text = currentProg.description
+            tvPreviewEpgDesc.visibility = View.VISIBLE
+        } else {
+            tvPreviewEpgDesc.visibility = View.GONE
+        }
+
+        if (nextProg != null) {
+            tvPreviewEpgNext.text = context.getString(R.string.epg_next_prefix, nextProg.title)
+            tvPreviewEpgNext.visibility = View.VISIBLE
+        } else {
+            tvPreviewEpgNext.visibility = View.GONE
+        }
+
+        drawerEpgPreviewCard.animate().cancel()
+        if (drawerEpgPreviewCard.visibility != View.VISIBLE) {
+            drawerEpgPreviewCard.alpha = 0f
+            drawerEpgPreviewCard.visibility = View.VISIBLE
+            drawerEpgPreviewCard.animate()
+                .alpha(1f)
+                .setDuration(140L)
+                .setListener(null)
+                .start()
+        } else {
+            drawerEpgPreviewCard.alpha = 1f
         }
     }
 
@@ -266,6 +377,7 @@ class DrawerController(
         )
 
         if (browsingChannels.isEmpty()) {
+            hideEpgPreview(immediate = true)
             tvEmptyChannels.text = when (categoryKey) {
                 KEY_FAVORITES -> context.getString(R.string.empty_favorites)
                 KEY_RECENT -> context.getString(R.string.empty_recent)
@@ -324,6 +436,7 @@ class DrawerController(
     fun closeDrawer() {
         if (!isDrawerOpen) return
         cancelPendingCategoryFocusSwitch()
+        hideEpgPreview(immediate = true)
         if (reorderingChannelUrl != null) {
             exitReorderMode(showSavedMsg = false)
         }
@@ -440,8 +553,22 @@ class DrawerController(
 
     fun handleDrawerDpadLeft(): Boolean {
         if (isFocusInside(rvChannels)) {
+            hideEpgPreview(immediate = false)
             moveFocusToCategoriesColumn()
         }
+        return true
+    }
+
+    fun pageJumpChannels(delta: Int): Boolean {
+        if (!isDrawerOpen || reorderingChannelUrl != null) return false
+        if (!isFocusInside(rvChannels) || browsingChannels.isEmpty()) return false
+        val currentPos = focusedAdapterPosition(rvChannels).let { pos ->
+            if (pos == RecyclerView.NO_POSITION) 0 else pos
+        }
+        val targetPos = (currentPos + delta).coerceIn(0, browsingChannels.lastIndex)
+        if (targetPos == currentPos) return true
+        focusRecyclerViewPosition(rvChannels, targetPos)
+        scheduleEpgPreview(browsingChannels.getOrNull(targetPos))
         return true
     }
 
@@ -594,6 +721,7 @@ class DrawerController(
 
     fun release() {
         cancelPendingCategoryFocusSwitch()
+        hideEpgPreview(immediate = true)
     }
 
     private fun requestFocusOnHolder(holder: RecyclerView.ViewHolder) {
@@ -611,5 +739,7 @@ class DrawerController(
         const val KEY_ALL = "__all__"
         const val KEY_CATEGORY_PREFIX = "cat:"
         private const val CATEGORY_FOCUS_DEBOUNCE_MS = 120L
+        private const val EPG_PREVIEW_DEBOUNCE_MS = 180L
+        private const val MIN_PREVIEW_VIEWPORT_DP = 900
     }
 }

@@ -274,6 +274,50 @@ class PreferencesManager(context: Context) {
         prefs.edit().putBoolean(KEY_WORKING_CHANNELS_ONLY, enabled).apply()
     }
 
+    // TV Overscan / Safe Area Calibration (0%, 2%, 4%)
+    fun getOverscanPercent(): Int {
+        val raw = prefs.getInt(KEY_OVERSCAN_PERCENT, OVERSCAN_0)
+        return when (raw) {
+            OVERSCAN_2, OVERSCAN_4 -> raw
+            else -> OVERSCAN_0
+        }
+    }
+
+    fun setOverscanPercent(percent: Int) {
+        val safe = when (percent) {
+            OVERSCAN_2, OVERSCAN_4 -> percent
+            else -> OVERSCAN_0
+        }
+        prefs.edit().putInt(KEY_OVERSCAN_PERCENT, safe).apply()
+    }
+
+    // OSD Banner Auto-Hide Duration (2s / 4s / 6s, default 4s)
+    fun getOsdDurationSec(): Int {
+        val raw = prefs.getInt(KEY_OSD_DURATION_SEC, OSD_DURATION_4S)
+        return when (raw) {
+            OSD_DURATION_2S, OSD_DURATION_6S -> raw
+            else -> OSD_DURATION_4S
+        }
+    }
+
+    fun getOsdDurationMs(): Long = getOsdDurationSec() * 1_000L
+
+    fun setOsdDurationSec(seconds: Int) {
+        val safe = when (seconds) {
+            OSD_DURATION_2S, OSD_DURATION_6S -> seconds
+            else -> OSD_DURATION_4S
+        }
+        prefs.edit().putInt(KEY_OSD_DURATION_SEC, safe).apply()
+    }
+
+    // Ultra-Minimal Banner Mode (hides technical pills: resolution, audio, LIVE badge)
+    fun isUltraMinimalBannerEnabled(): Boolean =
+        prefs.getBoolean(KEY_ULTRA_MINIMAL_BANNER, false)
+
+    fun setUltraMinimalBannerEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ULTRA_MINIMAL_BANNER, enabled).apply()
+    }
+
     fun getMaxVideoHeight(): Int = prefs.getInt(KEY_MAX_VIDEO_HEIGHT, QUALITY_AUTO)
 
     fun setMaxVideoHeight(maxHeight: Int) {
@@ -708,6 +752,9 @@ class PreferencesManager(context: Context) {
             .put("bufferMode", getBufferMode())
             .put("preferredLanguagePreset", getPreferredLanguagePreset())
             .put("workingChannelsOnly", isWorkingChannelsOnlyEnabled())
+            .put("overscanPercent", getOverscanPercent())
+            .put("osdDurationSec", getOsdDurationSec())
+            .put("ultraMinimalBanner", isUltraMinimalBannerEnabled())
             .put("audioBoostDb", getAudioBoostDb())
             .put("nightDimmerPercent", getNightDimmerPercent())
             .put("nightAudioEnabled", isNightAudioEnabled())
@@ -922,6 +969,15 @@ class PreferencesManager(context: Context) {
             if (p.has("workingChannelsOnly")) {
                 setWorkingChannelsOnlyEnabled(p.optBoolean("workingChannelsOnly", false))
             }
+            if (p.has("overscanPercent")) {
+                setOverscanPercent(p.optInt("overscanPercent", OVERSCAN_0))
+            }
+            if (p.has("osdDurationSec")) {
+                setOsdDurationSec(p.optInt("osdDurationSec", OSD_DURATION_4S))
+            }
+            if (p.has("ultraMinimalBanner")) {
+                setUltraMinimalBannerEnabled(p.optBoolean("ultraMinimalBanner", false))
+            }
             if (p.has("audioBoostDb")) setAudioBoostDb(p.optInt("audioBoostDb", 0))
             if (p.has("nightDimmerPercent")) setNightDimmerPercent(p.optInt("nightDimmerPercent", 0))
             if (p.has("nightAudioEnabled")) setNightAudioEnabled(p.optBoolean("nightAudioEnabled", false))
@@ -1047,6 +1103,9 @@ class PreferencesManager(context: Context) {
         private const val KEY_CHANNEL_AUDIO_TRACK_MAP = "channel_audio_track_map"
         private const val KEY_PREFERRED_LANG_PRESET = "preferred_lang_preset"
         private const val KEY_WORKING_CHANNELS_ONLY = "working_channels_only"
+        private const val KEY_OVERSCAN_PERCENT = "overscan_percent"
+        private const val KEY_OSD_DURATION_SEC = "osd_duration_sec"
+        private const val KEY_ULTRA_MINIMAL_BANNER = "ultra_minimal_banner"
         private const val KEY_NIGHT_DIMMER_PERCENT = "night_dimmer_percent"
         private const val KEY_NIGHT_AUDIO_ENABLED = "night_audio_enabled"
         private const val KEY_WARM_FILTER_MODE = "warm_filter_mode"
@@ -1089,6 +1148,14 @@ class PreferencesManager(context: Context) {
         const val LANG_PRESET_KA_RU_EN = 1
         const val LANG_PRESET_RU_KA_EN = 2
         const val LANG_PRESET_EN_KA_RU = 3
+
+        const val OVERSCAN_0 = 0
+        const val OVERSCAN_2 = 2
+        const val OVERSCAN_4 = 4
+
+        const val OSD_DURATION_2S = 2
+        const val OSD_DURATION_4S = 4
+        const val OSD_DURATION_6S = 6
 
         const val WARM_FILTER_OFF = 0
         const val WARM_FILTER_SOFT = 1
