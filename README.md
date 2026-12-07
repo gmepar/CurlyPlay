@@ -1,4 +1,4 @@
-# CurlyPlay (`com.mytv.hyundai`) — v2.6.0
+# CurlyPlay (`com.mytv.hyundai`) — v2.7.0
 
 Lightweight, secure, minimalist Android TV IPTV & Radio player built strictly in Kotlin + XML Views and tuned for low-RAM (1–1.5 GB) 4K TVs such as the **Hyundai 50HY8800SMUHD** running AOSP Android 9.0.
 
@@ -16,6 +16,16 @@ Configure these 4 secrets in **Repository Settings → Secrets and variables →
 - `KEYSTORE_PASSWORD`
 - `KEY_ALIAS`
 - `KEY_PASSWORD`
+
+## Highlights in v2.7.0 (Smart EPG Discovery, VOD Continue Watching, Voice Web Remote 3.0 & Automation 2.0)
+- **Program Detail Card (`dialog_program_detail.xml` + `EpgManager`)**: Parses compact XMLTV `<desc>` (max 260 chars) & `<category>` and presents a dark floating Program Detail Card (`ScrollView`, overscan margins, live `AccentTheme`) with channel logo/name, time range & duration, category badge, full annotation, `"ჩართვა ახლა"` / `"არხზე გადასვლა"`, and `"არქივი"` / `"დახურვა"` — accessible from EPG Grid (`MENU`/`INFO`/Long-OK), Global Search, and the On Now Hub.
+- **Global EPG Program Search (`GlobalSearchAdapter`)**: Upgraded Search dialog searches both **არხები** (name/category) and **გადაცემები (EPG)** (live & upcoming titles/descriptions across all 155 channels), with live `LIVE` / `HH:mm` badges, immediate tuning on channels & live programs, and Program Detail Card on upcoming programs.
+- **Smart "რა გადის ახლა?" Hub (`dialog_on_now.xml` / `OnNowAdapter`)**: Full-screen discovery hub accessible from the left drawer (`ახლა გადის`), Quick Controls Bar, Settings, Web Remote, and customizable Remote Color Keys — with 5 filter tabs (`ყველა`, `კინო`, `დოკუმენტური`, `სპორტი`, `სხვა`), 1-line `<desc>` previews, progress bars, and remaining minutes (`დარჩა N წთ`).
+- **VOD / Continue Watching Mode (`VodResumeManager`)**: Automatically detects non-live VOD streams (`.mp4`/`.mkv`/`.avi`/`.mov`/`.webm`, `/movie/`, `/series/`, or non-live `> 2 min` duration), saves up to 30 items between `15s` and `92%` completion, auto-resumes with a calm floating pill (`"გაგრძელება 42:15-დან"`), adds `"თავიდან დაწყება"` in Quick Controls, and exposes a dynamic `"გაგრძელება"` drawer section only when resumable items exist (long-press to remove).
+- **Phone Wi-Fi Web Remote 3.0 — Browser Voice Search/Switch & Backup v2 (`WebRemoteServer`)**: Adds zero-TV-RAM mobile browser `SpeechRecognition` (`ქარ / РУС / ENG`) + authenticated `POST /api/voice` supporting Georgian/Russian/English voice commands, fuzzy channel tuning, and live/upcoming EPG lookup, alongside Backup/Restore v2 covering all v2.6.0/v2.7.0 preferences and VOD Continue Watching progress (never tokens/PINs).
+- **GitHub Automation 2.0**:
+  - Expanded Personal EPG (`scripts/build_personal_epg.py`) covering 115–130+ of the 155 channels with compact `<desc>` & `<category>` in a lean gzipped `epg.xml.gz`.
+  - Automated Dead-Channel Replacement Pull Requests (`scripts/health_check.py` + `.github/workflows/health-check.yml`): when a channel reaches 3+ consecutive offline runs with no working backup, searches `iptv-org` playlists, live-verifies candidates (6s timeout), and opens/updates a Pull Request on `auto/replace-dead-channels` for 1-click review (never blindly overwriting `main`).
 
 ## Highlights in v2.6.0 (Reliability, Audio/Video Polish, Eye-Care & Remote Remapping)
 - **1-Button Recall / Last Channel (`RecallManager`)**: Tracks committed live channels cleanly (ignoring 450ms rapid zapping intermediates); triggered via `KEYCODE_LAST_CHANNEL`, `KEYCODE_TV_INPUT`, single `KEYCODE_0` (600ms recall timer that still allows multi-digit entry like `05`/`10`), Quick Controls Bar (`წინა არხი`), and Phone Wi-Fi Remote (`წინა არხი`).

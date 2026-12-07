@@ -6,7 +6,9 @@
     <string name="category_all">ყველა</string>
     <string name="category_favorites">ფავორიტები</string>
     <string name="category_recent">ბოლოს ნანახი</string>
+    <string name="category_continue_watching">გაგრძელება</string>
     <string name="action_search">ძებნა</string>
+    <string name="action_on_now">ახლა გადის</string>
     <string name="action_epg_guide">პროგრამა (EPG)</string>
     <string name="action_refresh">განახლება</string>
     <string name="action_settings">პარამეტრები</string>
@@ -14,6 +16,7 @@
     <!-- Empty & Hints -->
     <string name="empty_favorites">ფავორიტები ცარიელია</string>
     <string name="empty_recent">ბოლოს ნანახი ცარიელია</string>
+    <string name="empty_continue">გასაგრძელებელი ვიდეოები არ არის</string>
     <string name="empty_channels">არხები არ მოიძებნა</string>
     <string name="hint_drawer_controls">OK: ყურება  ·  გრძელი OK: მენიუ  ·  Menu: სწრაფი პანელი</string>
     <string name="reorder_mode_banner">გადაადგილება: ↑/↓, დამახსოვრება: OK</string>
@@ -42,19 +45,38 @@
     <string name="msg_network_restored">კავშირი აღდგა — არხი გრძელდება</string>
     <string name="msg_backup_source">სათადარიგო წყარო</string>
     <string name="msg_no_previous_channel">წინა არხი არ არის</string>
+    <string name="msg_vod_resumed">გაგრძელება %1$s-დან</string>
+    <string name="msg_vod_restarted">დაწყება თავიდან</string>
+    <string name="msg_vod_removed">ამოშლილია გაგრძელებიდან</string>
+    <string name="vod_progress_meta">გაგრძელება %1$s  ·  დარჩა %2$d წთ</string>
 
     <!-- EPG & Catch-up -->
     <string name="epg_now_prefix">ახლა: %1$s</string>
     <string name="epg_next_prefix">შემდეგ: %1$s</string>
     <string name="epg_archive_title">გადაცემების პროგრამა / არქივი</string>
     <string name="epg_grid_title">პროგრამა (EPG ცხრილი)</string>
-    <string name="epg_grid_hint">OK: ყურება  ·  გრძელი OK / Menu: არქივი  ·  Back: დახურვა</string>
+    <string name="epg_grid_hint">OK: ყურება  ·  გრძელი OK / Menu: დეტალები და არქივი  ·  Back: დახურვა</string>
     <string name="epg_grid_unavailable">პროგრამა მიუწვდომელია</string>
     <string name="epg_no_data">ამ არხის პროგრამა მიუწვდომელია</string>
     <string name="epg_no_catchup">ამ არხს არქივის მხარდაჭერა არ აქვს</string>
     <string name="epg_tag_live">LIVE</string>
     <string name="epg_tag_archive">არქივი</string>
     <string name="epg_tag_cast">Cast</string>
+
+    <!-- Program Detail Card & On Now Hub -->
+    <string name="program_no_description">აღწერა მიუწვდომელია</string>
+    <string name="program_watch_now">ჩართვა ახლა</string>
+    <string name="program_go_to_channel">არხზე გადასვლა</string>
+    <string name="program_duration_min">%1$d წთ</string>
+    <string name="on_now_title">რა გადის ახლა?</string>
+    <string name="on_now_hint">OK: ყურება  ·  გრძელი OK / Menu: გადაცემის დეტალები  ·  Back: დახურვა</string>
+    <string name="on_now_empty">ამ კატეგორიაში აქტიური გადაცემები არ მოიძებნა</string>
+    <string name="on_now_remaining_min">დარჩა %1$d წთ</string>
+    <string name="on_now_tab_all">ყველა</string>
+    <string name="on_now_tab_movies">კინო</string>
+    <string name="on_now_tab_docs">დოკუმენტური</string>
+    <string name="on_now_tab_sports">სპორტი</string>
+    <string name="on_now_tab_other">სხვა</string>
 
     <!-- Timeshift / DVR & Quick Controls Bar -->
     <string name="dvr_rew_60">-1 წთ</string>
@@ -68,6 +90,8 @@
 
     <!-- Quick Action Chips -->
     <string name="quick_recall">წინა არხი</string>
+    <string name="quick_on_now">ახლა გადის</string>
+    <string name="quick_restart_vod">თავიდან დაწყება</string>
     <string name="quick_epg">პროგრამა (EPG)</string>
     <string name="quick_aspect">მასშტაბი</string>
     <string name="quick_quality">ხარისხი</string>
@@ -195,6 +219,7 @@
     <string name="color_key_blue">ლურჯი ღილაკი</string>
     <string name="color_action_favorites">ფავორიტები</string>
     <string name="color_action_epg_grid">EPG ცხრილი</string>
+    <string name="color_action_on_now">ახლა გადის</string>
     <string name="color_action_recall">წინა არხი (Recall)</string>
     <string name="color_action_night_dimmer">ღამის ფილტრი</string>
     <string name="color_action_warm_filter">თბილი ფილტრი</string>
@@ -222,9 +247,11 @@
     <string name="tracks_none">დამატებითი ბილიკები არ არის</string>
 
     <!-- Search -->
-    <string name="search_title">არხის ძებნა</string>
-    <string name="search_hint">შეიყვანეთ არხის ან კატეგორიის სახელი…</string>
+    <string name="search_title">არხების და გადაცემების ძებნა</string>
+    <string name="search_hint">ჩაწერეთ არხის, კატეგორიის ან გადაცემის სახელი…</string>
     <string name="search_no_results">შედეგი ვერ მოიძებნა</string>
+    <string name="search_section_channels">არხები (%1$d)</string>
+    <string name="search_section_programs">გადაცემები (EPG) (%1$d)</string>
 
     <!-- M3U Manager -->
     <string name="m3u_manager_title">გარე M3U პლეილისტები</string>

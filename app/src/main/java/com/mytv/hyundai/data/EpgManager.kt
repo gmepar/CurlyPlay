@@ -1,6 +1,7 @@
 package com.mytv.hyundai.data
 
 import android.util.Xml
+import com.mytv.hyundai.model.Channel
 import com.mytv.hyundai.model.EpgProgram
 import org.xmlpull.v1.XmlPullParser
 import java.io.BufferedInputStream
@@ -94,6 +95,61 @@ class EpgManager {
         return Pair(current, next)
     }
 
+    data class ProgramMatch(
+        val channel: Channel,
+        val program: EpgProgram,
+        val isLive: Boolean
+    )
+
+    fun getLivePrograms(
+        channels: List<Channel>,
+        nowMs: Long = System.currentTimeMillis()
+    ): List<Pair<Channel, EpgProgram>> {
+        if (channels.isEmpty() || programsByChannelLower.isEmpty()) return emptyList()
+        val result = ArrayList<Pair<Channel, EpgProgram>>()
+        for (ch in channels) {
+            val current = getCurrentAndNext(ch.epgId, nowMs).first
+            if (current != null) {
+                result.add(ch to current)
+            }
+        }
+        return result
+    }
+
+    fun searchPrograms(
+        channels: List<Channel>,
+        query: String,
+        nowMs: Long = System.currentTimeMillis(),
+        maxResults: Int = 60
+    ): List<ProgramMatch> {
+        val q = query.trim().lowercase(Locale.ROOT)
+        if (q.length < 2 || channels.isEmpty() || programsByChannelLower.isEmpty()) {
+            return emptyList()
+        }
+        val matches = ArrayList<ProgramMatch>()
+        for (ch in channels) {
+            val programs = getProgramsForChannel(ch.epgId)
+            if (programs.isEmpty()) continue
+            for (p in programs) {
+                if (p.endMs <= nowMs) continue
+                val titleMatch = p.title.lowercase(Locale.ROOT).contains(q)
+                val descMatch = !titleMatch && p.description.isNotEmpty() &&
+                    p.description.lowercase(Locale.ROOT).contains(q)
+                val catMatch = !titleMatch && !descMatch && p.category.isNotEmpty() &&
+                    p.category.lowercase(Locale.ROOT).contains(q)
+                if (titleMatch || descMatch || catMatch) {
+                    val isLive = p.startMs <= nowMs && p.endMs > nowMs
+                    matches.add(ProgramMatch(ch, p, isLive))
+                }
+            }
+        }
+        matches.sortWith(
+            compareByDescending<ProgramMatch> { it.isLive }
+                .thenBy { it.program.startMs }
+        )
+        return if (matches.size > maxResults) matches.subList(0, maxResults) else matches
+    }
+
     private fun fetchAndStreamXmltv(
         epgUrl: String,
         allowedLower: Set<String>,
@@ -110,7 +166,7 @@ class EpgManager {
                 readTimeout = READ_TIMEOUT_MS
                 useCaches = false
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "CurlyPlay/2.5 (Android TV)")
+                setRequestProperty("User-Agent", "CurlyPlay/2.7 (Android TV)")
             }
 
             if (connection.responseCode !in 200..299) return
@@ -167,6 +223,8 @@ class EpgManager {
         var progStartMs = 0L
         var progEndMs = 0L
         var progTitle: String? = null
+        var progDesc: String? = null
+        var progCategory: String? = null
 
         var eventType = parser.eventType
         while (eventType != XmlPullParser.END_DOCUMENT) {
@@ -187,6 +245,8 @@ class EpgManager {
                                 progStartMs = start
                                 progEndMs = stop
                                 progTitle = null
+                                progDesc = null
+                                progCategory = null
                             } else {
                                 inRelevantProgramme = false
                             }
@@ -194,9 +254,19 @@ class EpgManager {
                             inRelevantProgramme = false
                         }
                     } else if (inRelevantProgramme && tag == "title" && progTitle == null) {
-                        val text = parser.nextText()?.trim()
-                        if (!text.isNullOrEmpty()) {
+                        val text = normalizeSpaces(parser.nextText())
+                        if (text.isNotEmpty()) {
                             progTitle = text
+                        }
+                    } else if (inRelevantProgramme && tag == "desc" && progDesc == null) {
+                        val text = normalizeSpaces(parser.nextText())
+                        if (text.isNotEmpty()) {
+                            progDesc = trimToMaxChars(text, MAX_DESC_CHARS)
+                        }
+                    } else if (inRelevantProgramme && tag == "category" && progCategory == null) {
+                        val text = normalizeSpaces(parser.nextText())
+                        if (text.isNotEmpty()) {
+                            progCategory = trimToMaxChars(text, MAX_CATEGORY_CHARS)
                         }
                     }
                 }
@@ -206,16 +276,51 @@ class EpgManager {
                         val title = progTitle
                         if (chKey != null && title != null) {
                             val list = sink.getOrPut(chKey) { ArrayList() }
-                            list.add(EpgProgram(chKey, title, progStartMs, progEndMs))
+                            list.add(
+                                EpgProgram(
+                                    channelId = chKey,
+                                    title = title,
+                                    startMs = progStartMs,
+                                    endMs = progEndMs,
+                                    description = progDesc.orEmpty(),
+                                    category = progCategory.orEmpty()
+                                )
+                            )
                         }
                         inRelevantProgramme = false
                         progChannelLower = null
                         progTitle = null
+                        progDesc = null
+                        progCategory = null
                     }
                 }
             }
             eventType = parser.next()
         }
+    }
+
+    private fun normalizeSpaces(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        val sb = StringBuilder(raw.length.coerceAtMost(MAX_DESC_CHARS + 32))
+        var prevSpace = true
+        for (ch in raw) {
+            if (ch.isWhitespace()) {
+                if (!prevSpace) {
+                    sb.append(' ')
+                    prevSpace = true
+                }
+            } else {
+                sb.append(ch)
+                prevSpace = false
+            }
+        }
+        return sb.toString().trim()
+    }
+
+    private fun trimToMaxChars(text: String, maxChars: Int): String {
+        if (text.length <= maxChars) return text
+        val cut = text.substring(0, (maxChars - 1).coerceAtLeast(1)).trimEnd()
+        return "$cut…"
     }
 
     private fun parseXmltvTime(raw: String?): Long {
@@ -280,5 +385,7 @@ class EpgManager {
         private const val MAX_EPG_STREAM_BYTES = 25L * 1024L * 1024L
         private const val ONE_HOUR_MS = 60L * 60L * 1000L
         private const val TWELVE_HOURS_MS = 12L * 60L * 60L * 1000L
+        private const val MAX_DESC_CHARS = 260
+        private const val MAX_CATEGORY_CHARS = 48
     }
 }

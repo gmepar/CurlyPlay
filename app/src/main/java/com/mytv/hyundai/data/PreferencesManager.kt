@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.mytv.hyundai.BuildConfig
 import com.mytv.hyundai.model.Channel
+import com.mytv.hyundai.model.VodProgressItem
 import com.mytv.hyundai.remote.WebRemoteServer
 import com.mytv.hyundai.ui.AccentTheme
 import org.json.JSONArray
@@ -493,7 +494,69 @@ class PreferencesManager(context: Context) {
         prefs.edit().putString(KEY_CUSTOM_CHANNELS, arr.toString()).apply()
     }
 
-    // Full Settings & Favorites Backup (NEVER includes session tokens or PINs)
+    // VOD Continue Watching progress (newest first, capped at 30 items)
+    fun getVodProgressList(): List<VodProgressItem> {
+        val raw = prefs.getString(KEY_VOD_PROGRESS_LIST, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val result = ArrayList<VodProgressItem>(arr.length().coerceAtMost(MAX_VOD_PROGRESS_ITEMS))
+            for (i in 0 until arr.length().coerceAtMost(MAX_VOD_PROGRESS_ITEMS)) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val url = obj.optString("url", "").trim()
+                val title = obj.optString("title", "").trim()
+                val pos = obj.optLong("positionMs", 0L)
+                val dur = obj.optLong("durationMs", 0L)
+                val ts = obj.optLong("lastWatchedEpochMs", 0L)
+                if (url.isNotEmpty() && title.isNotEmpty() && pos > 0L && dur > 0L) {
+                    result.add(VodProgressItem(url, title, pos, dur, ts))
+                }
+            }
+            result.sortByDescending { it.lastWatchedEpochMs }
+            result
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun upsertVodProgress(item: VodProgressItem) {
+        val list = getVodProgressList().toMutableList()
+        list.removeAll { it.url == item.url }
+        list.add(0, item)
+        while (list.size > MAX_VOD_PROGRESS_ITEMS) {
+            list.removeAt(list.lastIndex)
+        }
+        setVodProgressList(list)
+    }
+
+    fun removeVodProgress(url: String) {
+        val clean = url.trim()
+        if (clean.isEmpty()) return
+        val list = getVodProgressList().toMutableList()
+        if (list.removeAll { it.url == clean }) {
+            setVodProgressList(list)
+        }
+    }
+
+    fun setVodProgressList(items: List<VodProgressItem>) {
+        val capped = items
+            .sortedByDescending { it.lastWatchedEpochMs }
+            .distinctBy { it.url }
+            .take(MAX_VOD_PROGRESS_ITEMS)
+        val arr = JSONArray()
+        for (it in capped) {
+            arr.put(
+                JSONObject()
+                    .put("url", it.url)
+                    .put("title", it.title)
+                    .put("positionMs", it.positionMs)
+                    .put("durationMs", it.durationMs)
+                    .put("lastWatchedEpochMs", it.lastWatchedEpochMs)
+            )
+        }
+        prefs.edit().putString(KEY_VOD_PROGRESS_LIST, arr.toString()).apply()
+    }
+
+    // Full Settings & Favorites Backup v2 (NEVER includes session tokens or PINs)
     fun exportBackupJson(): JSONObject {
         val root = JSONObject()
         root.put("schemaVersion", BACKUP_SCHEMA_VERSION)
@@ -538,6 +601,19 @@ class PreferencesManager(context: Context) {
         }
         root.put("channelAvSyncOffsets", avSyncMapObj)
 
+        val vodArr = JSONArray()
+        for (vod in getVodProgressList()) {
+            vodArr.put(
+                JSONObject()
+                    .put("url", vod.url)
+                    .put("title", vod.title)
+                    .put("positionMs", vod.positionMs)
+                    .put("durationMs", vod.durationMs)
+                    .put("lastWatchedEpochMs", vod.lastWatchedEpochMs)
+            )
+        }
+        root.put("vodProgress", vodArr)
+
         val prefsObj = JSONObject()
             .put("aspectRatioMode", getAspectRatioMode())
             .put("maxVideoHeight", getMaxVideoHeight())
@@ -563,10 +639,10 @@ class PreferencesManager(context: Context) {
         return root
     }
 
-    // Strict Schema + SSRF-Validated Restore
+    // Strict Schema + SSRF-Validated Restore (supports v1 & v2 backups)
     fun importBackupJson(root: JSONObject): Boolean {
         val schema = root.optInt("schemaVersion", -1)
-        if (schema != BACKUP_SCHEMA_VERSION) return false
+        if (schema !in 1..BACKUP_SCHEMA_VERSION) return false
         if (root.optString("app", "") != "CurlyPlay") return false
 
         val favs = HashSet<String>()
@@ -680,6 +756,24 @@ class PreferencesManager(context: Context) {
             }
         }
 
+        val vodList = ArrayList<VodProgressItem>()
+        val hasVodField = root.has("vodProgress")
+        root.optJSONArray("vodProgress")?.let { arr ->
+            for (i in 0 until arr.length().coerceAtMost(MAX_VOD_PROGRESS_ITEMS)) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val u = obj.optString("url", "").trim()
+                val t = WebRemoteServer.sanitizeText(obj.optString("title", ""), 90)
+                val pos = obj.optLong("positionMs", 0L)
+                val dur = obj.optLong("durationMs", 0L)
+                val ts = obj.optLong("lastWatchedEpochMs", System.currentTimeMillis())
+                if (t.isNotEmpty() && WebRemoteServer.isSafeExternalStreamUrl(u) &&
+                    pos > 0L && dur > 0L && pos < dur
+                ) {
+                    vodList.add(VodProgressItem(u, t, pos, dur, ts))
+                }
+            }
+        }
+
         prefs.edit()
             .putStringSet(KEY_FAVORITE_URLS, favs)
             .putStringSet(KEY_HIDDEN_URLS, hiddenCh)
@@ -693,6 +787,9 @@ class PreferencesManager(context: Context) {
         writeIntMap(KEY_CHANNEL_AUDIO_BOOST_MAP, boostMap)
         writeIntMap(KEY_CHANNEL_VOLUME_TRIM_MAP, trimMap)
         writeIntMap(KEY_CHANNEL_AV_SYNC_MAP, avSyncMap)
+        if (hasVodField) {
+            setVodProgressList(vodList)
+        }
 
         root.optJSONObject("preferences")?.let { p ->
             if (p.has("aspectRatioMode")) setAspectRatioMode(p.optInt("aspectRatioMode", ASPECT_FIT))
@@ -772,7 +869,7 @@ class PreferencesManager(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "mytv_preferences"
-        private const val BACKUP_SCHEMA_VERSION = 1
+        private const val BACKUP_SCHEMA_VERSION = 2
 
         private const val KEY_LAST_CHANNEL_URL = "last_channel_url"
         private const val KEY_FAVORITE_URLS = "favorite_channel_urls"
@@ -808,8 +905,10 @@ class PreferencesManager(context: Context) {
         private const val KEY_LAUNCH_ON_BOOT = "launch_on_boot"
         private const val KEY_CUSTOM_M3U_URLS = "custom_m3u_urls"
         private const val KEY_CUSTOM_CHANNELS = "custom_channels"
+        private const val KEY_VOD_PROGRESS_LIST = "vod_progress_list"
 
         const val MAX_RECENT_CHANNELS = 8
+        const val MAX_VOD_PROGRESS_ITEMS = 30
         private const val MAX_ORDER_ENTRIES = 500
         private const val MAX_PER_CHANNEL_AUDIO_ENTRIES = 200
         const val TRIM_DEFAULT_PERCENT = 100
@@ -846,6 +945,7 @@ class PreferencesManager(context: Context) {
 
         const val ACTION_FAVORITES = "favorites"
         const val ACTION_EPG_GRID = "epg_grid"
+        const val ACTION_ON_NOW = "on_now"
         const val ACTION_RECALL = "recall"
         const val ACTION_NIGHT_DIMMER = "night_dimmer"
         const val ACTION_WARM_FILTER = "warm_filter"
@@ -859,6 +959,7 @@ class PreferencesManager(context: Context) {
         val ALL_COLOR_KEY_ACTIONS = listOf(
             ACTION_FAVORITES,
             ACTION_EPG_GRID,
+            ACTION_ON_NOW,
             ACTION_RECALL,
             ACTION_NIGHT_DIMMER,
             ACTION_WARM_FILTER,

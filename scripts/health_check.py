@@ -1,22 +1,21 @@
 #!/usr/bin/env python3
 """
-CurlyPlay Auto-Healing Playlist Health Check (v2.5.0)
+CurlyPlay Auto-Healing Playlist Health Check & Dead-Channel Replacement Finder (v2.7.0)
 
 Tests every channel's primary URL and all backupUrls in channels.json
 (8s timeout; verifies HLS #EXTM3U + media playlist, MPEG-TS 188-byte sync,
 or live radio ICY/audio streams).
 
-Auto-Heal:
+Auto-Heal (committed directly when safe):
   When a channel's primary URL is offline and a backup URL is online,
   promotes the working backup URL to primary `url` and moves the failed
   primary URL to the end of `backupUrls`.
 
-Persistence & Reporting:
-  - Tracks consecutive failure counts per channel in health-status.json.
-  - Writes a Markdown summary to $GITHUB_STEP_SUMMARY highlighting:
-      (a) Auto-Healed channels
-      (b) Channels offline 2+ consecutive runs
-      (c) Overall online percentage
+Dead-Channel Replacement Proposals (for Pull Request review — NEVER overwrites main):
+  When any channel reaches 3+ consecutive offline runs (with no working backupUrls),
+  searches public iptv-org playlists (kat, rus, eng, movies, documentary) by normalized
+  name / tvg-id, live-verifies candidate streams (6s timeout), and writes a proposed
+  channels.json + Markdown PR body if 1+ verified replacements are found.
 
 Standard library only — zero external dependencies required.
 """
@@ -24,8 +23,10 @@ Standard library only — zero external dependencies required.
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
+import re
 import ssl
 import urllib.error
 import urllib.parse
@@ -34,14 +35,29 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 TIMEOUT = 8
-USER_AGENT = "CurlyPlay/2.5 (Android TV; ExoPlayer)"
+CANDIDATE_TIMEOUT = 6
+USER_AGENT = "CurlyPlay/2.7 (Android TV; ExoPlayer)"
 MAX_WORKERS = 14
+DEAD_STREAK_FOR_PR = 3
+MAX_CANDIDATES_PER_CHANNEL = 5
+
+IPTV_ORG_SOURCES = [
+    "https://iptv-org.github.io/iptv/languages/kat.m3u",
+    "https://iptv-org.github.io/iptv/languages/rus.m3u",
+    "https://iptv-org.github.io/iptv/languages/eng.m3u",
+    "https://iptv-org.github.io/iptv/categories/movies.m3u",
+    "https://iptv-org.github.io/iptv/categories/documentary.m3u",
+]
+
+TVG_ID_RE = re.compile(r'tvg-id="([^"]*)"', re.IGNORECASE)
+NON_ALNUM_RE = re.compile(r"[^\w\s]", re.UNICODE)
+QUALITY_TAG_RE = re.compile(r"\b(?:hd|fhd|uhd|4k|sd|tv|channel|live)\b", re.IGNORECASE)
+WS_RE = re.compile(r"\s+")
 
 
 def has_mpegts_sync(data: bytes) -> bool:
     if len(data) < 564:
         return False
-    # Check standard start at offset 0 or shifted sync within first 188 bytes
     limit = min(188, len(data) - 377)
     for offset in range(max(0, limit)):
         if data[offset] == 0x47 and data[offset + 188] == 0x47 and data[offset + 376] == 0x47:
@@ -61,9 +77,15 @@ def extract_first_hls_variant(playlist_text: str, base_url: str) -> str | None:
     return None
 
 
-def fetch_probe(url: str, headers: dict[str, str], ctx: ssl.SSLContext, read_bytes: int = 4096):
+def fetch_probe(
+    url: str,
+    headers: dict[str, str],
+    ctx: ssl.SSLContext,
+    read_bytes: int = 4096,
+    timeout: int = TIMEOUT,
+):
     req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=TIMEOUT, context=ctx) as resp:
+    with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
         code = resp.getcode()
         final_url = resp.geturl()
         ct = (resp.headers.get("Content-Type") or "").lower()
@@ -77,6 +99,7 @@ def check_stream_url(
     user_agent: str | None = None,
     referer: str | None = None,
     ctx: ssl.SSLContext | None = None,
+    timeout: int = TIMEOUT,
 ) -> tuple[bool, str]:
     ssl_ctx = ctx or ssl.create_default_context()
     headers = {
@@ -88,20 +111,21 @@ def check_stream_url(
         headers["Referer"] = referer
 
     try:
-        code, final_url, ct, icy_header, data = fetch_probe(url, headers, ssl_ctx)
+        code, final_url, ct, icy_header, data = fetch_probe(url, headers, ssl_ctx, timeout=timeout)
         if code != 200:
             return False, f"HTTP {code}"
 
         text = data.decode("utf-8", errors="ignore")
         if "#EXTM3U" in text:
-            # Verify media playlist directly or probe first variant of master playlist
             if "#EXTINF" in text or "#EXT-X-TARGETDURATION" in text or "#EXT-X-PART" in text:
                 return True, "HTTP 200 (HLS)"
             if "#EXT-X-STREAM-INF" in text:
                 variant_url = extract_first_hls_variant(text, final_url)
                 if variant_url:
                     try:
-                        v_code, _, _, _, v_data = fetch_probe(variant_url, headers, ssl_ctx, read_bytes=4096)
+                        v_code, _, _, _, v_data = fetch_probe(
+                            variant_url, headers, ssl_ctx, read_bytes=4096, timeout=timeout
+                        )
                         v_text = v_data.decode("utf-8", errors="ignore")
                         if v_code == 200 and "#EXTM3U" in v_text:
                             return True, "HTTP 200 (HLS Master+Media)"
@@ -135,6 +159,129 @@ def check_stream_url(
         return False, f"Error ({type(e).__name__})"
 
 
+def normalize_channel_name(name: str) -> str:
+    s = name.strip().lower()
+    s = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", s)
+    s = NON_ALNUM_RE.sub(" ", s)
+    s = QUALITY_TAG_RE.sub(" ", s)
+    return WS_RE.sub(" ", s).strip()
+
+
+def normalize_epg_base(epg_id: str) -> str:
+    return epg_id.strip().lower().split("@", 1)[0]
+
+
+def fetch_iptv_org_index(
+    ctx: ssl.SSLContext,
+) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    by_id: dict[str, list[str]] = {}
+    by_name: dict[str, list[str]] = {}
+
+    def fetch_m3u(src_url: str) -> str:
+        try:
+            req = urllib.request.Request(src_url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=10, context=ctx) as resp:
+                if resp.getcode() == 200:
+                    return resp.read(8 * 1024 * 1024).decode("utf-8", errors="ignore")
+        except Exception:
+            pass
+        return ""
+
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        texts = list(pool.map(fetch_m3u, IPTV_ORG_SOURCES))
+
+    for text in texts:
+        if not text:
+            continue
+        cur_tvg_id = ""
+        cur_name = ""
+        for raw_line in text.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            if line.startswith("#EXTINF"):
+                m_id = TVG_ID_RE.search(line)
+                cur_tvg_id = m_id.group(1).strip() if m_id else ""
+                cur_name = line.rsplit(",", 1)[-1].strip() if "," in line else ""
+            elif not line.startswith("#"):
+                if line.startswith(("http://", "https://")):
+                    if cur_tvg_id:
+                        eid_low = cur_tvg_id.lower()
+                        by_id.setdefault(eid_low, [])
+                        if line not in by_id[eid_low]:
+                            by_id[eid_low].append(line)
+                        ebase = normalize_epg_base(cur_tvg_id)
+                        if ebase:
+                            by_id.setdefault(ebase, [])
+                            if line not in by_id[ebase]:
+                                by_id[ebase].append(line)
+                    if cur_name:
+                        norm = normalize_channel_name(cur_name)
+                        if len(norm) >= 2:
+                            by_name.setdefault(norm, [])
+                            if line not in by_name[norm]:
+                                by_name[norm].append(line)
+                cur_tvg_id = ""
+                cur_name = ""
+    return by_id, by_name
+
+
+def find_verified_replacements(
+    channels: list[dict],
+    dead_indices: list[tuple[int, int, str]],
+    ctx: ssl.SSLContext,
+) -> list[dict]:
+    if not dead_indices:
+        return []
+
+    by_id, by_name = fetch_iptv_org_index(ctx)
+    if not by_id and not by_name:
+        return []
+
+    replacements: list[dict] = []
+    for ch_idx, streak, fail_detail in dead_indices:
+        ch = channels[ch_idx]
+        known_urls = {ch.get("url", "").strip()}
+        for b in ch.get("backupUrls") or []:
+            if isinstance(b, str) and b.strip():
+                known_urls.add(b.strip())
+
+        candidates: list[str] = []
+        epg_id = (ch.get("epgId") or "").strip()
+        if epg_id:
+            for key in (epg_id.lower(), normalize_epg_base(epg_id)):
+                for cand in by_id.get(key, []):
+                    if cand not in known_urls and cand not in candidates:
+                        candidates.append(cand)
+
+        norm_name = normalize_channel_name(ch.get("name", ""))
+        if len(norm_name) >= 2:
+            for cand in by_name.get(norm_name, []):
+                if cand not in known_urls and cand not in candidates:
+                    candidates.append(cand)
+
+        # Prefer HTTPS candidates first
+        candidates.sort(key=lambda u: (0 if u.startswith("https://") else 1))
+        for cand_url in candidates[:MAX_CANDIDATES_PER_CHANNEL]:
+            ok, verify_detail = check_stream_url(cand_url, ctx=ctx, timeout=CANDIDATE_TIMEOUT)
+            if ok:
+                replacements.append(
+                    {
+                        "index": ch_idx,
+                        "displayIndex": ch_idx + 1,
+                        "name": ch.get("name", ""),
+                        "category": ch.get("category", ""),
+                        "streak": streak,
+                        "oldUrl": ch.get("url", ""),
+                        "oldDetail": fail_detail,
+                        "newUrl": cand_url,
+                        "verifyDetail": verify_detail,
+                    }
+                )
+                break
+    return replacements
+
+
 def channel_key(ch: dict) -> str:
     return f"{ch.get('name', '').strip()}|{ch.get('category', '').strip()}"
 
@@ -154,6 +301,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="CurlyPlay Auto-Healing Playlist Health Check")
     parser.add_argument("--channels", default="channels.json", help="Path to channels.json")
     parser.add_argument("--status", default="health-status.json", help="Path to health-status.json")
+    parser.add_argument(
+        "--replacement-channels-out",
+        default="",
+        help="Optional output path for proposed replacement channels.json (for PR branch only)",
+    )
+    parser.add_argument(
+        "--pr-body-out",
+        default="",
+        help="Optional output path for Markdown PR body summarizing verified dead-channel replacements",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Check streams without writing files")
     args = parser.parse_args()
 
@@ -164,8 +321,6 @@ def main() -> int:
     channels: list[dict] = raw if is_list_root else raw.get("channels", [])
     ssl_ctx = ssl.create_default_context()
 
-    # Build stream check tasks: (channel_idx, role_idx, role_label, url, ua, ref)
-    # role_idx == 0 is primary, >= 1 is backup index
     tasks: list[tuple[int, int, str, str, str | None, str | None]] = []
     for ch_idx, ch in enumerate(channels):
         ua = ch.get("userAgent")
@@ -195,6 +350,7 @@ def main() -> int:
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     auto_healed: list[dict] = []
     chronic_offline: list[dict] = []
+    dead_for_replacement: list[tuple[int, int, str]] = []
     new_status_channels: dict[str, dict] = {}
     channels_online = 0
     channels_mutated = False
@@ -212,7 +368,6 @@ def main() -> int:
         effective_detail = primary_detail
 
         if not primary_ok and working_backup is not None:
-            # Auto-heal: promote first working backup to primary and move failed primary to end of backupUrls
             promoted_url = working_backup[2]
             existing_backups = [
                 u.strip() for u in (ch.get("backupUrls") or []) if isinstance(u, str) and u.strip()
@@ -256,6 +411,8 @@ def main() -> int:
                         "detail": effective_detail,
                     }
                 )
+            if consec_fails >= DEAD_STREAK_FOR_PR:
+                dead_for_replacement.append((ch_idx, consec_fails, effective_detail))
 
         new_status_channels[key] = {
             "name": ch.get("name", ""),
@@ -266,6 +423,11 @@ def main() -> int:
             "detail": effective_detail,
             "lastCheckedUtc": now_iso,
         }
+
+    # Search & live-verify replacements for channels offline 3+ consecutive runs
+    verified_replacements: list[dict] = []
+    if dead_for_replacement and (args.replacement_channels_out or args.pr_body_out):
+        verified_replacements = find_verified_replacements(channels, dead_for_replacement, ssl_ctx)
 
     total_channels = len(channels)
     offline_channels = total_channels - channels_online
@@ -280,10 +442,14 @@ def main() -> int:
             "offlineChannels": offline_channels,
             "autoHealed": len(auto_healed),
             "chronicOffline": len(chronic_offline),
+            "verifiedReplacementCandidates": len(verified_replacements),
             "onlinePercent": round(online_pct, 1),
         },
         "channels": new_status_channels,
     }
+
+    def esc(val: str) -> str:
+        return val.replace("|", "\\|").replace("\n", " ")
 
     if not args.dry_run:
         if channels_mutated:
@@ -294,8 +460,46 @@ def main() -> int:
             json.dump(status_payload, sf, ensure_ascii=False, indent=2)
             sf.write("\n")
 
-    def esc(val: str) -> str:
-        return val.replace("|", "\\|").replace("\n", " ")
+        if verified_replacements and args.replacement_channels_out:
+            proposed_raw = copy.deepcopy(raw)
+            proposed_channels = proposed_raw if is_list_root else proposed_raw.get("channels", [])
+            for rep in verified_replacements:
+                target_ch = proposed_channels[rep["index"]]
+                old_url = target_ch.get("url", "").strip()
+                new_url = rep["newUrl"]
+                backups = [
+                    u.strip() for u in (target_ch.get("backupUrls") or []) if isinstance(u, str) and u.strip()
+                ]
+                backups = [u for u in backups if u != new_url]
+                if old_url and old_url != new_url and old_url not in backups:
+                    backups.append(old_url)
+                target_ch["url"] = new_url
+                if backups:
+                    target_ch["backupUrls"] = backups
+            with open(args.replacement_channels_out, "w", encoding="utf-8") as rf:
+                json.dump(proposed_raw, rf, ensure_ascii=False, indent=2)
+                rf.write("\n")
+
+        if verified_replacements and args.pr_body_out:
+            pr_lines = [
+                "## CurlyPlay Automated Dead-Channel Replacement Proposal",
+                "",
+                f"Detected **{len(verified_replacements)}** channel(s) offline for **{DEAD_STREAK_FOR_PR}+ consecutive health checks** with no working `backupUrls`, and live-verified replacement streams from `iptv-org` (6s timeout).",
+                "",
+                "Please review the proposed URL updates below before merging into `main`:",
+                "",
+                "| # | Channel | Category | Fail Streak | Old Dead URL | Live-Verified Replacement | Probe |",
+                "|---:|---|---|---:|---|---|---|",
+            ]
+            for rep in verified_replacements:
+                pr_lines.append(
+                    f"| {rep['displayIndex']} | {esc(rep['name'])} | {esc(rep['category'])} | "
+                    f"{rep['streak']} | `{esc(rep['oldUrl'])}` ({esc(rep['oldDetail'])}) | "
+                    f"`{esc(rep['newUrl'])}` | {esc(rep['verifyDetail'])} |"
+                )
+            pr_lines.extend(["", f"_Generated automatically at `{now_iso}`._", ""])
+            with open(args.pr_body_out, "w", encoding="utf-8") as pf:
+                pf.write("\n".join(pr_lines))
 
     lines = [
         "## CurlyPlay Auto-Healing Playlist Health Check",
@@ -304,6 +508,7 @@ def main() -> int:
         f"- **Total Streams Probed:** {len(stream_results)} ({streams_online} online / {len(stream_results) - streams_online} offline)",
         f"- **Auto-Healed Channels:** {len(auto_healed)}",
         f"- **Offline 2+ Consecutive Runs:** {len(chronic_offline)}",
+        f"- **Verified PR Replacement Candidates (3+ Fails):** {len(verified_replacements)}",
         f"- **Checked (UTC):** `{now_iso}`",
         "",
     ]
@@ -324,6 +529,21 @@ def main() -> int:
     else:
         lines.append("_No channels required auto-healing during this run._")
     lines.append("")
+
+    if verified_replacements:
+        lines.append("### Dead-Channel Replacement Candidates (PR Branch)")
+        lines.extend(
+            [
+                "| # | Channel | Category | Streak | Verified Replacement | Probe |",
+                "|---:|---|---|---:|---|---|",
+            ]
+        )
+        for rep in verified_replacements:
+            lines.append(
+                f"| {rep['displayIndex']} | {esc(rep['name'])} | {esc(rep['category'])} | "
+                f"{rep['streak']} | `{esc(rep['newUrl'])}` | {esc(rep['verifyDetail'])} |"
+            )
+        lines.append("")
 
     lines.append("### Channels Offline 2+ Consecutive Runs")
     if chronic_offline:

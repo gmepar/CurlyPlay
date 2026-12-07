@@ -10,6 +10,8 @@
 -keep class com.mytv.hyundai.ui.TvFocusAnimator { *; }
 -keep class com.mytv.hyundai.ui.AccentTheme { *; }
 -keep class com.mytv.hyundai.ui.EpgGridAdapter { *; }
+-keep class com.mytv.hyundai.ui.OnNowAdapter { *; }
+-keep class com.mytv.hyundai.ui.GlobalSearchAdapter { *; }
 -keep class com.mytv.hyundai.ui.SafeLinearLayoutManager { *; }
 -keep class com.mytv.hyundai.data.CrashGuard { *; }
 

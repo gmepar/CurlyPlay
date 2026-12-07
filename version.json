@@ -1,6 +1,6 @@
 {
-  "versionCode": 11,
-  "versionName": "2.6.0",
+  "versionCode": 12,
+  "versionName": "2.7.0",
   "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
-  "notes": "CurlyPlay 2.6.0: წინა არხი (Recall), ავტომატური Failover და Wi-Fi აღდგენა, A/V სინქრონიზაცია, ღამის ხმა, თბილი ფილტრი, 720p რეჟიმი, სუბტიტრების სტილი, საათის სქრინსეივერი და ფერადი ღილაკების მორგება"
+  "notes": "CurlyPlay 2.7.0: გადაცემის დეტალური ბარათი, გლობალური EPG ძებნა, „რა გადის ახლა?“, VOD გაგრძელება, ხმოვანი ვებ-პულტი 3.0, სარეზერვო ასლი v2 და გაფართოებული EPG"
 }

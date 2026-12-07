@@ -41,6 +41,7 @@ class WebRemoteServer(
         fun onSetVisibility(type: String, target: String, hidden: Boolean): Boolean
         fun onExportBackupJson(): JSONObject
         fun onImportBackupJson(backup: JSONObject): Boolean
+        fun onVoiceQuery(query: String, lang: String): JSONObject
         fun getLastCrashReport(): String?
     }
 
@@ -326,6 +327,26 @@ class WebRemoteServer(
                         controller.onAddCustomChannel(name, category, url, referer)
                     writeJsonOk(output, ok)
                 }
+                method == "POST" && rawPath == "/api/voice" -> {
+                    val req = parseJsonObject(bodyString)
+                    val query = sanitizeText(req.optString("query", ""), 120)
+                    val rawLang = req.optString("lang", "ka-GE").trim()
+                    val lang = when (rawLang) {
+                        "ka-GE", "ru-RU", "en-US" -> rawLang
+                        else -> "ka-GE"
+                    }
+                    if (query.isEmpty()) {
+                        val emptyResp = JSONObject()
+                            .put("ok", false)
+                            .put("type", "empty")
+                            .put("message", "მოთხოვნა ცარიელია")
+                            .toString()
+                        writeResponse(output, 400, "application/json; charset=utf-8", emptyResp.toByteArray(Charsets.UTF_8))
+                    } else {
+                        val result = controller.onVoiceQuery(query, lang).toString()
+                        writeResponse(output, 200, "application/json; charset=utf-8", result.toByteArray(Charsets.UTF_8))
+                    }
+                }
                 method == "POST" && rawPath == "/api/m3u/add" -> {
                     val req = parseJsonObject(bodyString)
                     val url = req.optString("url", "").trim()
@@ -453,7 +474,7 @@ class WebRemoteServer(
             "ch_up", "ch_down", "play_pause", "live", "recall",
             "audio_only", "vol_up", "vol_down", "mute",
             "aspect", "night", "warm_filter", "night_audio", "low_internet",
-            "quick_bar", "epg_grid"
+            "quick_bar", "epg_grid", "on_now"
         )
 
         fun sanitizeText(raw: String, maxLen: Int): String {
@@ -595,6 +616,21 @@ summary{font-size:14px;font-weight:600;cursor:pointer;color:var(--text);list-sty
 .nav-btn.active{background:#fff;color:#111115}
 .nav-btn:active{transform:scale(.96)}
 .pin-box{background:var(--card);border:1px solid var(--border-strong);border-radius:22px;padding:24px 20px;text-align:center;margin-top:48px;display:none}
+.voice-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.lang-grp{display:flex;gap:5px}
+.lang-pill{background:rgba(255,255,255,.07);border:1px solid var(--border);color:var(--sub);border-radius:999px;padding:4px 9px;font-size:11px;font-weight:700;cursor:pointer}
+.lang-pill.active{background:#fff;color:#111115;border-color:#fff}
+.mic-row{display:flex;align-items:center;gap:8px}
+.mic-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:#fff;color:#111115;border:1px solid #fff;border-radius:14px;padding:11px 14px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;transition:transform .12s,background .15s}
+.mic-btn.listening{background:var(--red);color:#fff;border-color:var(--red)}
+.mic-btn:active{transform:scale(.96)}
+.mic-row input{margin-bottom:0;flex:1;padding:11px 12px;font-size:13px}
+.voice-status{font-size:12px;color:var(--sub);margin-top:8px;line-height:1.4;min-height:16px}
+.voice-res{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.voice-item{display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(255,255,255,.06);border:1px solid var(--border);border-radius:13px;padding:9px 12px;cursor:pointer}
+.voice-item:active{background:rgba(255,255,255,.15);border-color:#fff}
+.voice-tag{font-size:10px;font-weight:700;padding:3px 7px;border-radius:999px;background:rgba(255,255,255,.1);color:var(--sub);flex-shrink:0}
+.voice-tag.live{background:var(--red-bg);color:var(--red);border:1px solid rgba(255,82,82,.35)}
 .toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:#1c1c25;border:1px solid var(--border-strong);color:#fff;padding:10px 18px;border-radius:999px;font-size:13px;font-weight:600;display:none;z-index:40;box-shadow:0 8px 24px rgba(0,0,0,.5)}
 svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 </style>
@@ -627,11 +663,32 @@ svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-l
       <div class="now-cat" id="nowCat"></div>
     </div>
 
+    <div class="card">
+      <div class="voice-top">
+        <div class="section-lbl" style="margin:0">ხმოვანი ძებნა და მართვა</div>
+        <div class="lang-grp">
+          <button class="lang-pill active" id="langKa" onclick="setVoiceLang('ka-GE')">ქარ</button>
+          <button class="lang-pill" id="langRu" onclick="setVoiceLang('ru-RU')">РУС</button>
+          <button class="lang-pill" id="langEn" onclick="setVoiceLang('en-US')">ENG</button>
+        </div>
+      </div>
+      <div class="mic-row">
+        <button class="mic-btn" id="btnVoiceMic" onclick="startVoiceSearch()">
+          <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="21"/><line x1="8" y1="21" x2="16" y2="21"/></svg>
+          <span id="micBtnLabel">ხმა</span>
+        </button>
+        <input id="voiceInput" placeholder="არხი, გადაცემა ან ბრძანება..." onkeydown="if(event.key==='Enter')sendTextVoice()">
+        <button class="mode-btn" onclick="sendTextVoice()">OK</button>
+      </div>
+      <div class="voice-status" id="voiceStatus">მაგ: „იმედი“, „წინა არხი“, „გააჩერე“, „ღამის ფილტრი“, „720p“</div>
+      <div class="voice-res" id="voiceResults"></div>
+    </div>
+
     <div class="grid">
       <button class="btn" onclick="cmd('ch_down')">CH-</button>
       <button class="btn btn-primary" onclick="cmd('play_pause')">Play / Pause</button>
       <button class="btn" onclick="cmd('ch_up')">CH+</button>
-      <button class="btn" onclick="cmd('recall')">წინა არხი</button>
+      <button class="btn" onclick="cmd('recall')">წინა არხი (Recall)</button>
       <button class="btn btn-live" onclick="cmd('live')">LIVE</button>
       <button class="btn" onclick="cmd('audio_only')">მხოლოდ ხმა</button>
       <button class="btn" onclick="cmd('vol_down')">Vol-</button>
@@ -642,13 +699,15 @@ svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-l
     <div class="card">
       <div class="section-lbl">სწრაფი კონტროლი</div>
       <div class="btn-row">
+        <button class="chip" onclick="cmd('on_now')">ახლა გადის</button>
         <button class="chip" onclick="cmd('epg_grid')">პროგრამა (EPG)</button>
+        <button class="chip" onclick="cmd('recall')">წინა არხი (Recall)</button>
         <button class="chip" onclick="cmd('quick_bar')">სწრაფი პანელი</button>
-        <button class="chip" onclick="cmd('aspect')">მასშტაბი</button>
-        <button class="chip" onclick="cmd('night')">ღამის რეჟიმი</button>
-        <button class="chip" onclick="cmd('warm_filter')">თბილი ფილტრი</button>
         <button class="chip" onclick="cmd('night_audio')">ღამის ხმა</button>
-        <button class="chip" onclick="cmd('low_internet')">720p რეჟიმი</button>
+        <button class="chip" onclick="cmd('warm_filter')">თბილი ფილტრი</button>
+        <button class="chip" onclick="cmd('low_internet')">720p</button>
+        <button class="chip" onclick="cmd('night')">ღამის რეჟიმი</button>
+        <button class="chip" onclick="cmd('aspect')">მასშტაბი</button>
       </div>
     </div>
   </div>
@@ -678,8 +737,8 @@ svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-l
     </div>
 
     <div class="card">
-      <div class="section-lbl">სარეზერვო ასლი (Backup / Restore)</div>
-      <div style="font-size:12px;color:var(--sub);margin-bottom:10px;line-height:1.45">შეინახეთ ან აღადგინეთ ფავორიტები, არხების რიგითობა, ხმის პარამეტრები, აქცენტი და M3U სიები (.json).</div>
+      <div class="section-lbl">სარეზერვო ასლი v2 (Backup / Restore)</div>
+      <div style="font-size:12px;color:var(--sub);margin-bottom:10px;line-height:1.45">შეინახეთ ან აღადგინეთ ფავორიტები, არხების რიგითობა, A/V სინქრონიზაცია, ფერადი ღილაკები, სუბტიტრები, თბილი ფილტრი, ღამის ხმა, 720p რეჟიმი, M3U და VOD გაგრძელების პროგრესი (.json).</div>
       <button class="full-btn" onclick="downloadBackup()">ასლის ჩამოტვირთვა (.json)</button>
       <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
         <input id="restoreFile" type="file" accept=".json,application/json" style="width:100%;font-size:12px;color:var(--sub);margin-bottom:8px">
@@ -725,6 +784,115 @@ let selectedCat='ALL';
 let manageMode=false;
 let dragSrcUrl=null;
 let toastTimer=null;
+let voiceLang='ka-GE';
+let activeRecognition=null;
+function setVoiceLang(lang){
+  voiceLang=lang;
+  document.getElementById('langKa').classList.toggle('active',lang==='ka-GE');
+  document.getElementById('langRu').classList.toggle('active',lang==='ru-RU');
+  document.getElementById('langEn').classList.toggle('active',lang==='en-US');
+}
+function setMicListening(on){
+  const b=document.getElementById('btnVoiceMic');
+  const l=document.getElementById('micBtnLabel');
+  if(b)b.classList.toggle('listening',on);
+  if(l)l.textContent=on?'ვუსმენ...':'ხმა';
+}
+function renderVoiceResults(items){
+  const box=document.getElementById('voiceResults');
+  if(!box)return;
+  box.textContent='';
+  if(!items||!items.length)return;
+  items.forEach(item=>{
+    const row=document.createElement('div');
+    row.className='voice-item';
+    const wrap=document.createElement('div');
+    wrap.className='ch-main';
+    const t=document.createElement('div');
+    t.className='ch-name';
+    t.textContent=item.title||item.channelName||'';
+    const sub=document.createElement('div');
+    sub.className='ch-cat';
+    sub.textContent=item.channelName||'';
+    wrap.appendChild(t);
+    wrap.appendChild(sub);
+    const tag=document.createElement('span');
+    tag.className='voice-tag'+(item.isLive?' live':'');
+    tag.textContent=item.isLive?'LIVE':(item.time||'');
+    row.appendChild(wrap);
+    row.appendChild(tag);
+    row.onclick=()=>{if(item.url)playUrl(item.url);};
+    box.appendChild(row);
+  });
+}
+async function submitVoiceQuery(query){
+  const clean=(query||'').trim();
+  if(!clean)return;
+  const st=document.getElementById('voiceStatus');
+  if(st)st.textContent='„'+clean+'“ — მუშავდება...';
+  try{
+    const r=await api('/api/voice',{query:clean,lang:voiceLang});
+    if(st)st.textContent=r.message||(r.ok?'შესრულდა':'ვერ მოიძებნა');
+    renderVoiceResults(r.results||[]);
+    if(r.ok&&r.type!=='not_found'){
+      showToast(r.message||'შესრულდა');
+      setTimeout(loadState,350);
+    }
+  }catch(e){
+    if(st)st.textContent='კავშირის შეცდომა';
+  }
+}
+function sendTextVoice(){
+  const inp=document.getElementById('voiceInput');
+  if(!inp)return;
+  const q=inp.value.trim();
+  if(!q)return;
+  submitVoiceQuery(q);
+}
+function startVoiceSearch(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const st=document.getElementById('voiceStatus');
+  if(!SR){
+    if(st)st.textContent='თქვენს ბრაუზერს ხმოვანი ამოცნობა არ აქვს — გამოიყენეთ ტექსტური ველი გვერდით (Chrome/Android რეკომენდებულია)';
+    showToast('ბრაუზერს ხმოვანი ძებნა არ აქვს');
+    return;
+  }
+  if(activeRecognition){
+    try{activeRecognition.stop();}catch(e){}
+    activeRecognition=null;
+    setMicListening(false);
+    return;
+  }
+  try{
+    const rec=new SR();
+    activeRecognition=rec;
+    rec.lang=voiceLang;
+    rec.interimResults=false;
+    rec.maxAlternatives=1;
+    setMicListening(true);
+    if(st)st.textContent='ისაუბრეთ... ('+voiceLang+')';
+    rec.onresult=(ev)=>{
+      const text=ev.results&&ev.results[0]&&ev.results[0][0]?ev.results[0][0].transcript:'';
+      if(text){
+        const inp=document.getElementById('voiceInput');
+        if(inp)inp.value=text;
+        submitVoiceQuery(text);
+      }
+    };
+    rec.onerror=(ev)=>{
+      if(st)st.textContent='ხმოვანი ამოცნობა ვერ მოხერხდა ('+(ev.error||'error')+') — შეგიძლიათ აკრიფოთ გვერდით';
+    };
+    rec.onend=()=>{
+      activeRecognition=null;
+      setMicListening(false);
+    };
+    rec.start();
+  }catch(e){
+    activeRecognition=null;
+    setMicListening(false);
+    if(st)st.textContent='მიკროფონზე წვდომა დაბლოკილია (HTTPS ან ბრაუზერის ნებართვა) — გამოიყენეთ ტექსტური ველი';
+  }
+}
 function showToast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display='none',2400);}
 function showPin(){document.getElementById('pinBox').style.display='block';document.getElementById('appBox').style.display='none';}
 function showApp(){document.getElementById('pinBox').style.display='none';document.getElementById('appBox').style.display='block';}

@@ -14,6 +14,8 @@ import com.mytv.hyundai.R
 import com.mytv.hyundai.data.EpgManager
 import com.mytv.hyundai.data.LogoLoader
 import com.mytv.hyundai.model.Channel
+import com.mytv.hyundai.model.VodProgressItem
+import java.util.Locale
 
 class ChannelAdapter(
     private val logoLoader: LogoLoader,
@@ -28,6 +30,7 @@ class ChannelAdapter(
     private var playingUrl: String? = null
     private var favoriteUrls: Set<String> = emptySet()
     private var pinnedUrls: Set<String> = emptySet()
+    private var vodProgressByUrl: Map<String, VodProgressItem> = emptyMap()
     private var reorderingUrl: String? = null
     private var largeText: Boolean = false
     private var accentColor: Int = 0xFFFFFFFF.toInt()
@@ -63,12 +66,14 @@ class ChannelAdapter(
         newChannels: List<Channel>,
         currentPlayingUrl: String?,
         favorites: Set<String>,
-        pinned: Set<String> = pinnedUrls
+        pinned: Set<String> = pinnedUrls,
+        vodProgress: Map<String, VodProgressItem> = emptyMap()
     ) {
         channels = newChannels.toList()
         playingUrl = currentPlayingUrl
         favoriteUrls = favorites
         pinnedUrls = pinned
+        vodProgressByUrl = vodProgress
         safeNotify { notifyDataSetChanged() }
     }
 
@@ -245,18 +250,31 @@ class ChannelAdapter(
                 eqPlaying.visibility = View.GONE
             }
 
-            val nowMs = System.currentTimeMillis()
-            val currentProg = epgManager?.getCurrentAndNext(channel.epgId, nowMs)?.first
-            if (currentProg != null) {
-                tvEpg.text = currentProg.title
+            val vodItem = vodProgressByUrl[channel.url]
+            if (vodItem != null) {
+                val posFmt = formatVodTimestamp(vodItem.positionMs)
+                tvEpg.text = itemView.context.getString(
+                    R.string.vod_progress_meta,
+                    posFmt,
+                    vodItem.remainingMinutes()
+                )
                 tvEpg.visibility = View.VISIBLE
-                val duration = (currentProg.endMs - currentProg.startMs).coerceAtLeast(1L)
-                val elapsed = (nowMs - currentProg.startMs).coerceIn(0L, duration)
-                pbEpg.progress = ((elapsed * 100L) / duration).toInt()
+                pbEpg.progress = vodItem.progressPercent()
                 pbEpg.visibility = View.VISIBLE
             } else {
-                tvEpg.visibility = View.GONE
-                pbEpg.visibility = View.GONE
+                val nowMs = System.currentTimeMillis()
+                val currentProg = epgManager?.getCurrentAndNext(channel.epgId, nowMs)?.first
+                if (currentProg != null) {
+                    tvEpg.text = currentProg.title
+                    tvEpg.visibility = View.VISIBLE
+                    val duration = (currentProg.endMs - currentProg.startMs).coerceAtLeast(1L)
+                    val elapsed = (nowMs - currentProg.startMs).coerceIn(0L, duration)
+                    pbEpg.progress = ((elapsed * 100L) / duration).toInt()
+                    pbEpg.visibility = View.VISIBLE
+                } else {
+                    tvEpg.visibility = View.GONE
+                    pbEpg.visibility = View.GONE
+                }
             }
 
             applyTextStyle(channel, itemView.hasFocus())
@@ -288,6 +306,18 @@ class ChannelAdapter(
             tvNumber.setTextColor(numberColor)
             tvName.setTextColor(nameColor)
             tvName.setTypeface(null, if (hasFocus || isPlaying || isReordering) Typeface.BOLD else Typeface.NORMAL)
+        }
+    }
+
+    private fun formatVodTimestamp(ms: Long): String {
+        val totalSec = (ms / 1000L).coerceAtLeast(0L)
+        val hrs = totalSec / 3600L
+        val mins = (totalSec % 3600L) / 60L
+        val secs = totalSec % 60L
+        return if (hrs > 0L) {
+            String.format(Locale.US, "%d:%02d:%02d", hrs, mins, secs)
+        } else {
+            String.format(Locale.US, "%02d:%02d", mins, secs)
         }
     }
 

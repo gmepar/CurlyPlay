@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 concurrency:
   group: playlist-health-check
@@ -19,23 +20,69 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Run auto-healing health check
-        run: python3 scripts/health_check.py --channels channels.json --status health-status.json
+      - name: Run auto-healing health check & dead-channel replacement discovery
+        run: |
+          python3 scripts/health_check.py \
+            --channels channels.json \
+            --status health-status.json \
+            --replacement-channels-out /tmp/channels-replacements.json \
+            --pr-body-out /tmp/dead-channel-pr.md
 
-      - name: Commit auto-healed channels.json and health-status.json if changed
+      - name: Commit auto-healed channels.json and health-status.json on main
         run: |
           if [ -n "$(git status --porcelain channels.json health-status.json)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add channels.json health-status.json
             git commit -m "chore(health): update health status / auto-heal channels [skip ci]"
-            git push
+            git push origin HEAD:main
           else
-            echo "No playlist or health-status changes to commit."
+            echo "No main playlist or health-status changes to commit."
+          fi
+
+      - name: Open or update Dead-Channel Replacement Pull Request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ ! -f /tmp/channels-replacements.json ] || [ ! -f /tmp/dead-channel-pr.md ]; then
+            echo "No verified dead-channel replacements found."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          BRANCH="auto/replace-dead-channels"
+          git checkout -B "$BRANCH"
+          cp /tmp/channels-replacements.json channels.json
+
+          if [ -z "$(git status --porcelain channels.json)" ]; then
+            echo "Proposed replacements produced no diff against main."
+            exit 0
+          fi
+
+          git add channels.json
+          git commit -m "chore(channels): propose live-verified replacements for dead streams [skip ci]"
+          git push --force-with-lease origin "$BRANCH"
+
+          EXISTING_PR=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" \
+              --title "chore(channels): replace dead streams with live-verified candidates" \
+              --body-file /tmp/dead-channel-pr.md
+            echo "Updated existing PR #$EXISTING_PR"
+          else
+            gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "chore(channels): replace dead streams with live-verified candidates" \
+              --body-file /tmp/dead-channel-pr.md
           fi

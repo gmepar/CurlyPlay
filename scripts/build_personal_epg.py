@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-CurlyPlay Personal EPG Generator (v2.5.0)
+CurlyPlay Personal EPG Generator (v2.7.0)
 
-Fetches free public XMLTV feeds in parallel, merges in strict priority order,
-filters strictly to channels present in channels.json within [now - 12h, now + 48h],
-strips bloated metadata (descriptions/credits/icons) for ultra-low RAM parsing
-on Android TV, and writes a compact (< 300 KB) deterministic gzipped epg.xml.gz.
+Fetches fast public XMLTV feeds in parallel, merges in strict priority order
+(preferring feeds that provide programme descriptions), filters strictly to
+channels present in channels.json within [now - 12h, now + 48h], preserves
+compact <desc> (max 240 chars) and <category> (max 48 chars) with zero DOCTYPE,
+and writes a lean gzipped epg.xml.gz (target < 500 KB, hard cap < 1.5 MB).
 
 Standard library only — zero external dependencies required.
 """
@@ -29,27 +30,42 @@ from datetime import datetime, timedelta, timezone
 from xml.sax.saxutils import escape
 
 DEFAULT_FEEDS = [
-    # Priority 1: Fast Georgian + CIS XMLTV feeds (covers Georgian TV & many Russian movie/doc channels)
+    # Priority 1: Georgian + CIS + Russian XMLTV feeds (rich <desc> & <category>)
     "https://iptv-epg.org/files/epg-ge.xml.gz",
     "https://www.open-epg.com/files/georgia.xml.gz",
+    "https://iptvx.one/epg/epg.xml.gz",
     "https://www.open-epg.com/files/russia.xml.gz",
-    "https://www.open-epg.com/files/unitedkingdom.xml.gz",
-    # Priority 2: Fast epgshare01 regional + FAST feeds (Plex, US, CA, DE, FR, NL)
+    "https://iptv-epg.org/files/epg-ru.xml.gz",
+    # Priority 2: International FAST & regional XMLTV feeds (movies, docs, sports, music, kids, news)
     "https://epgshare01.online/epgshare01/epg_ripper_PLEX1.xml.gz",
+    "https://epgshare01.online/epgshare01/epg_ripper_RAKUTEN1.xml.gz",
+    "https://epgshare01.online/epgshare01/epg_ripper_WHALETVPLUS1.xml.gz",
+    "https://epgshare01.online/epgshare01/epg_ripper_DISTROTV1.xml.gz",
+    "https://epgshare01.online/epgshare01/epg_ripper_DELUXEMUSIC1.xml.gz",
     "https://epgshare01.online/epgshare01/epg_ripper_US2.xml.gz",
+    "https://epgshare01.online/epgshare01/epg_ripper_UK1.xml.gz",
     "https://epgshare01.online/epgshare01/epg_ripper_CA2.xml.gz",
     "https://epgshare01.online/epgshare01/epg_ripper_DE1.xml.gz",
     "https://epgshare01.online/epgshare01/epg_ripper_FR1.xml.gz",
     "https://epgshare01.online/epgshare01/epg_ripper_NL1.xml.gz",
+    "https://epgshare01.online/epgshare01/epg_ripper_UA1.xml.gz",
+    "https://epgshare01.online/epgshare01/epg_ripper_AT1.xml.gz",
+    "https://epgshare01.online/epgshare01/epg_ripper_CH1.xml.gz",
+    "https://epgshare01.online/epgshare01/epg_ripper_SK1.xml.gz",
+    "https://epgshare01.online/epgshare01/epg_ripper_ES1.xml.gz",
+    "https://epgshare01.online/epgshare01/epg_ripper_IN1.xml.gz",
+    "https://epgshare01.online/epgshare01/epg_ripper_ZA1.xml.gz",
+    "https://www.open-epg.com/files/unitedkingdom.xml.gz",
+    "https://iptv-epg.org/files/epg-fr.xml.gz",
+    "https://iptv-epg.org/files/epg-de.xml.gz",
 ]
 
-# Explicit cross-provider alias map (lowercase normalized display name or provider id -> canonical epgId)
+# Explicit cross-provider alias map (lowercase normalized display name or provider id -> canonical epgId in channels.json)
 CURATED_ALIASES = {
     # Georgian channels
     "1tv georgia": "1TV.ge",
     "1tv.ge": "1TV.ge",
     "gpb 1tv": "1TV.ge",
-    "first channel": "1TV.ge",
     "first channel georgia": "1TV.ge",
     "პირველი არხი": "1TV.ge",
     "1 არხი": "1TV.ge",
@@ -87,7 +103,7 @@ CURATED_ALIASES = {
     "rioni tv": "RioniTV.ge",
     "რიონი": "RioniTV.ge",
     "რიონი tv": "RioniTV.ge",
-    # Russian channels (open-epg & iptv-org normalized names)
+    # Russian Movies
     "tv1000 action": "vijuTV1000action.ru@SD",
     "viju tv1000 action": "vijuTV1000action.ru@SD",
     "tv1000 русское кино": "vijuTV1000russkoe.ru@SD",
@@ -96,6 +112,7 @@ CURATED_ALIASES = {
     "кинохит": "KinoHit.ru@SD",
     "kinohit": "KinoHit.ru@SD",
     "кинопоказ": "Kinopokaz.ru@SD",
+    "кинопоказ hd": "Kinopokaz.ru@SD",
     "киносвидание": "Kinosvidanie.ru@SD",
     "kinosvidanie": "Kinosvidanie.ru@SD",
     "наше новое кино": "NasheNovoeKino.ru@SD",
@@ -106,16 +123,33 @@ CURATED_ALIASES = {
     "киномикс": "Kinomix.ru@SD",
     "kinomiks": "Kinomix.ru@SD",
     "киноман": "Kinoman.ru@SD",
+    "киноман hd": "Kinoman.ru@SD",
     "тв21": "TV21.ru@SD",
     "тв-21": "TV21.ru@SD",
     "tv21": "TV21.ru@SD",
+    "tv XXI": "TV21.ru@SD",
+    "тв xxi": "TV21.ru@SD",
     "ретро": "Retro.ru@SD",
+    "ретро тв": "Retro.ru@SD",
+    ".red": "red.ru@HD",
+    "red": "red.ru@HD",
+    "red hd": "red.ru@HD",
+    ".red hd": "red.ru@HD",
     "star family": "StarFamily.ru@SD",
+    "star family hd": "StarFamily.ru@SD",
+    "filmuadrama": "FilmUADrama.ua@SD",
+    "filmua drama": "FilmUADrama.ua@SD",
+    "film.ua drama": "FilmUADrama.ua@SD",
     "дорама": "Dorama.ru@SD",
+    "дорама hd": "Dorama.ru@SD",
     "индийское кино": "IndiyskoyeKino.ru@SD",
     "indijskoe kino": "IndiyskoyeKino.ru@SD",
     "bollywood": "Bollywood.ru@HD",
     "bollywood hd": "Bollywood.ru@HD",
+    "нтв-хит": "NTVHit.ru@SD",
+    "нтв хит": "NTVHit.ru@SD",
+    "ntv hit": "NTVHit.ru@SD",
+    # Russian Documentary & Knowledge
     "моя планета": "MoyaPlaneta.ru@SD",
     "наука": "Nauka.ru@SD",
     "наука 2.0": "Nauka.ru@SD",
@@ -129,19 +163,49 @@ CURATED_ALIASES = {
     "viasat nature": "vijuNature.ru@SD",
     "viasat explore": "vijuExplore.ru@SD",
     "приключения": "Priklyucheniya.ru@SD",
+    "приключения hd": "Priklyucheniya.ru@SD",
+    "nano": "Nano.ru@HD",
+    "nano hd": "Nano.ru@HD",
+    "nano tv": "Nano.ru@HD",
+    "неизвестная россия": "UnknownRussia.ru@HD",
+    "rtg tv": "RTGint.ru@SD",
+    "rtg": "RTGint.ru@SD",
+    "rtg hd": "RTGint.ru@SD",
+    "russian travel guide": "RTGint.ru@SD",
+    "большая азия": "BigAsia.ru@SD",
+    "арсенал": "Arsenal.ru@SD",
     "глазами туриста": "GlazamiTurista.ru@SD",
-    "дикий": "Dikiy.ru@SD",
-    "охота и рыбалка": "OhotaIRybalka.ru@SD",
+    "дикий": "Dikij.ru@SD",
+    "дикий hd": "Dikij.ru@SD",
+    "охотник и рыболов": "Ohotnikirybolov.ru@SD",
+    "охотник и рыболов hd": "Ohotnikirybolov.ru@SD",
+    "охота и рыбалка": "Ohotnikirybolov.ru@SD",
+    "просвещение": "Prosveshchenie.ru@SD",
+    "авто плюс": "AutoPlus.ru@SD",
+    "auto plus": "AutoPlus.ru@SD",
+    "авто+": "AutoPlus.ru@SD",
     "здоровое тв": "ZdorovoeTV.ru@SD",
+    # Russian General & Entertainment
+    "тнт": "TNT.ru@SD",
+    "тнт hd": "TNT.ru@SD",
+    "tnt": "TNT.ru@SD",
     "домашний": "Domashniy.ru@SD",
-    "пятница": "Pyatnitsa.ru@SD",
-    "пятница!": "Pyatnitsa.ru@SD",
+    "пятница": "Friday.ru@SD",
+    "пятница!": "Friday.ru@SD",
+    "пятница hd": "Friday.ru@SD",
     "суббота!": "Subbota.ru@SD",
     "суббота": "Subbota.ru@SD",
     "че": "Che.ru@SD",
     "че!": "Che.ru@SD",
     "тв-3": "TV3.ru@SD",
     "тв3": "TV3.ru@SD",
+    "тв 3": "TV3.ru@SD",
+    "россия к": "RussiaK.ru@HD",
+    "россия-к": "RussiaK.ru@HD",
+    "россия культура": "RussiaK.ru@HD",
+    "россия-культура": "RussiaK.ru@HD",
+    "культура": "RussiaK.ru@HD",
+    "загородная жизнь": "ZagorodnayaZhizn.ru@SD",
     "мир": "Mir.ru@SD",
     "мир 24": "Mir24.ru@SD",
     "стс": "STS.ru@SD",
@@ -159,31 +223,107 @@ CURATED_ALIASES = {
     "kuhnia": "Kuhnya.ru@SD",
     "бобер": "Bober.ru@SD",
     "бобёр": "Bober.ru@SD",
-    "авто плюс": "AvtoPlus.ru@SD",
-    "auto plus": "AvtoPlus.ru@SD",
     "драйв": "Drive.ru@SD",
     "точка отрыва": "TochkaOtryva.ru@SD",
-    # International news & documentary channels
+    # International News
+    "euronews": "EuronewsEnglish.fr",
+    "euronews english": "EuronewsEnglish.fr",
+    "euronews en": "EuronewsEnglish.fr",
+    "france 24": "France24.fr",
+    "france 24 english": "France24.fr",
+    "france 24 en": "France24.fr",
+    "france24 english": "France24.fr",
+    "dw": "DW.de",
+    "dw english": "DW.de",
+    "deutsche welle": "DW.de",
+    "deutsche welle english": "DW.de",
+    "cnbc": "CNBCUK.uk@SD",
+    "cnbc europe": "CNBCUK.uk@SD",
+    "cnbc uk": "CNBCUK.uk@SD",
+    "livenow from fox": "LiveNOWfromFOX.us@SD",
+    "live now from fox": "LiveNOWfromFOX.us@SD",
+    "africanews": "AfricanewsEnglish.fr@SD",
+    "africanews english": "AfricanewsEnglish.fr@SD",
+    "bloomberg": "BloombergTV.us@US",
+    "bloomberg tv": "BloombergTV.us@US",
+    # International Docs, Movies, Sports, Entertainment, Music, Kids
     "docubox": "DocuBox.nl@SD",
     "bbc earth": "BBCEarth.uk@US",
     "wildearth": "WildEarth.za@SD",
+    "wild earth": "WildEarth.za@SD",
     "naturetime": "NatureTime.ca@SD",
-    "france 24": "France24English.fr@SD",
-    "deutsche welle": "DWEnglish.de@SD",
-    "bloomberg": "BloombergTV.us@US",
+    "nature time": "NatureTime.ca@SD",
+    "adventure earth": "AdventureEarth.de@SD",
+    "inwild": "INWILD.nl@SD",
+    "love the planet": "LoveThePlanet.es@EN",
+    "waterbear": "WaterBear.ch@SD",
+    "autentic history": "AutenticHistory.de@SD",
+    "docubay": "DocuBayTV.in@SD",
+    "docubay tv": "DocuBayTV.in@SD",
+    "outside tv": "OutsideTV.us@SD",
+    "outside": "OutsideTV.us@SD",
+    "journy": "Journy.us@SD",
+    "journy travel": "Journy.us@SD",
+    "30a classic movies": "30ATVClassicMovies.us@SD",
+    "30a tv classic movies": "30ATVClassicMovies.us@SD",
+    "sony movies": "SonyMovies.us@SD",
+    "sony movie channel": "SonyMovies.us@SD",
+    "dust": "DUST.us@SD",
+    "dust sci-fi": "DUST.us@SD",
+    "outersphere": "OuterSphere.us@SD",
+    "artflix": "ARTFLIXMovieClassics.us@SD",
+    "artflix movie classics": "ARTFLIXMovieClassics.us@SD",
+    "grjngo": "GrjngoWesternMovies.de@SD",
+    "grjngo western movies": "GrjngoWesternMovies.de@SD",
+    "nost": "NOST.us@SD",
+    "nost classic cinema": "NOST.us@SD",
+    "red bull tv": "RedBullTV.at@EUMENA",
+    "redbull tv": "RedBullTV.at@EUMENA",
+    "fifa+": "FIFAPlusWomen.uk@English",
+    "fifa+ women": "FIFAPlusWomen.uk@English",
+    "eurovision sport": "EurovisionSport.uk@Europe",
+    "fast&funbox": "FastFunBox.nl@SD",
+    "fast and fun box": "FastFunBox.nl@SD",
+    "fast fun box": "FastFunBox.nl@SD",
+    "tennis channel": "TennisChannel.us@SD",
+    "trace sport stars": "TraceSportStars.fr@HD",
+    "always funny videos": "AlwaysFunnyVideos.us@SD",
+    "best of dr. phil": "BestofDrPhil.us@SD",
+    "best of dr phil": "BestofDrPhil.us@SD",
+    "dr. phil": "BestofDrPhil.us@SD",
+    "mystery tv": "MysteryTV.us@UK",
+    "pets.tv": "PetsTV.us@SD",
+    "pets tv": "PetsTV.us@SD",
+    "deluxe dance": "DeluxeDance.de@SD",
+    "deluxe dance by kontor": "DeluxeDance.de@SD",
+    "deluxe rap": "DeluxeRap.de@SD",
+    "clubbing tv": "ClubbingTV.us@UK",
+    "lego channel": "LegoChannel.us@SD",
+    "lego": "LegoChannel.us@SD",
+    "moonbug kids": "MoonbugKids.uk@SD",
+    "moonbug": "MoonbugKids.uk@SD",
+    "ducktv": "ducktv.sk@HD",
+    "ducktv hd": "ducktv.sk@HD",
+    "duck tv": "ducktv.sk@HD",
+    "smurf tv": "SmurfTV.us@SD",
+    "the smurfs": "SmurfTV.us@SD",
+    "naruto": "Naruto.us@US",
 }
 
-MAX_GZIP_BYTES = 295 * 1024          # Strictly under 300 KB
-MAX_FEED_DOWNLOAD_BYTES = 25 * 1024 * 1024  # Cap individual upstream download at 25 MB
-USER_AGENT = "CurlyPlay-EPG/2.5 (+https://github.com/gmepar/CurlyPlay)"
+TARGET_GZIP_BYTES = 495 * 1024           # Target lean size (< 500 KB)
+HARD_MAX_GZIP_BYTES = 1450 * 1024        # Hard upper cap (< 1.5 MB)
+MAX_FEED_DOWNLOAD_BYTES = 28 * 1024 * 1024
+MAX_DESC_CHARS = 240
+MAX_CAT_CHARS = 48
+USER_AGENT = "CurlyPlay-EPG/2.7 (+https://github.com/gmepar/CurlyPlay)"
 TIME_RE = re.compile(
     r"^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:\s*([+-])(\d{2})(\d{2}))?"
 )
 WS_RE = re.compile(r"\s+")
-
-
-PREFIX_CC_RE = re.compile(r"^[a-z]{2}\s*-\s*")
-SUFFIX_CC_RE = re.compile(r"\.(?:ge|ru|uk|gb|us|de|fr|nl|ca|es|ch|za|in|sa|ua)$")
+PREFIX_CC_RE = re.compile(r"^[a-z]{2}\s*[-:|]\s*")
+SUFFIX_CC_RE = re.compile(r"\.(?:ge|ru|uk|gb|us|de|fr|nl|ca|es|ch|za|in|sa|ua|at|sk)$")
+QUALITY_TAIL_RE = re.compile(r"(?:\s+(?:hd|fhd|uhd|4k|sd|\+0|msk|russia|english|en|uk|us|eu|int|tv))+$")
+PUNCT_RE = re.compile(r"[^\w\s]", re.UNICODE)
 
 
 def normalize_name(text: str) -> str:
@@ -191,6 +331,24 @@ def normalize_name(text: str) -> str:
     s = PREFIX_CC_RE.sub("", s)
     s = SUFFIX_CC_RE.sub("", s)
     return s.strip()
+
+
+def normalize_loose(text: str) -> str:
+    s = normalize_name(text)
+    s = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", s)
+    s = PUNCT_RE.sub(" ", s)
+    s = WS_RE.sub(" ", s).strip()
+    s = QUALITY_TAIL_RE.sub("", s).strip()
+    return s
+
+
+def trim_text(text: str, max_chars: int) -> str:
+    if not text or max_chars <= 0:
+        return ""
+    clean = WS_RE.sub(" ", text.strip())
+    if len(clean) <= max_chars:
+        return clean
+    return clean[: max(1, max_chars - 1)].rstrip() + "…"
 
 
 def parse_xmltv_time(raw: str | None) -> datetime | None:
@@ -227,6 +385,7 @@ def load_targets(channels_path: str):
     exact_map: dict[str, str] = {}
     base_map: dict[str, str] = {}
     name_map: dict[str, str] = {}
+    loose_map: dict[str, str] = {}
 
     for ch in channels:
         epg_id = (ch.get("epgId") or "").strip()
@@ -245,14 +404,39 @@ def load_targets(channels_path: str):
 
         if name:
             norm = normalize_name(name)
-            if len(norm) >= 3 and norm not in name_map:
+            if len(norm) >= 2 and norm not in name_map:
                 name_map[norm] = epg_id
+            loose = normalize_loose(name)
+            if len(loose) >= 4 and loose not in loose_map:
+                loose_map[loose] = epg_id
 
     for alias_key, target_id in CURATED_ALIASES.items():
         if target_id in canonical_names:
-            name_map[normalize_name(alias_key)] = target_id
+            nk = normalize_name(alias_key)
+            if nk:
+                name_map[nk] = target_id
+            lk = normalize_loose(alias_key)
+            if len(lk) >= 3 and lk not in loose_map:
+                loose_map[lk] = target_id
 
-    return canonical_names, exact_map, base_map, name_map
+    return canonical_names, exact_map, base_map, name_map, loose_map
+
+
+def is_blocked_collision(target: str, src_low: str, norm_dn: str) -> bool:
+    if target == "1TV.ge":
+        if src_low.endswith(".ru") or "russia" in src_low or "первый" in norm_dn or (
+            norm_dn == "first channel" and not src_low.endswith(".ge")
+        ):
+            return True
+    if target == "DW.de" and ("arabic" in norm_dn or "español" in norm_dn or "espanol" in norm_dn):
+        return True
+    if target == "France24.fr" and any(k in norm_dn for k in ("français", "francais", "arabic", "español", "espanol", "ar", "es")):
+        if "english" not in norm_dn and " en" not in norm_dn:
+            return True
+    if target == "EuronewsEnglish.fr" and any(k in norm_dn for k in ("рус", "ru", "fr", "de", "it", "es", "georgia", "საქართველო")):
+        if "english" not in norm_dn and " en" not in norm_dn:
+            return True
+    return False
 
 
 def match_source_channel_id(
@@ -261,6 +445,7 @@ def match_source_channel_id(
     exact_map: dict[str, str],
     base_map: dict[str, str],
     name_map: dict[str, str],
+    loose_map: dict[str, str],
 ) -> str | None:
     low = src_id.strip().lower()
     if not low:
@@ -279,18 +464,27 @@ def match_source_channel_id(
             continue
         if norm in name_map:
             target = name_map[norm]
-            if target == "1TV.ge" and (low.endswith(".ru") or "russia" in low or "первый" in norm or norm == "first channel" and not low.endswith(".ge")):
-                continue
-            return target
+            if not is_blocked_collision(target, low, norm):
+                return target
 
     norm_id = normalize_name(low.replace("_", " ").replace("-", " "))
     if norm_id in name_map:
         target = name_map[norm_id]
-        if target == "1TV.ge" and low.endswith(".ru"):
-            return None
-        return target
+        if not is_blocked_collision(target, low, norm_id):
+            return target
+
+    for dn in display_names:
+        loose = normalize_loose(dn)
+        if len(loose) >= 4 and loose in loose_map:
+            target = loose_map[loose]
+            if not is_blocked_collision(target, low, normalize_name(dn)):
+                return target
 
     return None
+
+
+# Programme tuple: (start_dt, stop_dt, title, desc, category)
+ProgEntry = tuple[datetime, datetime, str, str, str]
 
 
 def fetch_and_parse_feed(
@@ -299,11 +493,12 @@ def fetch_and_parse_feed(
     exact_map: dict[str, str],
     base_map: dict[str, str],
     name_map: dict[str, str],
+    loose_map: dict[str, str],
     window_start: datetime,
     window_end: datetime,
     timeout: int = 15,
-    max_seconds: float = 25.0,
-) -> tuple[str, bool, float, int, dict[str, list[tuple[datetime, datetime, str]]], str]:
+    max_seconds: float = 30.0,
+) -> tuple[str, bool, float, int, dict[str, list[ProgEntry]], str]:
     t0 = time.monotonic()
     deadline = t0 + max_seconds
     try:
@@ -338,7 +533,7 @@ def fetch_and_parse_feed(
             xml_stream = io.BytesIO(raw_bytes)
 
         src_to_canonical: dict[str, str] = {}
-        feed_programs: dict[str, list[tuple[datetime, datetime, str]]] = {}
+        feed_programs: dict[str, list[ProgEntry]] = {}
         root_elem = None
         processed = 0
 
@@ -361,7 +556,7 @@ def fetch_and_parse_feed(
                             for dn in elem.findall("display-name")
                             if dn.text and dn.text.strip()
                         ]
-                        matched = match_source_channel_id(src_id, dns, exact_map, base_map, name_map)
+                        matched = match_source_channel_id(src_id, dns, exact_map, base_map, name_map, loose_map)
                         if matched:
                             src_to_canonical[src_id] = matched
                     elem.clear()
@@ -375,7 +570,7 @@ def fetch_and_parse_feed(
                     src_ch = (elem.attrib.get("channel") or "").strip()
                     canonical = src_to_canonical.get(src_ch)
                     if canonical is None and src_ch:
-                        matched = match_source_channel_id(src_ch, [], exact_map, base_map, name_map)
+                        matched = match_source_channel_id(src_ch, [], exact_map, base_map, name_map, loose_map)
                         if matched:
                             canonical = matched
                             src_to_canonical[src_ch] = matched
@@ -393,7 +588,11 @@ def fetch_and_parse_feed(
                             title_el = elem.find("title")
                             title = WS_RE.sub(" ", (title_el.text or "").strip()) if title_el is not None else ""
                             if title:
-                                feed_programs.setdefault(canonical, []).append((start_dt, stop_dt, title))
+                                desc_el = elem.find("desc")
+                                desc = trim_text(desc_el.text or "", MAX_DESC_CHARS) if desc_el is not None else ""
+                                cat_el = elem.find("category")
+                                cat = trim_text(cat_el.text or "", MAX_CAT_CHARS) if cat_el is not None else ""
+                                feed_programs.setdefault(canonical, []).append((start_dt, stop_dt, title, desc, cat))
                     elem.clear()
                     if root_elem is not None:
                         root_elem.clear()
@@ -407,9 +606,10 @@ def fetch_and_parse_feed(
 
 def render_xmltv_bytes(
     canonical_names: dict[str, str],
-    collected: dict[str, list[tuple[datetime, datetime, str]]],
+    collected: dict[str, list[ProgEntry]],
     horizon_end: datetime,
-) -> tuple[bytes, int, int]:
+    desc_cap: int = MAX_DESC_CHARS,
+) -> tuple[bytes, int, int, int]:
     parts: list[str] = [
         '<?xml version="1.0" encoding="UTF-8"?>\n',
         '<tv generator-info-name="CurlyPlay-EPG">\n',
@@ -417,6 +617,7 @@ def render_xmltv_bytes(
 
     matched_channels = [cid for cid in canonical_names if cid in collected and collected[cid]]
     prog_count = 0
+    desc_count = 0
 
     for cid in matched_channels:
         cname = canonical_names[cid]
@@ -428,17 +629,25 @@ def render_xmltv_bytes(
         seen: set[tuple[datetime, datetime]] = set()
         items = sorted(collected[cid], key=lambda x: (x[0], x[1]))
         esc_cid = escape(cid)
-        for start_dt, stop_dt, title in items:
+        for start_dt, stop_dt, title, desc, cat in items:
             if start_dt >= horizon_end:
                 continue
             key = (start_dt, stop_dt)
             if key in seen:
                 continue
             seen.add(key)
+            inner = [f"<title>{escape(title)}</title>"]
+            if desc and desc_cap > 0:
+                short_desc = trim_text(desc, desc_cap)
+                if short_desc:
+                    inner.append(f"<desc>{escape(short_desc)}</desc>")
+                    desc_count += 1
+            if cat:
+                inner.append(f"<category>{escape(cat)}</category>")
             parts.append(
                 f'<programme start="{format_xmltv_utc(start_dt)}" '
                 f'stop="{format_xmltv_utc(stop_dt)}" '
-                f'channel="{esc_cid}"><title>{escape(title)}</title></programme>\n'
+                f'channel="{esc_cid}">{"".join(inner)}</programme>\n'
             )
             prog_count += 1
 
@@ -448,7 +657,11 @@ def render_xmltv_bytes(
     gz_buf = io.BytesIO()
     with gzip.GzipFile(filename="epg.xml", mode="wb", fileobj=gz_buf, compresslevel=9, mtime=0) as gz:
         gz.write(xml_bytes)
-    return gz_buf.getvalue(), len(matched_channels), prog_count
+    return gz_buf.getvalue(), len(matched_channels), prog_count, desc_count
+
+
+def count_descriptions(progs: list[ProgEntry]) -> int:
+    return sum(1 for p in progs if p[3])
 
 
 def main() -> int:
@@ -459,10 +672,10 @@ def main() -> int:
     parser.add_argument("--hours-ahead", type=int, default=48, help="Future window hours (default: 48)")
     parser.add_argument("--timeout", type=int, default=15, help="Per-feed HTTP socket timeout in seconds")
     parser.add_argument("--max-seconds", type=float, default=35.0, help="Per-feed wall-clock budget in seconds")
-    parser.add_argument("--workers", type=int, default=5, help="Parallel fetch/parse workers")
+    parser.add_argument("--workers", type=int, default=8, help="Parallel fetch/parse workers")
     args = parser.parse_args()
 
-    canonical_names, exact_map, base_map, name_map = load_targets(args.channels)
+    canonical_names, exact_map, base_map, name_map, loose_map = load_targets(args.channels)
     if not canonical_names:
         print("No channels with epgId found in channels.json.", file=sys.stderr, flush=True)
         return 1
@@ -473,7 +686,7 @@ def main() -> int:
     ssl_ctx = ssl.create_default_context()
 
     print(
-        f"Building personal EPG for {len(canonical_names)} channels "
+        f"Building personal EPG for {len(canonical_names)} channels across {len(DEFAULT_FEEDS)} feeds "
         f"(window: -{args.hours_back}h .. +{args.hours_ahead}h UTC)...",
         flush=True,
     )
@@ -485,6 +698,7 @@ def main() -> int:
             exact_map=exact_map,
             base_map=base_map,
             name_map=name_map,
+            loose_map=loose_map,
             window_start=window_start,
             window_end=window_end,
             timeout=args.timeout,
@@ -509,7 +723,7 @@ def main() -> int:
             else:
                 print(f"  [SKIP] {elapsed:5.1f}s  {err_msg}  <- {url}", flush=True)
 
-    collected: dict[str, list[tuple[datetime, datetime, str]]] = {}
+    collected: dict[str, list[ProgEntry]] = {}
     feeds_ok = 0
 
     for idx in range(len(DEFAULT_FEEDS)):
@@ -518,28 +732,52 @@ def main() -> int:
             continue
         feeds_ok += 1
         for cid, progs in feed_progs.items():
-            if progs and cid not in collected:
+            if not progs:
+                continue
+            if cid not in collected:
+                collected[cid] = progs
+            elif count_descriptions(collected[cid]) == 0 and count_descriptions(progs) > 0:
+                # Upgrade channel feed when a secondary feed provides rich descriptions
                 collected[cid] = progs
 
     if not collected:
         if os.path.exists(args.output):
             print("WARNING: No EPG programmes collected; preserving existing epg.xml.gz.", flush=True)
             return 0
-        gz_bytes, ch_cnt, prog_cnt = render_xmltv_bytes(canonical_names, {}, window_end)
+        gz_bytes, ch_cnt, prog_cnt, desc_cnt = render_xmltv_bytes(canonical_names, {}, window_end)
     else:
         gz_bytes = b""
         ch_cnt = 0
         prog_cnt = 0
-        for ahead_h in (args.hours_ahead, 36, 24, 18, 12, 6):
+        desc_cnt = 0
+        # Step 1: Try target (< 500 KB) by trimming horizon gracefully while preserving descriptions
+        trim_plan = [
+            (args.hours_ahead, MAX_DESC_CHARS),
+            (36, MAX_DESC_CHARS),
+            (24, MAX_DESC_CHARS),
+            (18, MAX_DESC_CHARS),
+            (16, 180),
+            (12, 160),
+            (12, 110),
+        ]
+        for ahead_h, d_cap in trim_plan:
             horizon = now_utc + timedelta(hours=min(args.hours_ahead, ahead_h))
-            gz_bytes, ch_cnt, prog_cnt = render_xmltv_bytes(canonical_names, collected, horizon)
-            if len(gz_bytes) <= MAX_GZIP_BYTES:
-                if ahead_h < args.hours_ahead:
+            gz_bytes, ch_cnt, prog_cnt, desc_cnt = render_xmltv_bytes(
+                canonical_names, collected, horizon, desc_cap=d_cap
+            )
+            if len(gz_bytes) <= TARGET_GZIP_BYTES:
+                if ahead_h < args.hours_ahead or d_cap < MAX_DESC_CHARS:
                     print(
-                        f"  [TRIM] Trimmed future horizon to +{ahead_h}h to keep size under 300 KB.",
+                        f"  [TRIM] Adjusted window to +{ahead_h}h (desc <= {d_cap} chars) "
+                        f"for compact {len(gz_bytes) / 1024.0:.1f} KB output.",
                         flush=True,
                     )
                 break
+        if len(gz_bytes) > HARD_MAX_GZIP_BYTES:
+            horizon = now_utc + timedelta(hours=8)
+            gz_bytes, ch_cnt, prog_cnt, desc_cnt = render_xmltv_bytes(
+                canonical_names, collected, horizon, desc_cap=90
+            )
 
     tmp_path = f"{args.output}.tmp"
     with open(tmp_path, "wb") as out_f:
@@ -549,7 +787,7 @@ def main() -> int:
     size_kb = len(gz_bytes) / 1024.0
     print(
         f"Done: {ch_cnt}/{len(canonical_names)} channels matched, "
-        f"{prog_cnt} programmes, {feeds_ok}/{len(DEFAULT_FEEDS)} feeds OK, "
+        f"{prog_cnt} programmes ({desc_cnt} with <desc>), {feeds_ok}/{len(DEFAULT_FEEDS)} feeds OK, "
         f"output={args.output} ({size_kb:.1f} KB gzipped).",
         flush=True,
     )

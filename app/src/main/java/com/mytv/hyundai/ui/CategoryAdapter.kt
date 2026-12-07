@@ -112,6 +112,7 @@ class CategoryAdapter(
 
     private fun isAction(type: CategoryType): Boolean =
         type == CategoryType.SEARCH ||
+            type == CategoryType.ON_NOW ||
             type == CategoryType.GUIDE ||
             type == CategoryType.REFRESH ||
             type == CategoryType.SETTINGS
@@ -120,7 +121,9 @@ class CategoryAdapter(
         CategoryType.ALL -> R.drawable.ic_tv
         CategoryType.FAVORITES -> R.drawable.ic_star_outline
         CategoryType.RECENT -> R.drawable.ic_clock
+        CategoryType.CONTINUE_WATCHING -> R.drawable.ic_continue
         CategoryType.SEARCH -> R.drawable.ic_search
+        CategoryType.ON_NOW -> R.drawable.ic_live_now
         CategoryType.GUIDE -> R.drawable.ic_guide
         CategoryType.REFRESH -> R.drawable.ic_refresh
         CategoryType.SETTINGS -> R.drawable.ic_settings

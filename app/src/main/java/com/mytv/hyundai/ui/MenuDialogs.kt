@@ -27,6 +27,7 @@ import com.mytv.hyundai.data.LogoLoader
 import com.mytv.hyundai.data.UpdateManager
 import com.mytv.hyundai.model.AppUpdateInfo
 import com.mytv.hyundai.model.Channel
+import com.mytv.hyundai.model.EpgProgram
 import com.mytv.hyundai.remote.QrCodeGenerator
 import com.mytv.hyundai.remote.WebRemoteServer
 import java.io.File
@@ -351,7 +352,26 @@ object MenuDialogs {
                 onChannelSelected(ch)
             },
             onChannelArchive = { ch ->
-                onChannelArchive(ch)
+                val currentProg = epgManager.getCurrentAndNext(ch.epgId).first
+                if (currentProg != null) {
+                    showProgramDetailDialog(
+                        activity = activity,
+                        channel = ch,
+                        program = currentProg,
+                        isLive = true,
+                        logoLoader = logoLoader,
+                        accentColor = accentColor,
+                        onWatchNow = {
+                            dialog.dismiss()
+                            onChannelSelected(ch)
+                        },
+                        onOpenArchive = {
+                            onChannelArchive(ch)
+                        }
+                    )
+                } else {
+                    onChannelArchive(ch)
+                }
             },
             onRowFocused = { ch, pos ->
                 focusedChannel = ch
@@ -457,10 +477,30 @@ object MenuDialogs {
         dialog.setOnKeyListener { _, keyCode, event ->
             if (event.action == KeyEvent.ACTION_DOWN) {
                 when (keyCode) {
-                    KeyEvent.KEYCODE_MENU -> {
+                    KeyEvent.KEYCODE_MENU,
+                    KeyEvent.KEYCODE_INFO -> {
                         val ch = focusedChannel
                         if (ch != null) {
-                            onChannelArchive(ch)
+                            val currentProg = epgManager.getCurrentAndNext(ch.epgId).first
+                            if (currentProg != null) {
+                                showProgramDetailDialog(
+                                    activity = activity,
+                                    channel = ch,
+                                    program = currentProg,
+                                    isLive = true,
+                                    logoLoader = logoLoader,
+                                    accentColor = accentColor,
+                                    onWatchNow = {
+                                        dialog.dismiss()
+                                        onChannelSelected(ch)
+                                    },
+                                    onOpenArchive = {
+                                        onChannelArchive(ch)
+                                    }
+                                )
+                            } else {
+                                onChannelArchive(ch)
+                            }
                             return@setOnKeyListener true
                         }
                     }
@@ -509,6 +549,383 @@ object MenuDialogs {
         return dialog
     }
 
+    fun showProgramDetailDialog(
+        activity: Activity,
+        channel: Channel,
+        program: EpgProgram,
+        isLive: Boolean,
+        logoLoader: LogoLoader,
+        accentColor: Int = 0xFFFFFFFF.toInt(),
+        onWatchNow: () -> Unit,
+        onOpenArchive: (() -> Unit)? = null
+    ): Dialog {
+        val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
+        val root = LayoutInflater.from(activity).inflate(R.layout.dialog_program_detail, null)
+        val ivLogo: ImageView = root.findViewById(R.id.ivDetailLogo)
+        val tvFallback: TextView = root.findViewById(R.id.tvDetailLogoFallback)
+        val tvChannel: TextView = root.findViewById(R.id.tvDetailChannel)
+        val pillLive: LinearLayout = root.findViewById(R.id.pillDetailLive)
+        val tvTimeDuration: TextView = root.findViewById(R.id.tvDetailTimeDuration)
+        val tvCategory: TextView = root.findViewById(R.id.tvDetailCategory)
+        val tvTitle: TextView = root.findViewById(R.id.tvDetailTitle)
+        val tvDesc: TextView = root.findViewById(R.id.tvDetailDescription)
+        val btnClose: TextView = root.findViewById(R.id.btnDetailClose)
+        val btnArchive: TextView = root.findViewById(R.id.btnDetailArchive)
+        val btnWatch: TextView = root.findViewById(R.id.btnDetailWatch)
+
+        tvFallback.text = channel.name.take(2).uppercase(Locale.getDefault())
+        logoLoader.load(channel.logo, ivLogo, tvFallback)
+        tvChannel.text = channel.name
+        tvTitle.text = program.title
+
+        val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+        val durMin = (((program.endMs - program.startMs).coerceAtLeast(60_000L) + 30_000L) / 60_000L).toInt().coerceAtLeast(1)
+        val durText = activity.getString(R.string.program_duration_min, durMin)
+        tvTimeDuration.text = "${fmt.format(Date(program.startMs))}–${fmt.format(Date(program.endMs))} · $durText"
+
+        pillLive.visibility = if (isLive) View.VISIBLE else View.GONE
+        val catLabel = program.category.ifBlank { channel.category }
+        if (catLabel.isNotBlank()) {
+            tvCategory.text = catLabel
+            tvCategory.visibility = View.VISIBLE
+        } else {
+            tvCategory.visibility = View.GONE
+        }
+
+        tvDesc.text = program.description.ifBlank { activity.getString(R.string.program_no_description) }
+        btnWatch.text = activity.getString(
+            if (isLive) R.string.program_watch_now else R.string.program_go_to_channel
+        )
+
+        btnClose.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
+        btnArchive.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
+        btnWatch.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
+        TvFocusAnimator.attach(btnClose, scale = 1.015f)
+        TvFocusAnimator.attach(btnArchive, scale = 1.015f)
+        TvFocusAnimator.attach(btnWatch, scale = 1.015f)
+
+        btnClose.setOnClickListener { dialog.dismiss() }
+        btnWatch.setOnClickListener {
+            dialog.dismiss()
+            onWatchNow()
+        }
+        if (onOpenArchive != null) {
+            btnArchive.visibility = View.VISIBLE
+            btnArchive.setOnClickListener {
+                dialog.dismiss()
+                onOpenArchive()
+            }
+        } else {
+            btnArchive.visibility = View.GONE
+        }
+
+        val widthPx = computeClampedWidthPx(activity, targetWidthDp = 580, maxFraction = 0.86f)
+        val maxHeightPx = computeMaxHeightPx(activity, maxFraction = 0.86f)
+        dialog.setContentView(root)
+        dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dialog.show()
+        root.post {
+            if (root.height > maxHeightPx) {
+                dialog.window?.setLayout(widthPx, maxHeightPx)
+            }
+        }
+        TvFocusAnimator.animateDialogEnter(root)
+        btnWatch.post { btnWatch.requestFocus() }
+        return dialog
+    }
+
+    fun showOnNowDialog(
+        activity: Activity,
+        channels: List<Channel>,
+        logoLoader: LogoLoader,
+        epgManager: EpgManager,
+        playingUrl: String?,
+        accentColor: Int,
+        largeText: Boolean,
+        onChannelSelected: (Channel) -> Unit
+    ): Dialog {
+        val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
+        val root = LayoutInflater.from(activity).inflate(R.layout.dialog_on_now, null)
+        val tvClock: TextView = root.findViewById(R.id.tvOnNowClock)
+        val tabsScroll: HorizontalScrollView = root.findViewById(R.id.onNowTabsScroll)
+        val tabsContainer: LinearLayout = root.findViewById(R.id.onNowTabsContainer)
+        val rvOnNow: RecyclerView = root.findViewById(R.id.rvOnNow)
+        val tvEmpty: TextView = root.findViewById(R.id.tvOnNowEmpty)
+
+        val nowMs = System.currentTimeMillis()
+        tvClock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nowMs))
+
+        val allLive = epgManager.getLivePrograms(channels, nowMs).map { (ch, prog) ->
+            OnNowAdapter.Entry(ch, prog)
+        }
+        val moviesList = ArrayList<OnNowAdapter.Entry>()
+        val docsList = ArrayList<OnNowAdapter.Entry>()
+        val sportsList = ArrayList<OnNowAdapter.Entry>()
+        val otherList = ArrayList<OnNowAdapter.Entry>()
+
+        for (entry in allLive) {
+            when (classifyOnNowBucket(entry.channel, entry.program)) {
+                ON_NOW_MOVIES -> moviesList.add(entry)
+                ON_NOW_DOCS -> docsList.add(entry)
+                ON_NOW_SPORTS -> sportsList.add(entry)
+                else -> otherList.add(entry)
+            }
+        }
+
+        val tabs = listOf(
+            activity.getString(R.string.on_now_tab_all) to allLive,
+            activity.getString(R.string.on_now_tab_movies) to moviesList,
+            activity.getString(R.string.on_now_tab_docs) to docsList,
+            activity.getString(R.string.on_now_tab_sports) to sportsList,
+            activity.getString(R.string.on_now_tab_other) to otherList
+        )
+
+        var activeTabIdx = 0
+        var focusedEntry: OnNowAdapter.Entry? = null
+        val tabViews = ArrayList<TextView>(tabs.size)
+        var pendingTabIdx = -1
+
+        val adapter = OnNowAdapter(
+            logoLoader = logoLoader,
+            onItemClick = { ch, _ ->
+                dialog.dismiss()
+                onChannelSelected(ch)
+            },
+            onItemDetail = { ch, prog ->
+                showProgramDetailDialog(
+                    activity = activity,
+                    channel = ch,
+                    program = prog,
+                    isLive = true,
+                    logoLoader = logoLoader,
+                    accentColor = accentColor,
+                    onWatchNow = {
+                        dialog.dismiss()
+                        onChannelSelected(ch)
+                    }
+                )
+            },
+            onRowFocused = { ch, prog, pos ->
+                focusedEntry = OnNowAdapter.Entry(ch, prog)
+                rvOnNow.post {
+                    if (rvOnNow.isComputingLayout || rvOnNow.height <= 0) return@post
+                    val holder = rvOnNow.findViewHolderForAdapterPosition(pos) ?: return@post
+                    val child = holder.itemView
+                    val dy = (child.top + child.bottom) / 2 - rvOnNow.height / 2
+                    val thresh = (32 * activity.resources.displayMetrics.density).toInt()
+                    if (kotlin.math.abs(dy) > thresh) {
+                        rvOnNow.smoothScrollBy(0, dy)
+                    }
+                }
+            }
+        )
+
+        rvOnNow.layoutManager = SafeLinearLayoutManager(activity)
+        rvOnNow.adapter = adapter
+        rvOnNow.itemAnimator = null
+
+        fun selectTab(index: Int, focusRows: Boolean) {
+            activeTabIdx = index.coerceIn(0, tabs.lastIndex)
+            for (i in tabViews.indices) {
+                val tv = tabViews[i]
+                val sel = i == activeTabIdx
+                tv.isSelected = sel
+                tv.setTextColor(
+                    if (sel || tv.hasFocus()) ContextCompat.getColor(activity, R.color.text_primary)
+                    else ContextCompat.getColor(activity, R.color.text_secondary)
+                )
+                tv.setTypeface(null, if (sel || tv.hasFocus()) Typeface.BOLD else Typeface.NORMAL)
+            }
+            val list = tabs[activeTabIdx].second
+            adapter.submitList(list, playingUrl, accentColor, largeText)
+            tvEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+            if (focusRows && list.isNotEmpty()) {
+                rvOnNow.scrollToPosition(0)
+                rvOnNow.post {
+                    rvOnNow.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+                }
+            }
+        }
+
+        val tabSwitchRunnable = Runnable {
+            if (pendingTabIdx in tabs.indices && pendingTabIdx != activeTabIdx && dialog.isShowing) {
+                selectTab(pendingTabIdx, focusRows = false)
+            }
+        }
+
+        val density = activity.resources.displayMetrics.density
+        tabs.forEachIndexed { idx, (label, list) ->
+            val tab = TextView(activity).apply {
+                text = "$label (${list.size})"
+                textSize = if (largeText) 14f else 13f
+                includeFontPadding = true
+                isFocusable = true
+                isClickable = true
+                background = AccentTheme.createTabPillDrawable(activity, accentColor)
+                setPadding(
+                    (14 * density).toInt(),
+                    (8 * density).toInt(),
+                    (14 * density).toInt(),
+                    (8 * density).toInt()
+                )
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginEnd = (8 * density).toInt()
+                }
+            }
+            TvFocusAnimator.attach(tab, scale = 1.015f) { hasFocus ->
+                if (hasFocus) {
+                    if (activeTabIdx != idx) {
+                        pendingTabIdx = idx
+                        root.removeCallbacks(tabSwitchRunnable)
+                        root.postDelayed(tabSwitchRunnable, 120L)
+                    }
+                    tabsScroll.post {
+                        val scrollX = (tab.left - (tabsScroll.width / 2) + (tab.width / 2)).coerceAtLeast(0)
+                        tabsScroll.smoothScrollTo(scrollX, 0)
+                    }
+                }
+                tab.setTextColor(
+                    if (hasFocus || activeTabIdx == idx) ContextCompat.getColor(activity, R.color.text_primary)
+                    else ContextCompat.getColor(activity, R.color.text_secondary)
+                )
+            }
+            tab.setOnClickListener {
+                root.removeCallbacks(tabSwitchRunnable)
+                pendingTabIdx = -1
+                selectTab(idx, focusRows = true)
+            }
+            tabViews.add(tab)
+            tabsContainer.addView(tab)
+        }
+
+        dialog.setOnDismissListener {
+            root.removeCallbacks(tabSwitchRunnable)
+        }
+
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                when (keyCode) {
+                    KeyEvent.KEYCODE_MENU,
+                    KeyEvent.KEYCODE_INFO -> {
+                        val item = focusedEntry
+                        if (item != null) {
+                            showProgramDetailDialog(
+                                activity = activity,
+                                channel = item.channel,
+                                program = item.program,
+                                isLive = true,
+                                logoLoader = logoLoader,
+                                accentColor = accentColor,
+                                onWatchNow = {
+                                    dialog.dismiss()
+                                    onChannelSelected(item.channel)
+                                }
+                            )
+                            return@setOnKeyListener true
+                        }
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        val focusedChild = rvOnNow.focusedChild
+                        if (focusedChild != null && rvOnNow.getChildAdapterPosition(focusedChild) == 0) {
+                            tabViews.getOrNull(activeTabIdx)?.requestFocus()
+                            return@setOnKeyListener true
+                        }
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        if (tabViews.any { it.hasFocus() }) {
+                            root.removeCallbacks(tabSwitchRunnable)
+                            if (pendingTabIdx in tabs.indices && pendingTabIdx != activeTabIdx) {
+                                selectTab(pendingTabIdx, focusRows = false)
+                                pendingTabIdx = -1
+                            }
+                            if (adapter.itemCount > 0) {
+                                rvOnNow.scrollToPosition(0)
+                                rvOnNow.post {
+                                    rvOnNow.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+                                }
+                                return@setOnKeyListener true
+                            }
+                        }
+                    }
+                }
+            }
+            false
+        }
+
+        val dm = activity.resources.displayMetrics
+        val overscanPx = (48 * dm.density).toInt()
+        val dialogW = minOf((dm.widthPixels * 0.92f).toInt(), dm.widthPixels - overscanPx)
+        val dialogH = minOf((dm.heightPixels * 0.88f).toInt(), dm.heightPixels - overscanPx)
+
+        dialog.setContentView(root)
+        dialog.window?.setLayout(dialogW, dialogH)
+        dialog.show()
+        TvFocusAnimator.animateDialogEnter(root)
+
+        selectTab(0, focusRows = allLive.isNotEmpty())
+        if (allLive.isEmpty()) {
+            tabViews.firstOrNull()?.post { tabViews.firstOrNull()?.requestFocus() }
+        }
+        return dialog
+    }
+
+    private const val ON_NOW_MOVIES = 1
+    private const val ON_NOW_DOCS = 2
+    private const val ON_NOW_SPORTS = 3
+    private const val ON_NOW_OTHER = 4
+
+    private fun classifyOnNowBucket(channel: Channel, program: EpgProgram): Int {
+        val chCat = channel.category.lowercase(Locale.ROOT)
+        val progCat = program.category.lowercase(Locale.ROOT)
+        val title = program.title.lowercase(Locale.ROOT)
+        val combined = "$chCat $progCat $title"
+
+        if (chCat.contains("სპორტ") || chCat.contains("sport") ||
+            progCat.contains("sport") || progCat.contains("спорт") ||
+            SPORTS_KEYWORDS.any { combined.contains(it) }
+        ) {
+            return ON_NOW_SPORTS
+        }
+        if (chCat.contains("დოკუმენტ") || chCat.contains("შემეცნებ") || chCat.contains("documentary") ||
+            progCat.contains("doc") || progCat.contains("документ") || progCat.contains("nature") ||
+            progCat.contains("science") || progCat.contains("history") ||
+            DOCS_KEYWORDS.any { combined.contains(it) }
+        ) {
+            return ON_NOW_DOCS
+        }
+        if (chCat.contains("კინო") || chCat.contains("ფილმ") || chCat.contains("movie") ||
+            chCat.contains("cinema") || chCat.contains("film") ||
+            progCat.contains("movie") || progCat.contains("film") || progCat.contains("series") ||
+            progCat.contains("drama") || progCat.contains("comedy") || progCat.contains("кино") ||
+            progCat.contains("фильм") || progCat.contains("сериал") ||
+            MOVIE_KEYWORDS.any { progCat.contains(it) || title.contains(it) }
+        ) {
+            return ON_NOW_MOVIES
+        }
+        return ON_NOW_OTHER
+    }
+
+    private val SPORTS_KEYWORDS = listOf(
+        "football", "soccer", "basketball", "tennis", "hockey", "boxing", "ufc", "mma", "formula 1",
+        "футбол", "хоккей", "баскетбол", "теннис", "бокс", "спорт",
+        "ფეხბურთ", "კალათბურთ", "რაგბ", "ჩოგბურთ", "სპორტ"
+    )
+
+    private val DOCS_KEYWORDS = listOf(
+        "documentary", "wildlife", "nature", "science", "history", "planet", "cosmos", "travel", "discovery",
+        "документаль", "природ", "наук", "истор", "путешеств", "животн", "космос", "планет",
+        "დოკუმენტ", "ბუნება", "ისტორია", "მეცნიერებ"
+    )
+
+    private val MOVIE_KEYWORDS = listOf(
+        "х/ф", "т/с", "м/ф", "фильм", "кино", "сериал", "боевик", "комедия", "триллер", "мелодрама", "детектив",
+        "movie", "cinema", "thriller", "action", "horror", "sci-fi", "animation",
+        "მხატვრული ფილმი", "ფილმი", "სერიალი", "კინო"
+    )
+
     fun showCreditsDialog(
         activity: Activity,
         accentColor: Int = 0xFFFFFFFF.toInt()
@@ -550,17 +967,48 @@ object MenuDialogs {
         val rvResults: RecyclerView = root.findViewById(R.id.rvSearchResults)
         val tvEmpty: TextView = root.findViewById(R.id.tvSearchEmpty)
 
-        val adapter = ChannelAdapter(
+        val numberByUrl = HashMap<String, Int>(channels.size)
+        channels.forEachIndexed { idx, ch -> numberByUrl[ch.url] = idx + 1 }
+
+        fun openDetail(ch: Channel, prog: EpgProgram, isLive: Boolean) {
+            showProgramDetailDialog(
+                activity = activity,
+                channel = ch,
+                program = prog,
+                isLive = isLive,
+                logoLoader = logoLoader,
+                accentColor = accentColor,
+                onWatchNow = {
+                    dialog.dismiss()
+                    onChannelSelected(ch)
+                }
+            )
+        }
+
+        val adapter = GlobalSearchAdapter(
             logoLoader = logoLoader,
             epgManager = epgManager,
-            onChannelClick = { channel, _ ->
+            playingUrl = playingUrl,
+            favoriteUrls = favoriteUrls,
+            pinnedUrls = pinnedUrls,
+            largeText = largeText,
+            accentColor = accentColor,
+            onChannelClick = { channel ->
                 dialog.dismiss()
                 onChannelSelected(channel)
             },
-            onChannelLongClick = { _, _ -> }
+            onProgramClick = { channel, program, isLive ->
+                if (isLive) {
+                    dialog.dismiss()
+                    onChannelSelected(channel)
+                } else {
+                    openDetail(channel, program, isLive = false)
+                }
+            },
+            onProgramLongClick = { channel, program, isLive ->
+                openDetail(channel, program, isLive)
+            }
         )
-        adapter.setLargeText(largeText)
-        adapter.setAccentColor(accentColor)
 
         rvResults.layoutManager = SafeLinearLayoutManager(activity)
         rvResults.adapter = adapter
@@ -568,16 +1016,41 @@ object MenuDialogs {
 
         fun applyFilter(rawQuery: String) {
             val q = rawQuery.trim().lowercase(Locale.ROOT)
-            val filtered = if (q.isEmpty()) {
-                channels
+            val rows = ArrayList<GlobalSearchAdapter.SearchRow>()
+            if (q.isEmpty()) {
+                for (ch in channels) {
+                    rows.add(GlobalSearchAdapter.SearchRow.ChannelItem(ch, numberByUrl[ch.url] ?: 1))
+                }
             } else {
-                channels.filter {
+                val matchingChannels = channels.filter {
                     it.name.lowercase(Locale.ROOT).contains(q) ||
                         it.category.lowercase(Locale.ROOT).contains(q)
                 }
+                val matchingPrograms = epgManager?.searchPrograms(channels, q, maxResults = 50) ?: emptyList()
+
+                if (matchingChannels.isNotEmpty()) {
+                    rows.add(
+                        GlobalSearchAdapter.SearchRow.Header(
+                            activity.getString(R.string.search_section_channels, matchingChannels.size)
+                        )
+                    )
+                    for (ch in matchingChannels) {
+                        rows.add(GlobalSearchAdapter.SearchRow.ChannelItem(ch, numberByUrl[ch.url] ?: 1))
+                    }
+                }
+                if (matchingPrograms.isNotEmpty()) {
+                    rows.add(
+                        GlobalSearchAdapter.SearchRow.Header(
+                            activity.getString(R.string.search_section_programs, matchingPrograms.size)
+                        )
+                    )
+                    for (m in matchingPrograms) {
+                        rows.add(GlobalSearchAdapter.SearchRow.ProgramItem(m.channel, m.program, m.isLive))
+                    }
+                }
             }
-            adapter.submitList(filtered, playingUrl, favoriteUrls, pinnedUrls)
-            tvEmpty.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+            adapter.submitRows(rows)
+            tvEmpty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
         }
 
         applyFilter("")
@@ -591,8 +1064,8 @@ object MenuDialogs {
         })
 
         val dm = activity.resources.displayMetrics
-        val widthPx = computeClampedWidthPx(activity, targetWidthDp = 560, maxFraction = 0.86f)
-        val heightPx = minOf((460 * dm.density).toInt(), computeMaxHeightPx(activity, maxFraction = 0.86f))
+        val widthPx = computeClampedWidthPx(activity, targetWidthDp = 620, maxFraction = 0.88f)
+        val heightPx = minOf((520 * dm.density).toInt(), computeMaxHeightPx(activity, maxFraction = 0.86f))
 
         dialog.setContentView(root)
         dialog.window?.setLayout(widthPx, heightPx)
