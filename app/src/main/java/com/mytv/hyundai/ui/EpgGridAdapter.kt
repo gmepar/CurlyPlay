@@ -162,7 +162,7 @@ class EpgGridAdapter(
             tvCurrTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (largeText) 16f else 14f)
             tvNextTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (largeText) 14.5f else 13f)
 
-            logoLoader.load(channel.logo, ivLogo, tvNumber)
+            logoLoader.load(channel.logo, ivLogo, tvNumber, channel.name, accentColor)
 
             val isPlaying = channel.url == playingUrl
             itemView.isSelected = isPlaying

@@ -29,8 +29,17 @@ class SettingsHubController(
     private val getAccentColor: () -> Int,
     private val getSurfaceThemeId: () -> Int,
     private val isLargeText: () -> Boolean,
-    private val buildOptionsForCategory: (categoryId: Int) -> List<SettingsOption>
+    private val buildOptionsForCategory: (categoryId: Int) -> List<SettingsOption>,
+    private val systemCategoryId: Int = -1,
+    private val getSystemHealthSummary: (() -> SystemHealthSnapshot?)? = null
 ) {
+
+    data class SystemHealthSnapshot(
+        val ramText: String,
+        val epgText: String,
+        val remoteText: String,
+        val crashText: String
+    )
 
     data class SettingsCategory(
         val id: Int,
@@ -52,6 +61,11 @@ class SettingsHubController(
     private var rootView: LinearLayout? = null
     private var leftRailView: LinearLayout? = null
     private var tvActiveCategory: TextView? = null
+    private var healthCardView: LinearLayout? = null
+    private var tvHealthRam: TextView? = null
+    private var tvHealthEpg: TextView? = null
+    private var tvHealthRemote: TextView? = null
+    private var tvHealthCrash: TextView? = null
     private var rvCategories: RecyclerView? = null
     private var rvOptions: RecyclerView? = null
 
@@ -72,6 +86,11 @@ class SettingsHubController(
         rootView = null
         leftRailView = null
         tvActiveCategory = null
+        healthCardView = null
+        tvHealthRam = null
+        tvHealthEpg = null
+        tvHealthRemote = null
+        tvHealthCrash = null
         rvCategories = null
         rvOptions = null
     }
@@ -87,6 +106,11 @@ class SettingsHubController(
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_settings_hub, null) as LinearLayout
         val leftRail: LinearLayout = root.findViewById(R.id.settingsLeftRail)
         val tvActiveCat: TextView = root.findViewById(R.id.tvSettingsActiveCategory)
+        val healthCard: LinearLayout = root.findViewById(R.id.settingsHealthCard)
+        val healthRam: TextView = root.findViewById(R.id.tvHealthRam)
+        val healthEpg: TextView = root.findViewById(R.id.tvHealthEpg)
+        val healthRemote: TextView = root.findViewById(R.id.tvHealthRemote)
+        val healthCrash: TextView = root.findViewById(R.id.tvHealthCrash)
         val rvCats: RecyclerView = root.findViewById(R.id.rvSettingsCategories)
         val rvOpts: RecyclerView = root.findViewById(R.id.rvSettingsOptions)
         val tvFooter: TextView = root.findViewById(R.id.tvSettingsHubFooter)
@@ -95,6 +119,11 @@ class SettingsHubController(
         rootView = root
         leftRailView = leftRail
         tvActiveCategory = tvActiveCat
+        healthCardView = healthCard
+        tvHealthRam = healthRam
+        tvHealthEpg = healthEpg
+        tvHealthRemote = healthRemote
+        tvHealthCrash = healthCrash
         rvCategories = rvCats
         rvOptions = rvOpts
         tvFooter.text = footerText
@@ -140,10 +169,14 @@ class SettingsHubController(
         rvCats.layoutManager = SafeLinearLayoutManager(activity)
         rvCats.adapter = catAdapter
         rvCats.itemAnimator = null
+        rvCats.setHasFixedSize(true)
+        rvCats.setItemViewCacheSize(8)
 
         rvOpts.layoutManager = SafeLinearLayoutManager(activity)
         rvOpts.adapter = optAdapter
         rvOpts.itemAnimator = null
+        rvOpts.setHasFixedSize(true)
+        rvOpts.setItemViewCacheSize(8)
 
         reloadOptionsForActiveCategory()
 
@@ -187,6 +220,11 @@ class SettingsHubController(
                 rootView = null
                 leftRailView = null
                 tvActiveCategory = null
+                healthCardView = null
+                tvHealthRam = null
+                tvHealthEpg = null
+                tvHealthRemote = null
+                tvHealthCrash = null
                 rvCategories = null
                 rvOptions = null
             }
@@ -238,6 +276,16 @@ class SettingsHubController(
         val cat = categories.getOrNull(activeCategoryIndex) ?: return
         tvActiveCategory?.text = cat.title
         categoryAdapter?.setSelectedIndex(activeCategoryIndex)
+        val healthSnap = if (cat.id == systemCategoryId) getSystemHealthSummary?.invoke() else null
+        if (healthSnap != null) {
+            tvHealthRam?.text = healthSnap.ramText
+            tvHealthEpg?.text = healthSnap.epgText
+            tvHealthRemote?.text = healthSnap.remoteText
+            tvHealthCrash?.text = healthSnap.crashText
+            healthCardView?.visibility = View.VISIBLE
+        } else {
+            healthCardView?.visibility = View.GONE
+        }
         val options = buildOptionsForCategory(cat.id)
         optionAdapter?.submitList(options)
     }

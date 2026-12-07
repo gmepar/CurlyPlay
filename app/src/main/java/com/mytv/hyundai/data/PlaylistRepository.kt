@@ -1,6 +1,7 @@
 package com.mytv.hyundai.data
 
 import com.mytv.hyundai.model.Channel
+import com.mytv.hyundai.remote.WebRemoteServer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -38,7 +39,7 @@ class PlaylistRepository {
         val includePrimary = activeProfileId == PlaylistProfileManager.ACTIVE_ALL ||
             activeProfileId == PlaylistProfileManager.ACTIVE_PRIMARY
 
-        val primaryBody = fetchText(primaryJsonUrl)
+        val primaryBody = fetchText(primaryJsonUrl, MAX_CHANNELS_JSON_CHARS)
         if (primaryBody != null) {
             try {
                 val parsed = parseChannelsJson(primaryBody)
@@ -78,7 +79,7 @@ class PlaylistRepository {
         for (profile in profilesToFetch) {
             when (profile.type) {
                 PlaylistProfileManager.TYPE_M3U -> {
-                    val m3uBody = fetchText(profile.url) ?: continue
+                    val m3uBody = fetchText(profile.url, MAX_M3U_CHARS) ?: continue
                     val m3uChannels = parseM3u(m3uBody)
                     if (m3uChannels.isNotEmpty()) {
                         anyNetworkSuccess = true
@@ -106,7 +107,7 @@ class PlaylistRepository {
         }
 
         for (m3uUrl in allM3uUrls) {
-            val m3uBody = fetchText(m3uUrl) ?: continue
+            val m3uBody = fetchText(m3uUrl, MAX_M3U_CHARS) ?: continue
             val m3uChannels = parseM3u(m3uBody)
             if (m3uChannels.isNotEmpty()) {
                 anyNetworkSuccess = true
@@ -133,7 +134,8 @@ class PlaylistRepository {
         )
     }
 
-    private fun fetchText(requestUrl: String): String? {
+    private fun fetchText(requestUrl: String, maxChars: Int): String? {
+        if (!WebRemoteServer.isSafeExternalStreamUrl(requestUrl)) return null
         var connection: HttpURLConnection? = null
         return try {
             val url = URL(requestUrl)
@@ -145,7 +147,7 @@ class PlaylistRepository {
                 instanceFollowRedirects = true
                 setRequestProperty("Cache-Control", "no-cache, no-store")
                 setRequestProperty("Pragma", "no-cache")
-                setRequestProperty("User-Agent", "CurlyPlay/3.1 (Android TV)")
+                setRequestProperty("User-Agent", "CurlyPlay/3.2 (Android TV)")
             }
 
             if (connection.responseCode !in 200..299) {
@@ -160,7 +162,7 @@ class PlaylistRepository {
                     val n = reader.read(buf)
                     if (n <= 0) break
                     total += n
-                    if (total > MAX_PLAYLIST_CHARS) return null
+                    if (total > maxChars) return null
                     sb.append(buf, 0, n)
                 }
                 sb.toString()
@@ -355,7 +357,7 @@ class PlaylistRepository {
     }
 
     private fun extractM3uAttribute(extinfLine: String, attrName: String): String? {
-        val pattern = Regex("""(?i)\b${Regex.escape(attrName)}\s*=\s*"([^"]*)"""")
+        val pattern = M3U_ATTR_REGEX_CACHE[attrName] ?: Regex("""(?i)\b${Regex.escape(attrName)}\s*=\s*"([^"]*)"""")
         val match = pattern.find(extinfLine) ?: return null
         return match.groupValues[1].trim().ifEmpty { null }
     }
@@ -378,7 +380,11 @@ class PlaylistRepository {
     companion object {
         private const val CONNECT_TIMEOUT_MS = 6_000
         private const val READ_TIMEOUT_MS = 8_000
-        private const val MAX_PLAYLIST_CHARS = 4 * 1024 * 1024
+        private const val MAX_CHANNELS_JSON_CHARS = 2 * 1024 * 1024
+        private const val MAX_M3U_CHARS = 5 * 1024 * 1024
+        private val M3U_ATTR_REGEX_CACHE: Map<String, Regex> = listOf(
+            "group-title", "tvg-logo", "tvg-id", "catchup", "catchup-source", "catchup-days"
+        ).associateWith { attr -> Regex("""(?i)\b${Regex.escape(attr)}\s*=\s*"([^"]*)"""") }
         private const val DEFAULT_CATEGORY = "ქართული"
         private const val DEFAULT_M3U_CATEGORY = "M3U"
         const val FALLBACK_PRIMARY_URL = "https://tv.cdn.xsg.ge/gpb-1tv/index.m3u8"

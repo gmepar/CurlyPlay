@@ -33,7 +33,11 @@ class AvSyncAudioProcessor : BaseAudioProcessor() {
 
     fun getOffsetMs(): Int = offsetMs
 
-    fun setOffsetMs(newOffsetMs: Int) {
+    /**
+     * Updates A/V sync offset. Returns true if the active/bypass state transitioned
+     * between 0ms (zero-overhead AudioFormat.NOT_SET bypass) and a non-zero offset.
+     */
+    fun setOffsetMs(newOffsetMs: Int): Boolean {
         val clamped = newOffsetMs.coerceIn(MIN_OFFSET_MS, MAX_OFFSET_MS)
         val prev = offsetMs
         offsetMs = clamped
@@ -45,9 +49,19 @@ class AvSyncAudioProcessor : BaseAudioProcessor() {
         } else if (clamped >= 0) {
             pendingNegativeDeltaMs = 0
         }
+        return (prev == 0) != (clamped == 0)
     }
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+        // 100% zero-overhead hardware bypass when A/V sync offset is 0ms (default)
+        if (offsetMs == 0) {
+            ringBuffer = ByteArray(0)
+            ringHead = 0
+            ringCount = 0
+            maxDelayBytes = 0
+            pendingSkipBytes = 0
+            return AudioProcessor.AudioFormat.NOT_SET
+        }
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT ||
             inputAudioFormat.sampleRate <= 0 ||
             inputAudioFormat.channelCount <= 0

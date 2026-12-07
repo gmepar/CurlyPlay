@@ -20,7 +20,10 @@
 -keep class com.mytv.hyundai.ui.SafeLinearLayoutManager { *; }
 -keep class com.mytv.hyundai.ui.DrawerController { *; }
 -keep class com.mytv.hyundai.ui.KeyInputHandler { *; }
+-keep class com.mytv.hyundai.ui.UiSoundEngine { *; }
+-keep class com.mytv.hyundai.ui.MonogramDrawable { *; }
 -keep class com.mytv.hyundai.data.CrashGuard { *; }
+-keep class com.mytv.hyundai.data.SecureCredentialStore { *; }
 -keep class com.mytv.hyundai.data.MemoryHygieneManager { *; }
 -keep class com.mytv.hyundai.data.HealthStatusManager { *; }
 -keep class com.mytv.hyundai.data.RecentChannelsManager { *; }
@@ -50,4 +53,11 @@
 # Keep raw startup sound resource
 -keepclassmembers class com.mytv.hyundai.R$raw {
     public static <fields>;
+}
+
+# Strip verbose/debug/info logging in Release builds
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
 }

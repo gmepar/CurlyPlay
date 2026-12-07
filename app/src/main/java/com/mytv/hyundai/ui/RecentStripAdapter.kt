@@ -118,7 +118,7 @@ class RecentStripAdapter(
 
             tvFallback.text = entry.displayNumber.toString()
             tvNumber.text = "#${entry.displayNumber}"
-            logoLoader.load(ch.logo, ivLogo, tvFallback)
+            logoLoader.load(ch.logo, ivLogo, tvFallback, ch.name, accentColor)
             ivPlayingDot.visibility = if (isPlaying) View.VISIBLE else View.GONE
             tvName.text = ch.name
 

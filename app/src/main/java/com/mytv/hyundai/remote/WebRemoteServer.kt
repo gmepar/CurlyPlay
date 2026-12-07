@@ -18,9 +18,11 @@ import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 class WebRemoteServer(
@@ -78,6 +80,7 @@ class WebRemoteServer(
             contentBytes: ByteArray,
             attachCurrent: Boolean
         ): JSONObject
+        fun onAdjustSubtitleOffset(deltaMs: Int?, offsetMs: Int?, reset: Boolean): JSONObject
         fun getLastCrashReport(): String?
     }
 
@@ -114,7 +117,16 @@ class WebRemoteServer(
 
     fun start() {
         if (!running.compareAndSet(false, true)) return
-        workerPool = Executors.newFixedThreadPool(3)
+        workerPool = ThreadPoolExecutor(
+            2,
+            MAX_CONCURRENT_SOCKETS,
+            30L,
+            TimeUnit.SECONDS,
+            ArrayBlockingQueue(MAX_SOCKET_QUEUE),
+            ThreadPoolExecutor.AbortPolicy()
+        ).apply {
+            allowCoreThreadTimeOut(true)
+        }
         acceptThread = Thread({
             try {
                 val socket = ServerSocket().apply {
@@ -125,7 +137,16 @@ class WebRemoteServer(
                 while (running.get() && !socket.isClosed) {
                     try {
                         val client = socket.accept()
-                        workerPool?.execute { handleClient(client) }
+                        val pool = workerPool
+                        if (pool == null) {
+                            try { client.close() } catch (_: Exception) { }
+                        } else {
+                            try {
+                                pool.execute { handleClient(client) }
+                            } catch (_: Throwable) {
+                                try { client.close() } catch (_: Exception) { }
+                            }
+                        }
                     } catch (_: Exception) {
                         if (!running.get()) break
                     }
@@ -255,7 +276,7 @@ class WebRemoteServer(
 
     private fun handleClient(socket: Socket) {
         try {
-            socket.soTimeout = 5_000
+            socket.soTimeout = SOCKET_TIMEOUT_MS
             val input = BufferedInputStream(socket.getInputStream())
             val output = BufferedOutputStream(socket.getOutputStream())
             val clientIp = socket.inetAddress?.hostAddress ?: "unknown"
@@ -268,6 +289,12 @@ class WebRemoteServer(
             }
 
             val requestLine = readLine(input) ?: return
+            var totalHeaderBytes = requestLine.length + 2
+            if (totalHeaderBytes > MAX_TOTAL_HEADER_BYTES) {
+                writeResponse(output, 413, "application/json; charset=utf-8", """{"ok":false,"error":"headers_too_large"}""".toByteArray(Charsets.UTF_8))
+                output.flush()
+                return
+            }
             val parts = requestLine.trim().split(Regex("\\s+"))
             if (parts.size < 2) return
             val method = parts[0].uppercase(Locale.ROOT)
@@ -285,8 +312,9 @@ class WebRemoteServer(
                 val headerLine = readLine(input) ?: break
                 if (headerLine.isEmpty()) break
                 headerCount++
-                if (headerCount > MAX_HEADER_COUNT) {
-                    writeResponse(output, 400, "application/json; charset=utf-8", """{"ok":false,"error":"too_many_headers"}""".toByteArray(Charsets.UTF_8))
+                totalHeaderBytes += headerLine.length + 2
+                if (headerCount > MAX_HEADER_COUNT || totalHeaderBytes > MAX_TOTAL_HEADER_BYTES) {
+                    writeResponse(output, 413, "application/json; charset=utf-8", """{"ok":false,"error":"headers_too_large"}""".toByteArray(Charsets.UTF_8))
                     output.flush()
                     return
                 }
@@ -713,6 +741,15 @@ class WebRemoteServer(
                             writeResponse(output, status, "application/json; charset=utf-8", result.toString().toByteArray(Charsets.UTF_8))
                         }
                     }
+                    method == "POST" && rawPath == "/api/subtitle/offset" -> {
+                        val req = parseJsonObject(bodyString)
+                        val deltaMs = if (req.has("deltaMs")) req.optInt("deltaMs", 0) else null
+                        val offsetMs = if (req.has("offsetMs")) req.optInt("offsetMs", 0) else null
+                        val reset = req.optBoolean("reset", false)
+                        val result = controller.onAdjustSubtitleOffset(deltaMs, offsetMs, reset)
+                        val status = if (result.optBoolean("ok", false)) 200 else 400
+                        writeResponse(output, status, "application/json; charset=utf-8", result.toString().toByteArray(Charsets.UTF_8))
+                    }
                     else -> {
                         writeResponse(output, 404, "text/plain; charset=utf-8", "Not Found".toByteArray(Charsets.UTF_8))
                     }
@@ -838,6 +875,8 @@ class WebRemoteServer(
             append("Content-Length: ").append(body.size).append("\r\n")
             append("X-Content-Type-Options: nosniff\r\n")
             append("X-Frame-Options: DENY\r\n")
+            append("Referrer-Policy: no-referrer\r\n")
+            append("Content-Security-Policy: ").append(STRICT_CSP).append("\r\n")
             append("Cache-Control: ").append(cacheControl).append("\r\n")
             if (extraHeaders.isNotEmpty()) append(extraHeaders)
             append("Connection: close\r\n\r\n")
@@ -876,13 +915,19 @@ class WebRemoteServer(
 
     companion object {
         const val DEFAULT_PORT = 8787
-        private const val MAX_BODY_BYTES = 8 * 1024
+        private const val SOCKET_TIMEOUT_MS = 8_000
+        private const val MAX_CONCURRENT_SOCKETS = 8
+        private const val MAX_SOCKET_QUEUE = 16
+        private const val MAX_TOTAL_HEADER_BYTES = 16 * 1024
+        private const val STRICT_CSP =
+            "default-src 'self'; img-src 'self' data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+        private const val MAX_BODY_BYTES = 16 * 1024
         private const val MAX_ORDER_BODY_BYTES = 64 * 1024
         private const val MAX_RESTORE_BODY_BYTES = 128 * 1024
         private const val MAX_SUBTITLE_BODY_BYTES = 512 * 1024
-        private const val MAX_HEADER_LINE_BYTES = 8 * 1024
-        private const val MAX_HEADER_DRAIN_BYTES = 64 * 1024
-        private const val MAX_HEADER_COUNT = 100
+        private const val MAX_HEADER_LINE_BYTES = 4 * 1024
+        private const val MAX_HEADER_DRAIN_BYTES = 16 * 1024
+        private const val MAX_HEADER_COUNT = 64
         private const val RATE_WINDOW_MS = 10_000L
         private const val RATE_MAX_REQUESTS = 60
         private const val PIN_FAIL_WINDOW_MS = 60_000L
@@ -1356,6 +1401,15 @@ svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-l
         <div class="btn-pair" style="margin-top:0">
           <button class="mini" onclick="attachSrtToCurrent()">მიმდინარეზე მიბმა</button>
           <button class="mini" onclick="clearStagedSrt()">გასუფთავება</button>
+        </div>
+        <div class="sub-row" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border)">
+          <span style="font-size:11px;color:var(--sub)">სუბტიტრის სინქ.:</span>
+          <div class="act-grp">
+            <button class="mini" onclick="adjustSubOffset(-500)">-0.5 წმ</button>
+            <span class="micro-pill" id="srtOffsetVal">0.0 წმ</span>
+            <button class="mini" onclick="adjustSubOffset(500)">+0.5 წმ</button>
+            <button class="mini" onclick="resetSubOffset()">0</button>
+          </div>
         </div>
       </div>
       <div class="btn-pair" style="margin-top:0">
@@ -2199,6 +2253,22 @@ async function uploadRestore(){
 async function toggleFav(url){
   try{await api('/api/favorite',{url});await loadState();}catch(e){}
 }
+async function adjustSubOffset(deltaMs){
+  try{
+    const r=await api('/api/subtitle/offset',{deltaMs});
+    const el=document.getElementById('srtOffsetVal');
+    if(el&&r.label)el.textContent=r.label;
+    showToast(r.message||(r.ok?'სუბტიტრი გასწორდა':'სუბტიტრი არ არის აქტიური'));
+  }catch(e){}
+}
+async function resetSubOffset(){
+  try{
+    const r=await api('/api/subtitle/offset',{reset:true});
+    const el=document.getElementById('srtOffsetVal');
+    if(el&&r.label)el.textContent=r.label;
+    showToast(r.message||(r.ok?'სუბტიტრის დრო განულდა':'სუბტიტრი არ არის აქტიური'));
+  }catch(e){}
+}
 async function togglePin(url){
   const pinned=[...(state.pinnedUrls||[])];
   const idx=pinned.indexOf(url);
@@ -2371,6 +2441,10 @@ function applyNowPlaying(np){
     if(np.source==='backup')pills.push({text:'სათადარიგო წყარო',warn:true});
     if(np.audioOnly)pills.push({text:'მხოლოდ ხმა',warn:false});
     if(np.subtitleActive)pills.push({text:'SRT: '+np.subtitleActive,warn:false});
+    const offEl=document.getElementById('srtOffsetVal');
+    if(offEl&&typeof np.subtitleOffsetLabel==='string'&&np.subtitleOffsetLabel){
+      offEl.textContent=np.subtitleOffsetLabel;
+    }
     if(pills.length){
       pills.forEach(p=>{
         const sp=document.createElement('span');

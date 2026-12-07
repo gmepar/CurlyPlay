@@ -4,9 +4,10 @@ import android.os.Handler
 import com.mytv.hyundai.model.Channel
 
 /**
- * Smart Live Failover controller: monitors playback errors and unexpected > 5s buffering stalls
- * on channels that define backupUrls, automatically switching to the next backup URL (capped per
- * channel session to prevent infinite loops) and resetting cleanly on explicit channel changes.
+ * Smart Live Failover controller: monitors playback errors and unexpected > 12s buffering stalls
+ * on channels that define distinct backupUrls, automatically switching to the next backup URL
+ * (at most 1 failover pass per channel session, never reloading the same URL into a loop) and
+ * resetting cleanly on explicit channel changes.
  */
 class FailoverManager(
     private val mainHandler: Handler,
@@ -78,30 +79,39 @@ class FailoverManager(
         }
     }
 
+    fun hasAlternateBackup(): Boolean {
+        val ch = activeChannel ?: return false
+        return hasMoreBackups(ch)
+    }
+
     private fun attemptNextBackup(): Boolean {
         val ch = activeChannel ?: return false
-        val urls = ch.allStreamUrls()
+        val urls = ch.allStreamUrls().distinct()
         if (urls.size <= 1) return false
-        if (failoverAttempts >= MAX_ATTEMPTS_PER_SESSION) return false
+        val maxAttempts = (urls.size - 1).coerceAtMost(MAX_ATTEMPTS_PER_SESSION)
+        if (failoverAttempts >= maxAttempts) return false
         val nextIndex = currentUrlIndex + 1
         if (nextIndex >= urls.size) return false
+        val nextUrl = urls[nextIndex]
+        if (nextUrl == urls[currentUrlIndex]) return false
 
         currentUrlIndex = nextIndex
         failoverAttempts++
         backupActive = currentUrlIndex > 0
-        onSwitchToBackupUrl(ch, currentUrlIndex, urls[currentUrlIndex])
+        onSwitchToBackupUrl(ch, currentUrlIndex, nextUrl)
         return true
     }
 
     private fun hasMoreBackups(channel: Channel): Boolean {
-        val urls = channel.allStreamUrls()
+        val urls = channel.allStreamUrls().distinct()
+        val maxAttempts = (urls.size - 1).coerceAtMost(MAX_ATTEMPTS_PER_SESSION)
         return urls.size > 1 &&
-            failoverAttempts < MAX_ATTEMPTS_PER_SESSION &&
+            failoverAttempts < maxAttempts &&
             currentUrlIndex + 1 < urls.size
     }
 
     companion object {
-        private const val BUFFERING_STALL_THRESHOLD_MS = 5_000L
-        private const val MAX_ATTEMPTS_PER_SESSION = 6
+        private const val BUFFERING_STALL_THRESHOLD_MS = 12_000L
+        private const val MAX_ATTEMPTS_PER_SESSION = 3
     }
 }

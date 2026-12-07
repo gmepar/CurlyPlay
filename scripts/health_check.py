@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-CurlyPlay Auto-Healing Playlist Health Check & Dead-Channel Replacement Finder (v2.7.0)
+CurlyPlay Auto-Healing Playlist Health Check & Dead-Channel Replacement Finder (v3.2.0)
 
 Tests every channel's primary URL and all backupUrls in channels.json
-(8s timeout; verifies HLS #EXTM3U + media playlist, MPEG-TS 188-byte sync,
-or live radio ICY/audio streams).
+(8s timeout; verifies HLS #EXTM3U + media playlist + live advancement + anti-stub
+static-ad/placeholder loop detection, MPEG-TS 188-byte sync, or live radio ICY/audio).
 
 Auto-Heal (committed directly when safe):
   When a channel's primary URL is offline and a backup URL is online,
@@ -24,10 +24,12 @@ from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
 import json
 import os
 import re
 import ssl
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -36,10 +38,21 @@ from datetime import datetime, timezone
 
 TIMEOUT = 8
 CANDIDATE_TIMEOUT = 6
-USER_AGENT = "CurlyPlay/2.7 (Android TV; ExoPlayer)"
+USER_AGENT = "CurlyPlay/3.2 (Android TV; ExoPlayer)"
 MAX_WORKERS = 14
 DEAD_STREAK_FOR_PR = 3
 MAX_CANDIDATES_PER_CHANNEL = 5
+STUB_SAMPLE_DELAY_SEC = 6.5
+MIN_LIVE_VIDEO_KBPS = 120
+
+STUB_URL_RE = re.compile(
+    r"(?:/blocked/|blocked\.m3u8|zaglushk|placeholder|stub|geo[_-]?block|"
+    r"no[_-]?signal|promo[_-]?loop|ad[_-]?loop|/ad/|ban\.m3u8|error\.m3u8|"
+    r"offline\.m3u8|unavailable|suspend)",
+    re.IGNORECASE,
+)
+MEDIA_SEQ_RE = re.compile(r"#EXT-X-MEDIA-SEQUENCE:(\d+)")
+EXTINF_RE = re.compile(r"#EXTINF:([\d.]+)")
 
 IPTV_ORG_SOURCES = [
     "https://iptv-org.github.io/iptv/languages/kat.m3u",
@@ -94,12 +107,123 @@ def fetch_probe(
         return code, final_url, ct, icy_header, data
 
 
+def extract_hls_segments(playlist_text: str) -> list[str]:
+    return [
+        ln.strip()
+        for ln in playlist_text.splitlines()
+        if ln.strip() and not ln.strip().startswith("#")
+    ]
+
+
+def verify_hls_live_not_stub(
+    media_url: str,
+    media_text: str,
+    headers: dict[str, str],
+    ssl_ctx: ssl.SSLContext,
+    timeout: int,
+    deep_stub_check: bool = True,
+) -> tuple[bool, str]:
+    if STUB_URL_RE.search(media_url):
+        return False, "Stub/Blocked Redirect URL"
+    if "#EXT-X-ENDLIST" in media_text:
+        return False, "Stub/VOD Loop (#EXT-X-ENDLIST on live channel)"
+
+    segs1 = extract_hls_segments(media_text)
+    if not segs1:
+        return False, "HLS Empty Media Playlist"
+    if any(STUB_URL_RE.search(s) for s in segs1):
+        return False, "Stub/Blocked Segment URI"
+
+    if not deep_stub_check:
+        return True, "HTTP 200 (HLS)"
+
+    seq1_m = MEDIA_SEQ_RE.search(media_text)
+    seq1 = int(seq1_m.group(1)) if seq1_m else -1
+    durs = [float(m) for m in EXTINF_RE.findall(media_text)]
+    avg_dur = (sum(durs) / len(durs)) if durs else 6.0
+
+    seg1_url = urllib.parse.urljoin(media_url, segs1[-1])
+    if STUB_URL_RE.search(seg1_url):
+        return False, "Stub/Blocked Segment URL"
+    try:
+        s1_code, s1_final, _, _, s1_data = fetch_probe(
+            seg1_url, headers, ssl_ctx, read_bytes=524288, timeout=timeout
+        )
+    except urllib.error.HTTPError as se:
+        return False, f"HLS Segment HTTP {se.code}"
+    except Exception as se:
+        return False, f"HLS Segment Error ({type(se).__name__})"
+
+    if s1_code != 200 or len(s1_data) < 1024:
+        return False, f"HLS Segment Invalid ({s1_code}, {len(s1_data)}B)"
+    if STUB_URL_RE.search(s1_final):
+        return False, "Stub/Blocked Segment Redirect"
+
+    h1 = hashlib.sha256(s1_data).hexdigest()[:16]
+    # Measure 2nd sample after ~6.5s to detect frozen static-ad ("заглушка") loops
+    wait_sec = max(STUB_SAMPLE_DELAY_SEC, min(avg_dur + 1.0, 10.5))
+    time.sleep(wait_sec)
+
+    try:
+        c2, fu2, _, _, d2 = fetch_probe(
+            media_url, headers, ssl_ctx, read_bytes=65536, timeout=timeout
+        )
+    except Exception:
+        # Don't false-fail a live channel on transient 2nd poll timeout
+        return True, "HTTP 200 (HLS Live)"
+
+    if c2 != 200:
+        return False, f"HLS Poll #2 HTTP {c2}"
+    if STUB_URL_RE.search(fu2):
+        return False, "Stub/Blocked Redirect on Poll #2"
+
+    text2 = d2.decode("utf-8", errors="ignore")
+    if "#EXT-X-ENDLIST" in text2:
+        return False, "Stub/VOD Loop (#EXT-X-ENDLIST)"
+
+    seq2_m = MEDIA_SEQ_RE.search(text2)
+    seq2 = int(seq2_m.group(1)) if seq2_m else -1
+    segs2 = extract_hls_segments(text2)
+    if not segs2:
+        return False, "HLS Empty Poll #2"
+
+    h2 = ""
+    s2_len = len(s1_data)
+    if segs2[-1] != segs1[-1]:
+        try:
+            s2_url = urllib.parse.urljoin(media_url, segs2[-1])
+            _, _, _, _, s2_data = fetch_probe(
+                s2_url, headers, ssl_ctx, read_bytes=524288, timeout=timeout
+            )
+            s2_len = len(s2_data)
+            h2 = hashlib.sha256(s2_data).hexdigest()[:16]
+        except Exception:
+            h2 = ""
+    else:
+        h2 = h1
+
+    if seq1 >= 0 and seq1 == seq2 and segs1[-1] == segs2[-1]:
+        return False, f"Stub/Frozen Static Loop (seq={seq1} unchanged after {wait_sec:.1f}s)"
+
+    if h2 and h1 == h2:
+        return False, "Stub/Identical Segment Loop (repeated SHA-256)"
+
+    # Static placeholder image re-encoded at ultra-low bitrate (< 120 kbps)
+    if len(s1_data) < 524288 and s2_len < 524288 and avg_dur >= 2.0:
+        est_kbps = int(((len(s1_data) + s2_len) / 2.0) * 8.0 / avg_dur / 1000.0)
+        if est_kbps < MIN_LIVE_VIDEO_KBPS:
+            return False, f"Stub/Static Image Bitrate (~{est_kbps} kbps)"
+
+    return True, f"HTTP 200 (HLS Live seq {seq1}->{seq2})"
+
+
 def check_stream_url(
     url: str,
     user_agent: str | None = None,
     referer: str | None = None,
     ctx: ssl.SSLContext | None = None,
     timeout: int = TIMEOUT,
+    deep_stub_check: bool = True,
 ) -> tuple[bool, str]:
     ssl_ctx = ctx or ssl.create_default_context()
     headers = {
@@ -111,30 +235,40 @@ def check_stream_url(
         headers["Referer"] = referer
 
     try:
-        code, final_url, ct, icy_header, data = fetch_probe(url, headers, ssl_ctx, timeout=timeout)
+        code, final_url, ct, icy_header, data = fetch_probe(
+            url, headers, ssl_ctx, read_bytes=65536, timeout=timeout
+        )
         if code != 200:
             return False, f"HTTP {code}"
+        if STUB_URL_RE.search(final_url):
+            return False, "Stub/Blocked Redirect URL"
 
         text = data.decode("utf-8", errors="ignore")
         if "#EXTM3U" in text:
             if "#EXTINF" in text or "#EXT-X-TARGETDURATION" in text or "#EXT-X-PART" in text:
-                return True, "HTTP 200 (HLS)"
+                return verify_hls_live_not_stub(
+                    final_url, text, headers, ssl_ctx, timeout, deep_stub_check
+                )
             if "#EXT-X-STREAM-INF" in text:
                 variant_url = extract_first_hls_variant(text, final_url)
                 if variant_url:
+                    if STUB_URL_RE.search(variant_url):
+                        return False, "Stub/Blocked Variant URL"
                     try:
-                        v_code, _, _, _, v_data = fetch_probe(
-                            variant_url, headers, ssl_ctx, read_bytes=4096, timeout=timeout
+                        v_code, v_final, _, _, v_data = fetch_probe(
+                            variant_url, headers, ssl_ctx, read_bytes=65536, timeout=timeout
                         )
                         v_text = v_data.decode("utf-8", errors="ignore")
                         if v_code == 200 and "#EXTM3U" in v_text:
-                            return True, "HTTP 200 (HLS Master+Media)"
+                            return verify_hls_live_not_stub(
+                                v_final, v_text, headers, ssl_ctx, timeout, deep_stub_check
+                            )
                         return False, f"HLS Variant HTTP {v_code}"
                     except urllib.error.HTTPError as ve:
                         return False, f"HLS Variant HTTP {ve.code}"
                     except Exception as ve:
                         return False, f"HLS Variant Error ({type(ve).__name__})"
-            return True, "HTTP 200 (HLS)"
+            return False, "HLS Unrecognized Manifest"
 
         if has_mpegts_sync(data):
             return True, "HTTP 200 (MPEG-TS)"

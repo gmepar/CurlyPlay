@@ -242,7 +242,7 @@ class ChannelAdapter(
                     if (largeText) R.dimen.text_channel_epg_lg else R.dimen.text_channel_epg_std
                 )
             )
-            logoLoader.load(channel.logo, ivLogo, tvNumber)
+            logoLoader.load(channel.logo, ivLogo, tvNumber, channel.name, accentColor)
             updateState(channel, position)
         }
 

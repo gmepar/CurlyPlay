@@ -3,9 +3,12 @@ package com.mytv.hyundai
 import android.Manifest
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.Dialog
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -55,6 +58,7 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.RecyclerView
 import com.mytv.hyundai.data.CrashGuard
@@ -75,10 +79,12 @@ import com.mytv.hyundai.player.AutoStallGuard
 import com.mytv.hyundai.player.AvSyncAudioProcessor
 import com.mytv.hyundai.player.CatchUpHelper
 import com.mytv.hyundai.player.FailoverManager
+import com.mytv.hyundai.player.FreezeWatchdog
 import com.mytv.hyundai.player.NetworkWatchdog
 import com.mytv.hyundai.player.NightAudioController
 import com.mytv.hyundai.player.PlayerConfigHelper
 import com.mytv.hyundai.player.RecallManager
+import com.mytv.hyundai.player.SubtitleSyncHelper
 import com.mytv.hyundai.player.VodQueueManager
 import com.mytv.hyundai.player.VodResumeManager
 import com.mytv.hyundai.remote.MdnsAdvertiser
@@ -97,6 +103,7 @@ import com.mytv.hyundai.ui.SettingsHubController
 import com.mytv.hyundai.ui.SurfaceTheme
 import com.mytv.hyundai.ui.TopSlimLoaderView
 import com.mytv.hyundai.ui.TvFocusAnimator
+import com.mytv.hyundai.ui.UiSoundEngine
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -200,6 +207,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvQuickAspectValue: TextView
     private lateinit var btnQuickAvSync: LinearLayout
     private lateinit var tvQuickAvSyncValue: TextView
+    private lateinit var btnQuickSubSync: LinearLayout
+    private lateinit var tvQuickSubSyncValue: TextView
     private lateinit var btnQuickAudioOnly: LinearLayout
     private lateinit var btnQuickSettings: LinearLayout
 
@@ -223,6 +232,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSeekReturnLive: LinearLayout
 
     private lateinit var avSyncOverlay: LinearLayout
+    private lateinit var tvAvSyncTitle: TextView
     private lateinit var tvAvSyncChannel: TextView
     private lateinit var btnAvSyncMinus: TextView
     private lateinit var tvAvSyncValue: TextView
@@ -231,7 +241,11 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var tvNumberEntry: TextView
     private lateinit var fastSplashOverlay: FrameLayout
-    private lateinit var fastSplashContent: LinearLayout
+    private lateinit var fastSplashContent: FrameLayout
+    private lateinit var vSplashGlowRing: View
+    private lateinit var ivSplashLogo: ImageView
+    private lateinit var splashWordmarkGroup: LinearLayout
+    private lateinit var pbSplashLoader: ProgressBar
     private lateinit var introOverlay: CurlyPlayIntroView
 
     private lateinit var preferencesManager: PreferencesManager
@@ -244,6 +258,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var updateManager: UpdateManager
     private lateinit var audioManager: AudioManager
     private lateinit var failoverManager: FailoverManager
+    private lateinit var freezeWatchdog: FreezeWatchdog
+    private lateinit var uiSoundEngine: UiSoundEngine
     private lateinit var networkWatchdog: NetworkWatchdog
     private lateinit var vodResumeManager: VodResumeManager
     private lateinit var drawerController: DrawerController
@@ -303,10 +319,19 @@ class MainActivity : AppCompatActivity() {
     private var vodResumeAppliedForUrl: String? = null
     private var archiveTitle: String? = null
     @Volatile
+    private var activeRawSubtitleFile: File? = null
+    @Volatile
     private var activeCustomSubtitleFile: File? = null
     @Volatile
     private var activeCustomSubtitleLabel: String? = null
+    @Volatile
+    private var activeSubtitleOffsetMs: Int = 0
     private var pendingSubtitleResumePosMs: Long = 0L
+    private var isSubtitleSyncMode: Boolean = false
+    private var hasRenderedFrameForCurrentTune: Boolean = false
+    private var stage3Initialized: Boolean = false
+    private var pendingDeferredEpgUrls: List<String> = emptyList()
+    private var splashRingAnimator: ObjectAnimator? = null
 
     private var currentResolutionBadge: String? = null
     private var currentAudioBadge: String? = null
@@ -416,7 +441,7 @@ class MainActivity : AppCompatActivity() {
         isRetryPending = false
         val channel = currentChannel ?: return@Runnable
         if (!isFinishing && !isDestroyed && !wasPausedByLifecycle && !networkWatchdog.isOffline()) {
-            prepareAndPlay(channel, failoverManager.streamUrlIndex)
+            prepareAndPlay(channel, failoverManager.streamUrlIndex, isRecovery = true)
         }
     }
 
@@ -433,16 +458,9 @@ class MainActivity : AppCompatActivity() {
             return@Runnable
         }
 
-        if (!isCastMode && failoverManager.tryImmediateFailover()) {
-            return@Runnable
-        }
-
-        if (!stallReconnectAttempted) {
-            stallReconnectAttempted = true
-            prepareAndPlay(channel, failoverManager.streamUrlIndex)
-        } else {
-            stallReconnectAttempted = false
-            handlePlaybackFailure()
+        // Only fail over when a distinct alternate backupUrl exists (NEVER reload the same URL into a black-screen loop)
+        if (!isCastMode && failoverManager.hasAlternateBackup()) {
+            failoverManager.tryImmediateFailover()
         }
     }
 
@@ -454,31 +472,66 @@ class MainActivity : AppCompatActivity() {
         dissolveSwitchFadeVeil()
     }
 
+    private val showTopLoaderDelayedRunnable = Runnable {
+        if (!isFinishing && !isDestroyed && !isIntroVisible && !isFastSplashVisible && !isAmbientMode) {
+            if (exoPlayer?.playbackState == Player.STATE_BUFFERING || isRetryPending) {
+                topSlimLoader.startLoading()
+            }
+        }
+    }
+
+    private val sustainedStallCheckRunnable = Runnable {
+        if (isFinishing || isDestroyed || wasPausedByLifecycle || networkWatchdog.isOffline()) return@Runnable
+        if (exoPlayer?.playbackState != Player.STATE_BUFFERING || exoPlayer?.playWhenReady != true) return@Runnable
+        if (!isCastMode && !isArchiveMode &&
+            autoStallGuard.checkSustainedStall(preferencesManager.isAutoStallGuardEnabled())
+        ) {
+            // Apply 720p TrackSelectionParameters cap IN-PLACE without player.prepare() or black screen
+            applyTrackParameters(clearAudioOverride = false)
+            if (!isAmbientMode && !isIntroVisible && !isFastSplashVisible) {
+                showBannerMessage(
+                    message = getString(R.string.msg_auto_stall_optimized),
+                    isError = false,
+                    autoHideMs = 3_500L
+                )
+            }
+        }
+    }
+
+    private val idleScreensaverRunnable = Runnable {
+        if (isFinishing || isDestroyed || wasPausedByLifecycle || isAmbientMode) return@Runnable
+        if (exoPlayer?.isPlaying == true || exoPlayer?.playbackState == Player.STATE_BUFFERING) return@Runnable
+        if (preferencesManager.getIdleScreensaverMinutes() > 0) {
+            enterAmbientMode()
+        }
+    }
+
+    private val deferredStage3Runnable = Runnable {
+        runDeferredStage3Init()
+    }
+
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
             when (playbackState) {
                 Player.STATE_BUFFERING -> {
                     playbackStateSnapshot = "buffering"
+                    cancelIdleScreensaverTimer()
                     setTopLoaderActive(true)
                     updateKeepScreenOn(true)
                     val isActivePlay = exoPlayer?.playWhenReady == true &&
                         !wasPausedByLifecycle &&
                         !networkWatchdog.isOffline()
-                    if (!isCastMode && !isArchiveMode && autoStallGuard.onBufferingStarted(
+                    if (!isCastMode && !isArchiveMode) {
+                        autoStallGuard.onBufferingStarted(
                             enabled = preferencesManager.isAutoStallGuardEnabled(),
                             isPlayWhenReady = isActivePlay,
                             isUserSeeking = isUserSeeking,
                             isOffline = networkWatchdog.isOffline(),
                             isPausedByLifecycle = wasPausedByLifecycle
                         )
-                    ) {
-                        applyTrackParameters(clearAudioOverride = false)
-                        if (!isAmbientMode && !isIntroVisible && !isFastSplashVisible) {
-                            showBannerMessage(
-                                message = getString(R.string.msg_auto_stall_optimized),
-                                isError = false,
-                                autoHideMs = 3_500L
-                            )
+                        mainHandler.removeCallbacks(sustainedStallCheckRunnable)
+                        if (isActivePlay && !isUserSeeking && preferencesManager.isAutoStallGuardEnabled()) {
+                            mainHandler.postDelayed(sustainedStallCheckRunnable, AutoStallGuard.MIN_STALL_DURATION_MS)
                         }
                     }
                     failoverManager.onBufferingStarted(
@@ -489,7 +542,21 @@ class MainActivity : AppCompatActivity() {
                     scheduleStallWatchdog()
                 }
                 Player.STATE_READY -> {
-                    autoStallGuard.onPlaybackReady()
+                    mainHandler.removeCallbacks(sustainedStallCheckRunnable)
+                    if (!isCastMode && !isArchiveMode &&
+                        autoStallGuard.onPlaybackReady(preferencesManager.isAutoStallGuardEnabled())
+                    ) {
+                        applyTrackParameters(clearAudioOverride = false)
+                        if (!isAmbientMode && !isIntroVisible && !isFastSplashVisible) {
+                            showBannerMessage(
+                                message = getString(R.string.msg_auto_stall_optimized),
+                                isError = false,
+                                autoHideMs = 3_500L
+                            )
+                        }
+                    } else {
+                        autoStallGuard.onPlaybackReady(false)
+                    }
                     failoverManager.cancelBufferingMonitor()
                     cancelStallWatchdog()
                     setTopLoaderActive(false)
@@ -527,24 +594,34 @@ class MainActivity : AppCompatActivity() {
                                 showVodResumePill(seekTarget)
                             }
                         }
+                        // Dismiss splash on STATE_READY for audio-only / radio channels (no video track)
+                        if (!p.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) {
+                            hasRenderedFrameForCurrentTune = true
+                            dismissFastSplashOverlay()
+                            scheduleDeferredStage3PostFrame()
+                        }
                     }
                     val playingNow = exoPlayer?.isPlaying == true
                     isPlayerPlayingSnapshot = playingNow
                     playbackStateSnapshot = if (playingNow) "playing" else "paused"
                     if (playingNow) {
+                        cancelIdleScreensaverTimer()
                         watchStatsManager.onChannelPlaying(
                             channelUrl = currentChannel?.url,
                             eligible = !isCastMode && !isArchiveMode
                         )
+                    } else {
+                        scheduleIdleScreensaverIfPaused()
                     }
                     updateKeepScreenOn(exoPlayer?.playWhenReady == true)
                     updateBackupSourcePill()
-                    dismissFastSplashOverlay()
                     markIntroContentReady()
                     if (isDvrVisible) updateDvrUi()
                     if (isTimeshiftVisible) updateTimeshiftUi()
                 }
                 Player.STATE_ENDED -> {
+                    mainHandler.removeCallbacks(sustainedStallCheckRunnable)
+                    autoStallGuard.cancelActiveBuffering()
                     isPlayerPlayingSnapshot = false
                     playbackStateSnapshot = "paused"
                     watchStatsManager.onPlaybackPausedOrStopped()
@@ -570,6 +647,8 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 Player.STATE_IDLE -> {
+                    mainHandler.removeCallbacks(sustainedStallCheckRunnable)
+                    autoStallGuard.cancelActiveBuffering()
                     isPlayerPlayingSnapshot = false
                     playbackStateSnapshot = "paused"
                     watchStatsManager.onPlaybackPausedOrStopped()
@@ -585,8 +664,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onRenderedFirstFrame() {
+            hasRenderedFrameForCurrentTune = true
+            setTopLoaderActive(false)
             dissolveSwitchFadeVeil()
             dismissFastSplashOverlay()
+            scheduleDeferredStage3PostFrame()
             markIntroContentReady()
         }
 
@@ -600,12 +682,17 @@ class MainActivity : AppCompatActivity() {
             }
             if (isPlaying) {
                 setTopLoaderActive(false)
+                cancelIdleScreensaverTimer()
                 watchStatsManager.onChannelPlaying(
                     channelUrl = currentChannel?.url,
                     eligible = !isCastMode && !isArchiveMode
                 )
             } else {
                 watchStatsManager.onPlaybackPausedOrStopped()
+                if (::freezeWatchdog.isInitialized) freezeWatchdog.resetCounterOnly()
+                if (!buffering) {
+                    scheduleIdleScreensaverIfPaused()
+                }
             }
             updateKeepScreenOn(isPlaying || buffering)
             if (isDvrVisible) {
@@ -736,6 +823,8 @@ class MainActivity : AppCompatActivity() {
             root.put("source", if (isUsingBackupSnapshot) "backup" else "primary")
             root.put("audioBoostDb", preferencesManager.getEffectiveAudioBoostDb(cur?.url))
             root.put("subtitleActive", activeCustomSubtitleLabel.orEmpty())
+            root.put("subtitleOffsetMs", activeSubtitleOffsetMs)
+            root.put("subtitleOffsetLabel", SubtitleSyncHelper.formatOffsetSeconds(activeSubtitleOffsetMs))
 
             val isMuted = try {
                 audioManager.isStreamMute(AudioManager.STREAM_MUSIC) ||
@@ -1258,17 +1347,54 @@ class MainActivity : AppCompatActivity() {
                 )
         }
 
+        override fun onAdjustSubtitleOffset(deltaMs: Int?, offsetMs: Int?, reset: Boolean): JSONObject {
+            val rawFile = activeRawSubtitleFile
+            if (rawFile == null || !rawFile.exists()) {
+                return JSONObject()
+                    .put("ok", false)
+                    .put("offsetMs", 0)
+                    .put("label", SubtitleSyncHelper.formatOffsetSeconds(0))
+                    .put("message", "აქტიური .srt სუბტიტრი არ არის")
+            }
+            val next = when {
+                reset -> 0
+                offsetMs != null -> SubtitleSyncHelper.clampOffsetMs(offsetMs)
+                deltaMs != null -> SubtitleSyncHelper.clampOffsetMs(activeSubtitleOffsetMs + deltaMs)
+                else -> activeSubtitleOffsetMs
+            }
+            val label = SubtitleSyncHelper.formatOffsetSeconds(next)
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                applySubtitleSyncOffset(next, showBanner = false)
+            }
+            return JSONObject()
+                .put("ok", true)
+                .put("offsetMs", next)
+                .put("label", label)
+                .put("message", "${getString(R.string.sub_sync_title)}: $label")
+        }
+
         override fun getLastCrashReport(): String? {
             return CrashGuard.getLastCrash(this@MainActivity)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Stage 1: Switch from Theme.CurlyPlay.Splash to main theme right before super.onCreate
+        setTheme(R.style.Theme_CurlyPlay)
         super.onCreate(savedInstanceState)
         CrashGuard.install(this)
         setContentView(R.layout.activity_main)
 
         preferencesManager = PreferencesManager(this)
+        uiSoundEngine = UiSoundEngine(
+            isStartupChimeEnabled = { preferencesManager.isStartupChimeEnabled() },
+            isUiSoundsEnabled = { preferencesManager.isUiSoundsEnabled() }
+        )
+        TvFocusAnimator.onFocusTick = { uiSoundEngine.playFocusTick() }
+        TvFocusAnimator.onSelectSound = { uiSoundEngine.playSelect() }
+        TvFocusAnimator.onBackSound = { uiSoundEngine.playBack() }
+
         playlistProfileManager = PlaylistProfileManager(preferencesManager)
         vodQueueManager = VodQueueManager(this)
         recentChannelsManager = RecentChannelsManager(preferencesManager)
@@ -1287,10 +1413,26 @@ class MainActivity : AppCompatActivity() {
                     isRetryPending = false
                     stallReconnectAttempted = false
                     updateBackupSourcePill()
-                    prepareUrl(channel, url)
+                    // Silent failover without black-screen fade veil
+                    prepareUrl(channel, url, isRecovery = true)
                 }
             },
             onNoBackupAvailable = {}
+        )
+
+        freezeWatchdog = FreezeWatchdog(
+            mainHandler = mainHandler,
+            getPlayer = { exoPlayer },
+            isEligibleForCheck = {
+                !isFinishing && !isDestroyed && !wasPausedByLifecycle &&
+                    !networkWatchdog.isOffline() && !isAmbientMode && !isUserSeeking &&
+                    currentChannel != null
+            },
+            onVideoFrozen = { attempt ->
+                if (!isFinishing && !isDestroyed && !wasPausedByLifecycle) {
+                    handleVideoFreezeRecovery(attempt)
+                }
+            }
         )
 
         networkWatchdog = NetworkWatchdog(
@@ -1300,9 +1442,11 @@ class MainActivity : AppCompatActivity() {
                 if (!isFinishing && !isDestroyed) {
                     failoverManager.cancelBufferingMonitor()
                     cancelStallWatchdog()
+                    mainHandler.removeCallbacks(sustainedStallCheckRunnable)
+                    autoStallGuard.cancelActiveBuffering()
                     mainHandler.removeCallbacks(retryPlaybackRunnable)
                     isRetryPending = false
-                    if (!isIntroVisible) {
+                    if (!isIntroVisible && !isFastSplashVisible) {
                         pillNetworkOffline.visibility = View.VISIBLE
                     }
                 }
@@ -1311,7 +1455,7 @@ class MainActivity : AppCompatActivity() {
                 if (isFinishing || isDestroyed) return@NetworkWatchdog
                 pillNetworkOffline.visibility = View.GONE
                 if (wasPausedByLifecycle) return@NetworkWatchdog
-                if (!isIntroVisible && !isAmbientMode) {
+                if (!isIntroVisible && !isFastSplashVisible && !isAmbientMode) {
                     showBannerMessage(
                         message = getString(R.string.msg_network_restored),
                         isError = false,
@@ -1325,7 +1469,7 @@ class MainActivity : AppCompatActivity() {
                         retryCount = 0
                         stallReconnectAttempted = false
                         hasTerminalPlaybackError = false
-                        prepareAndPlay(ch, failoverManager.streamUrlIndex)
+                        prepareAndPlay(ch, failoverManager.streamUrlIndex, isRecovery = true)
                     }
                 }
             }
@@ -1361,26 +1505,34 @@ class MainActivity : AppCompatActivity() {
         applyNightDimmer(preferencesManager.getNightDimmerPercent())
         applyWarmFilter(preferencesManager.getWarmFilterMode())
         applyStatsVisibility(false)
-        initializePlayer()
-        networkWatchdog.start()
-        syncWebRemoteServer()
+
+        // Stage 1 finish: pixel-aligned animated splash + synthesized startup chime
         startFastSplashIfColdStart(savedInstanceState)
 
+        // Stage 2: Priority ExoPlayer init + playlist load & startup channel tune
+        initializePlayer()
+        freezeWatchdog.start()
+        networkWatchdog.start()
         loadPlaylist(isManualRefresh = false)
-        refreshHealthStatusInBackground()
-        checkAppUpdate(manual = false)
+
+        // Stage 3 fallback ceiling: guarantees EPG, WebRemote/mDNS, health-status & updater
+        // start even if initial channel is offline or slow, while never stalling cold start.
+        mainHandler.postDelayed(deferredStage3Runnable, STAGE3_FALLBACK_DELAY_MS)
     }
 
     override fun onResume() {
         super.onResume()
         hideSystemBars()
+        if (::freezeWatchdog.isInitialized) {
+            freezeWatchdog.start()
+        }
         if (wasPausedByLifecycle) {
             wasPausedByLifecycle = false
             val channel = currentChannel
             val player = exoPlayer
             if (channel != null && player != null && !hasTerminalPlaybackError && !networkWatchdog.isOffline()) {
                 if (player.playbackState == Player.STATE_IDLE) {
-                    prepareAndPlay(channel, failoverManager.streamUrlIndex)
+                    prepareAndPlay(channel, failoverManager.streamUrlIndex, isRecovery = true)
                 } else {
                     player.playWhenReady = true
                     player.play()
@@ -1399,6 +1551,8 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
         wasPausedByLifecycle = true
         if (::watchStatsManager.isInitialized) watchStatsManager.onPlaybackPausedOrStopped()
+        if (::freezeWatchdog.isInitialized) freezeWatchdog.stop()
+        cancelIdleScreensaverTimer()
         saveActiveVodProgressIfNeeded()
         hideRecentStrip()
         hideTimeshiftOverlay()
@@ -1410,11 +1564,15 @@ class MainActivity : AppCompatActivity() {
         isUserSeeking = false
         mainHandler.removeCallbacks(retryPlaybackRunnable)
         mainHandler.removeCallbacks(stallWatchdogRunnable)
+        mainHandler.removeCallbacks(sustainedStallCheckRunnable)
+        mainHandler.removeCallbacks(showTopLoaderDelayedRunnable)
         mainHandler.removeCallbacks(statsTickRunnable)
         mainHandler.removeCallbacks(dvrProgressTickRunnable)
         mainHandler.removeCallbacks(timeshiftProgressTickRunnable)
         mainHandler.removeCallbacks(ambientShiftRunnable)
         mainHandler.removeCallbacks(fastSplashDismissRunnable)
+        splashRingAnimator?.cancel()
+        splashRingAnimator = null
         fastSplashOverlay.animate().cancel()
         fastSplashOverlay.visibility = View.GONE
         isFastSplashVisible = false
@@ -1435,6 +1593,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         if (::watchStatsManager.isInitialized) watchStatsManager.onPlaybackPausedOrStopped()
+        if (::freezeWatchdog.isInitialized) freezeWatchdog.stop()
+        TvFocusAnimator.onFocusTick = null
+        TvFocusAnimator.onSelectSound = null
+        TvFocusAnimator.onBackSound = null
+        if (::uiSoundEngine.isInitialized) uiSoundEngine.release()
+        splashRingAnimator?.cancel()
+        splashRingAnimator = null
         MenuDialogs.onDialogShortcutKey = null
         MenuDialogs.dismissAllDialogs()
         settingsHubController?.dismiss()
@@ -1574,6 +1739,8 @@ class MainActivity : AppCompatActivity() {
         tvQuickAspectValue = findViewById(R.id.tvQuickAspectValue)
         btnQuickAvSync = findViewById(R.id.btnQuickAvSync)
         tvQuickAvSyncValue = findViewById(R.id.tvQuickAvSyncValue)
+        btnQuickSubSync = findViewById(R.id.btnQuickSubSync)
+        tvQuickSubSyncValue = findViewById(R.id.tvQuickSubSyncValue)
         btnQuickAudioOnly = findViewById(R.id.btnQuickAudioOnly)
         btnQuickSettings = findViewById(R.id.btnQuickSettings)
 
@@ -1597,6 +1764,7 @@ class MainActivity : AppCompatActivity() {
         btnSeekReturnLive = findViewById(R.id.btnSeekReturnLive)
 
         avSyncOverlay = findViewById(R.id.avSyncOverlay)
+        tvAvSyncTitle = findViewById(R.id.tvAvSyncTitle)
         tvAvSyncChannel = findViewById(R.id.tvAvSyncChannel)
         btnAvSyncMinus = findViewById(R.id.btnAvSyncMinus)
         tvAvSyncValue = findViewById(R.id.tvAvSyncValue)
@@ -1606,6 +1774,10 @@ class MainActivity : AppCompatActivity() {
         tvNumberEntry = findViewById(R.id.tvNumberEntry)
         fastSplashOverlay = findViewById(R.id.fastSplashOverlay)
         fastSplashContent = findViewById(R.id.fastSplashContent)
+        vSplashGlowRing = findViewById(R.id.vSplashGlowRing)
+        ivSplashLogo = findViewById(R.id.ivSplashLogo)
+        splashWordmarkGroup = findViewById(R.id.splashWordmarkGroup)
+        pbSplashLoader = findViewById(R.id.pbSplashLoader)
         introOverlay = findViewById(R.id.introOverlay)
     }
 
@@ -1690,14 +1862,16 @@ class MainActivity : AppCompatActivity() {
             layoutManager = SafeLinearLayoutManager(this@MainActivity)
             adapter = categoryAdapter
             itemAnimator = null
-            setHasFixedSize(false)
+            setHasFixedSize(true)
+            setItemViewCacheSize(8)
         }
 
         rvChannels.apply {
             layoutManager = SafeLinearLayoutManager(this@MainActivity)
             adapter = channelAdapter
             itemAnimator = null
-            setHasFixedSize(false)
+            setHasFixedSize(true)
+            setItemViewCacheSize(8)
         }
 
         drawerController = DrawerController(
@@ -1796,6 +1970,7 @@ class MainActivity : AppCompatActivity() {
                         f === btnQuickQualityAudio ||
                         f === btnQuickAspect ||
                         f === btnQuickAvSync ||
+                        f === btnQuickSubSync ||
                         f === btnQuickAudioOnly ||
                         f === btnQuickSettings
                 }
@@ -1860,7 +2035,7 @@ class MainActivity : AppCompatActivity() {
         val dvrControls = listOf(
             btnQuickRestartVod, btnDvrRew60, btnDvrRew10, btnDvrPlayPause, btnDvrFwd10, btnDvrLive,
             btnQuickRecall, btnQuickOnNow, btnQuickQualityAudio, btnQuickAspect,
-            btnQuickAvSync, btnQuickAudioOnly, btnQuickSettings
+            btnQuickAvSync, btnQuickSubSync, btnQuickAudioOnly, btnQuickSettings
         )
         for (btn in dvrControls) {
             TvFocusAnimator.attach(btn) { hasFocus ->
@@ -1876,15 +2051,27 @@ class MainActivity : AppCompatActivity() {
 
         btnAvSyncMinus.setOnClickListener {
             TvFocusAnimator.pulse(btnAvSyncMinus)
-            adjustCurrentChannelAvSync(-AvSyncAudioProcessor.STEP_MS)
+            if (isSubtitleSyncMode) {
+                applySubtitleSyncOffset(activeSubtitleOffsetMs - SubtitleSyncHelper.STEP_MS)
+            } else {
+                adjustCurrentChannelAvSync(-AvSyncAudioProcessor.STEP_MS)
+            }
         }
         btnAvSyncPlus.setOnClickListener {
             TvFocusAnimator.pulse(btnAvSyncPlus)
-            adjustCurrentChannelAvSync(AvSyncAudioProcessor.STEP_MS)
+            if (isSubtitleSyncMode) {
+                applySubtitleSyncOffset(activeSubtitleOffsetMs + SubtitleSyncHelper.STEP_MS)
+            } else {
+                adjustCurrentChannelAvSync(AvSyncAudioProcessor.STEP_MS)
+            }
         }
         btnAvSyncReset.setOnClickListener {
             TvFocusAnimator.pulse(btnAvSyncReset)
-            adjustCurrentChannelAvSync(0, reset = true)
+            if (isSubtitleSyncMode) {
+                applySubtitleSyncOffset(0)
+            } else {
+                adjustCurrentChannelAvSync(0, reset = true)
+            }
         }
 
         btnQuickRecall.setOnClickListener {
@@ -1943,6 +2130,10 @@ class MainActivity : AppCompatActivity() {
             hideDvrOverlay()
             showAvSyncOverlay()
         }
+        btnQuickSubSync.setOnClickListener {
+            hideDvrOverlay()
+            showSubtitleSyncOverlay()
+        }
         btnQuickAudioOnly.setOnClickListener {
             enterAmbientMode()
         }
@@ -1972,7 +2163,8 @@ class MainActivity : AppCompatActivity() {
             layoutManager = SafeLinearLayoutManager(this@MainActivity, RecyclerView.HORIZONTAL, false)
             adapter = recentStripAdapter
             itemAnimator = null
-            setHasFixedSize(false)
+            setHasFixedSize(true)
+            setItemViewCacheSize(8)
         }
     }
 
@@ -2153,6 +2345,15 @@ class MainActivity : AppCompatActivity() {
         val avSyncMs = preferencesManager.getChannelAvSyncOffsetMs(url)
         tvQuickAvSyncValue.text = formatAvSyncMs(avSyncMs)
         btnQuickAvSync.isSelected = avSyncMs != 0
+
+        val hasCustomSub = activeRawSubtitleFile != null
+        btnQuickSubSync.visibility = if (hasCustomSub) View.VISIBLE else View.GONE
+        btnQuickAvSync.nextFocusRightId = if (hasCustomSub) R.id.btnQuickSubSync else R.id.btnQuickAudioOnly
+        btnQuickAudioOnly.nextFocusLeftId = if (hasCustomSub) R.id.btnQuickSubSync else R.id.btnQuickAvSync
+        if (hasCustomSub) {
+            tvQuickSubSyncValue.text = SubtitleSyncHelper.formatOffsetSeconds(activeSubtitleOffsetMs)
+            btnQuickSubSync.isSelected = activeSubtitleOffsetMs != 0
+        }
     }
 
     private fun applySurfaceTheme() {
@@ -2206,7 +2407,7 @@ class MainActivity : AppCompatActivity() {
         val chipButtons = listOf(
             btnQuickRestartVod, btnDvrRew60, btnDvrRew10, btnDvrPlayPause, btnDvrFwd10, btnDvrLive,
             btnQuickRecall, btnQuickOnNow, btnQuickQualityAudio, btnQuickAspect,
-            btnQuickAvSync, btnQuickAudioOnly, btnQuickSettings,
+            btnQuickAvSync, btnQuickSubSync, btnQuickAudioOnly, btnQuickSettings,
             btnSeekBack5m, btnSeekBack1m, btnSeekBack10s, btnSeekPlayPause,
             btnSeekFwd10s, btnSeekFwd1m, btnSeekFwd5m, btnSeekReturnLive,
             btnAvSyncMinus, btnAvSyncPlus, btnAvSyncReset
@@ -2214,6 +2415,8 @@ class MainActivity : AppCompatActivity() {
         for (btn in chipButtons) {
             btn.background = AccentTheme.createFocusItemDrawable(this, accent, 14f, isChip = true)
         }
+        pbSplashLoader.indeterminateTintList = ColorStateList.valueOf(accent)
+        vSplashGlowRing.backgroundTintList = ColorStateList.valueOf(accent)
     }
 
     private fun applyTextSizeScale(large: Boolean) {
@@ -2326,14 +2529,39 @@ class MainActivity : AppCompatActivity() {
         isFastSplashVisible = true
         fastSplashOverlay.alpha = 1f
         fastSplashOverlay.visibility = View.VISIBLE
-        fastSplashContent.scaleX = 0.94f
-        fastSplashContent.scaleY = 0.94f
-        fastSplashContent.animate()
+        setTopLoaderActive(false)
+
+        // Subtle logo/wordmark entrance without shifting pixel-aligned 112dp logo center
+        ivSplashLogo.scaleX = 0.92f
+        ivSplashLogo.scaleY = 0.92f
+        ivSplashLogo.animate()
             .scaleX(1f)
             .scaleY(1f)
-            .setDuration(240L)
+            .setDuration(320L)
             .setInterpolator(DecelerateInterpolator())
             .start()
+
+        splashWordmarkGroup.alpha = 0f
+        splashWordmarkGroup.translationY = 10f * resources.displayMetrics.density
+        splashWordmarkGroup.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(340L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+
+        splashRingAnimator?.cancel()
+        splashRingAnimator = ObjectAnimator.ofFloat(vSplashGlowRing, View.ALPHA, 0.22f, 0.62f).apply {
+            duration = 900L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            start()
+        }
+
+        if (::uiSoundEngine.isInitialized) {
+            uiSoundEngine.playStartupChime()
+        }
+
         mainHandler.removeCallbacks(fastSplashDismissRunnable)
         mainHandler.postDelayed(fastSplashDismissRunnable, FAST_SPLASH_MAX_MS)
     }
@@ -2342,10 +2570,12 @@ class MainActivity : AppCompatActivity() {
         if (!isFastSplashVisible) return
         isFastSplashVisible = false
         mainHandler.removeCallbacks(fastSplashDismissRunnable)
+        splashRingAnimator?.cancel()
+        splashRingAnimator = null
         fastSplashOverlay.animate().cancel()
         fastSplashOverlay.animate()
             .alpha(0f)
-            .setDuration(180L)
+            .setDuration(SPLASH_CROSSFADE_MS)
             .setListener(null)
             .withEndAction {
                 fastSplashOverlay.visibility = View.GONE
@@ -2354,6 +2584,60 @@ class MainActivity : AppCompatActivity() {
                 updateBackupSourcePill()
             }
             .start()
+    }
+
+    private fun scheduleDeferredStage3PostFrame() {
+        if (stage3Initialized) return
+        mainHandler.removeCallbacks(deferredStage3Runnable)
+        mainHandler.postDelayed(deferredStage3Runnable, STAGE3_POST_FRAME_DELAY_MS)
+    }
+
+    private fun runDeferredStage3Init() {
+        if (stage3Initialized || isFinishing || isDestroyed) return
+        stage3Initialized = true
+        mainHandler.removeCallbacks(deferredStage3Runnable)
+
+        val epgUrls = pendingDeferredEpgUrls
+        if (epgUrls.isNotEmpty()) {
+            pendingDeferredEpgUrls = emptyList()
+            loadEpgInBackground(epgUrls)
+        }
+        syncWebRemoteServer()
+        refreshHealthStatusInBackground()
+        checkAppUpdate(manual = false)
+    }
+
+    private fun scheduleIdleScreensaverIfPaused() {
+        mainHandler.removeCallbacks(idleScreensaverRunnable)
+        if (isFinishing || isDestroyed || wasPausedByLifecycle || isAmbientMode) return
+        val mins = preferencesManager.getIdleScreensaverMinutes()
+        if (mins <= 0) return
+        val player = exoPlayer ?: return
+        if (player.isPlaying || player.playbackState == Player.STATE_BUFFERING) return
+        mainHandler.postDelayed(idleScreensaverRunnable, mins * 60_000L)
+    }
+
+    private fun cancelIdleScreensaverTimer() {
+        mainHandler.removeCallbacks(idleScreensaverRunnable)
+    }
+
+    private fun handleVideoFreezeRecovery(attemptNumber: Int) {
+        val channel = currentChannel ?: return
+        if (!isAmbientMode && !isIntroVisible && !isFastSplashVisible) {
+            showBannerMessage(
+                message = getString(R.string.msg_video_freeze_recover),
+                isError = false,
+                autoHideMs = 3_000L
+            )
+        }
+        // Attempt 2: escalate to backupUrl if available; never trigger black-screen fade veil
+        if (attemptNumber >= 2 && !isCastMode && !isArchiveMode && failoverManager.hasAlternateBackup()) {
+            if (failoverManager.tryImmediateFailover()) {
+                return
+            }
+        }
+        val targetUrl = activeStreamUrl.ifEmpty { channel.url }
+        prepareUrl(channel, targetUrl, isRecovery = true)
     }
 
     private fun startIntroIfEnabled() {
@@ -2462,8 +2746,14 @@ class MainActivity : AppCompatActivity() {
     private fun bannerAutoHideMs(): Long = preferencesManager.getOsdDurationMs()
 
     private fun setTopLoaderActive(active: Boolean) {
+        mainHandler.removeCallbacks(showTopLoaderDelayedRunnable)
         if (active && !isIntroVisible && !isFastSplashVisible && !isAmbientMode) {
-            topSlimLoader.startLoading()
+            if (hasRenderedFrameForCurrentTune) {
+                // Debounce mid-playback micro-blips by 750ms so the white bar never flashes constantly
+                mainHandler.postDelayed(showTopLoaderDelayedRunnable, TOP_LOADER_DEBOUNCE_MS)
+            } else {
+                topSlimLoader.startLoading()
+            }
         } else {
             topSlimLoader.stopLoading()
         }
@@ -2635,8 +2925,32 @@ class MainActivity : AppCompatActivity() {
         hideTimeshiftOverlay()
         hideDvrOverlay()
         hideBannerImmediate()
+        isSubtitleSyncMode = false
         isAvSyncVisible = true
+        tvAvSyncTitle.text = getString(R.string.av_sync_title)
+        btnAvSyncMinus.text = getString(R.string.av_sync_minus)
+        btnAvSyncPlus.text = getString(R.string.av_sync_plus)
+        btnAvSyncReset.text = getString(R.string.av_sync_reset)
         tvAvSyncChannel.text = ch.name
+        updateAvSyncOverlayUi()
+        TvFocusAnimator.animateGlideUpIn(avSyncOverlay, bottomScrim)
+        btnAvSyncPlus.post { btnAvSyncPlus.requestFocus() }
+    }
+
+    private fun showSubtitleSyncOverlay() {
+        if (activeRawSubtitleFile == null) return
+        closeDrawer()
+        hideRecentStrip()
+        hideTimeshiftOverlay()
+        hideDvrOverlay()
+        hideBannerImmediate()
+        isSubtitleSyncMode = true
+        isAvSyncVisible = true
+        tvAvSyncTitle.text = getString(R.string.sub_sync_title)
+        btnAvSyncMinus.text = getString(R.string.sub_sync_minus)
+        btnAvSyncPlus.text = getString(R.string.sub_sync_plus)
+        btnAvSyncReset.text = getString(R.string.sub_sync_reset)
+        tvAvSyncChannel.text = activeCustomSubtitleLabel ?: currentChannel?.name.orEmpty()
         updateAvSyncOverlayUi()
         TvFocusAnimator.animateGlideUpIn(avSyncOverlay, bottomScrim)
         btnAvSyncPlus.post { btnAvSyncPlus.requestFocus() }
@@ -2645,6 +2959,7 @@ class MainActivity : AppCompatActivity() {
     private fun hideAvSyncOverlay() {
         if (!isAvSyncVisible) return
         isAvSyncVisible = false
+        isSubtitleSyncMode = false
         currentFocus?.clearFocus()
         TvFocusAnimator.animateGlideDownOut(
             view = avSyncOverlay,
@@ -2846,7 +3161,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun adjustCurrentChannelAvSync(deltaMs: Int, reset: Boolean = false) {
-        val chUrl = currentChannel?.url ?: return
+        val ch = currentChannel ?: return
+        val chUrl = ch.url
         val next = if (reset) {
             0
         } else {
@@ -2854,18 +3170,63 @@ class MainActivity : AppCompatActivity() {
                 .coerceIn(AvSyncAudioProcessor.MIN_OFFSET_MS, AvSyncAudioProcessor.MAX_OFFSET_MS)
         }
         preferencesManager.setChannelAvSyncOffsetMs(chUrl, next)
-        avSyncAudioProcessor.setOffsetMs(next)
+        val bypassStateChanged = avSyncAudioProcessor.setOffsetMs(next)
+        if (bypassStateChanged && activeStreamUrl.isNotEmpty()) {
+            // Re-run audio pipeline configure() cleanly without fade veil when entering/leaving 0ms bypass
+            val resumePos = exoPlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L
+            if (isCurrentPlaybackVod || isCastMode) {
+                pendingSubtitleResumePosMs = resumePos
+            }
+            prepareUrl(ch, activeStreamUrl, isRecovery = true)
+        }
         updateAvSyncOverlayUi()
         if (isDvrVisible) {
             updateQuickChipsUi()
         }
     }
 
+    private fun applySubtitleSyncOffset(newOffsetMs: Int, showBanner: Boolean = false) {
+        val rawFile = activeRawSubtitleFile ?: return
+        val ch = currentChannel ?: return
+        val url = activeStreamUrl.ifEmpty { ch.url }
+        if (url.isEmpty()) return
+
+        val clamped = SubtitleSyncHelper.clampOffsetMs(newOffsetMs)
+        activeSubtitleOffsetMs = clamped
+        val shiftedFile = SubtitleSyncHelper.buildShiftedSubtitleFile(this, rawFile, clamped) ?: rawFile
+        activeCustomSubtitleFile = shiftedFile
+
+        val resumePos = exoPlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L
+        pendingSubtitleResumePosMs = if (isCurrentPlaybackVod || isCastMode) resumePos else 0L
+        trackSelector?.let { sel ->
+            sel.parameters = sel.buildUponParameters()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .build()
+        }
+        prepareUrl(ch, url, isRecovery = true)
+        updateAvSyncOverlayUi()
+        if (isDvrVisible) {
+            updateQuickChipsUi()
+        }
+        if (showBanner) {
+            showBannerMessage(
+                message = "${getString(R.string.sub_sync_title)}: ${SubtitleSyncHelper.formatOffsetSeconds(clamped)}",
+                isError = false,
+                autoHideMs = 2_200L
+            )
+        }
+    }
+
     private fun updateAvSyncOverlayUi() {
         val ch = currentChannel
-        tvAvSyncChannel.text = ch?.name.orEmpty()
-        val ms = preferencesManager.getChannelAvSyncOffsetMs(ch?.url)
-        tvAvSyncValue.text = formatAvSyncMs(ms)
+        if (isSubtitleSyncMode) {
+            tvAvSyncChannel.text = activeCustomSubtitleLabel ?: ch?.name.orEmpty()
+            tvAvSyncValue.text = SubtitleSyncHelper.formatOffsetSeconds(activeSubtitleOffsetMs)
+        } else {
+            tvAvSyncChannel.text = ch?.name.orEmpty()
+            val ms = preferencesManager.getChannelAvSyncOffsetMs(ch?.url)
+            tvAvSyncValue.text = formatAvSyncMs(ms)
+        }
     }
 
     private fun formatAvSyncMs(ms: Int): String = if (ms > 0) "+$ms ms" else "$ms ms"
@@ -2935,6 +3296,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun enterAmbientMode() {
+        cancelIdleScreensaverTimer()
         cancelPendingZap()
         closeDrawer()
         hideRecentStrip()
@@ -3517,7 +3879,12 @@ class MainActivity : AppCompatActivity() {
             rawAllChannels = result.channels
             rebuildVisibleChannelsAndCategories()
             refreshActiveAndBrowsingLists(wasFocusInCategories, wasFocusOnRefresh)
-            loadEpgInBackground(result.epgUrls)
+            if (isManualRefresh || stage3Initialized) {
+                loadEpgInBackground(result.epgUrls)
+            } else {
+                // Stage 3 defers EPG parsing until after the first video frame renders
+                pendingDeferredEpgUrls = result.epgUrls
+            }
 
             if (isManualRefresh) {
                 currentChannel?.let { playing ->
@@ -3591,11 +3958,15 @@ class MainActivity : AppCompatActivity() {
         val list = visibleChannels.ifEmpty { rawAllChannels }
         if (list.isEmpty()) {
             setTopLoaderActive(false)
+            dismissFastSplashOverlay()
             markIntroContentReady()
             return
         }
+        val configuredStartupUrl = preferencesManager.getStartupChannelUrl()
         val lastUrl = preferencesManager.getLastChannelUrl()
-        val initialChannel = list.firstOrNull { it.url == lastUrl } ?: list.first()
+        val initialChannel = list.firstOrNull { !configuredStartupUrl.isNullOrBlank() && it.url == configuredStartupUrl }
+            ?: list.firstOrNull { it.url == lastUrl }
+            ?: list.first()
         drawerController.activeCategoryKey = DrawerController.KEY_ALL
         drawerController.currentPlaybackList = list
         playChannel(initialChannel, recordPrevious = false, showBanner = true)
@@ -3624,6 +3995,8 @@ class MainActivity : AppCompatActivity() {
 
         currentChannel = channel
         autoStallGuard.resetForChannel(channel.url)
+        if (::freezeWatchdog.isInitialized) freezeWatchdog.resetForChannel()
+        hasRenderedFrameForCurrentTune = false
         watchStatsManager.onPlaybackPausedOrStopped()
         failoverManager.resetForChannel(channel)
         stallReconnectAttempted = false
@@ -3631,8 +4004,10 @@ class MainActivity : AppCompatActivity() {
         isCastMode = false
         isCurrentPlaybackVod = vodResumeManager.isLikelyVodUrl(channel.url)
         archiveTitle = null
+        activeRawSubtitleFile = null
         activeCustomSubtitleFile = null
         activeCustomSubtitleLabel = null
+        activeSubtitleOffsetMs = 0
         pendingSubtitleResumePosMs = 0L
         currentResolutionBadge = null
         currentAudioBadge = null
@@ -3692,7 +4067,9 @@ class MainActivity : AppCompatActivity() {
         )
 
         val resolvedSub = vodQueueManager.resolveSubtitleFile(subtitleFileName)
+        activeRawSubtitleFile = resolvedSub
         activeCustomSubtitleFile = resolvedSub
+        activeSubtitleOffsetMs = 0
         activeCustomSubtitleLabel = if (resolvedSub != null) {
             subtitleDisplayName?.takeIf { it.isNotBlank() } ?: resolvedSub.name
         } else {
@@ -3702,6 +4079,8 @@ class MainActivity : AppCompatActivity() {
 
         currentChannel = tempChannel
         autoStallGuard.resetForChannel(null)
+        if (::freezeWatchdog.isInitialized) freezeWatchdog.resetForChannel()
+        hasRenderedFrameForCurrentTune = false
         watchStatsManager.onPlaybackPausedOrStopped()
         failoverManager.clear()
         stallReconnectAttempted = false
@@ -3745,7 +4124,9 @@ class MainActivity : AppCompatActivity() {
         val url = activeStreamUrl.ifEmpty { channel.url }
         if (url.isEmpty()) return
         val resumePos = exoPlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L
+        activeRawSubtitleFile = subFile
         activeCustomSubtitleFile = subFile
+        activeSubtitleOffsetMs = 0
         activeCustomSubtitleLabel = displayName
         pendingSubtitleResumePosMs = if (isCurrentPlaybackVod || isCastMode) resumePos else 0L
         trackSelector?.let { sel ->
@@ -3753,7 +4134,7 @@ class MainActivity : AppCompatActivity() {
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                 .build()
         }
-        prepareUrl(channel, url)
+        prepareUrl(channel, url, isRecovery = true)
         showBannerMessage(
             message = getString(R.string.msg_subtitle_attached, displayName),
             isError = false,
@@ -3781,14 +4162,18 @@ class MainActivity : AppCompatActivity() {
         cancelPendingZap()
         currentChannel = channel
         autoStallGuard.resetForChannel(null)
+        if (::freezeWatchdog.isInitialized) freezeWatchdog.resetForChannel()
+        hasRenderedFrameForCurrentTune = false
         watchStatsManager.onPlaybackPausedOrStopped()
         failoverManager.clear()
         isArchiveMode = true
         isCastMode = false
         isCurrentPlaybackVod = false
         archiveTitle = programTitle
+        activeRawSubtitleFile = null
         activeCustomSubtitleFile = null
         activeCustomSubtitleLabel = null
+        activeSubtitleOffsetMs = 0
         pendingSubtitleResumePosMs = 0L
         retryCount = 0
         isRetryPending = false
@@ -3809,17 +4194,17 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun prepareAndPlay(channel: Channel, urlIndex: Int) {
+    private fun prepareAndPlay(channel: Channel, urlIndex: Int, isRecovery: Boolean = false) {
         val urls = channel.allStreamUrls()
         if (urls.isEmpty()) {
             handlePlaybackFailure()
             return
         }
         val streamUrl = urls[urlIndex.coerceIn(0, urls.lastIndex)]
-        prepareUrl(channel, streamUrl)
+        prepareUrl(channel, streamUrl, isRecovery = isRecovery)
     }
 
-    private fun prepareUrl(channel: Channel, streamUrl: String) {
+    private fun prepareUrl(channel: Channel, streamUrl: String, isRecovery: Boolean = false) {
         val player = exoPlayer ?: return
         activeStreamUrl = streamUrl
         mainHandler.removeCallbacks(hideVodResumePillRunnable)
@@ -3835,23 +4220,19 @@ class MainActivity : AppCompatActivity() {
             vodResumeAppliedForUrl = null
         }
         cancelStallWatchdog()
+        mainHandler.removeCallbacks(sustainedStallCheckRunnable)
+        autoStallGuard.cancelActiveBuffering()
+        if (::freezeWatchdog.isInitialized) freezeWatchdog.resetCounterOnly()
         playbackStateSnapshot = "buffering"
-        setTopLoaderActive(true)
+        if (!isRecovery) {
+            setTopLoaderActive(true)
+        }
         updateKeepScreenOn(true)
 
         try {
-            val httpDataSourceFactory = DefaultHttpDataSource.Factory()
-                .setAllowCrossProtocolRedirects(true)
-                .setConnectTimeoutMs(HTTP_CONNECT_TIMEOUT_MS)
-                .setReadTimeoutMs(HTTP_READ_TIMEOUT_MS)
-                .apply {
-                    setUserAgent(
-                        channel.userAgent?.takeIf { it.isNotBlank() } ?: DEFAULT_USER_AGENT
-                    )
-                    if (!channel.referer.isNullOrBlank()) {
-                        setDefaultRequestProperties(mapOf("Referer" to channel.referer))
-                    }
-                }
+            val ua = channel.userAgent?.takeIf { it.isNotBlank() } ?: DEFAULT_USER_AGENT
+            val httpDataSourceFactory = playerConfigHelper.buildHttpDataSourceFactory(ua, channel.referer)
+            val loadErrorPolicy = DefaultLoadErrorHandlingPolicy(4)
 
             val uri = Uri.parse(streamUrl)
             val pathLower = uri.path?.lowercase(Locale.ROOT).orEmpty()
@@ -3861,13 +4242,7 @@ class MainActivity : AppCompatActivity() {
             val mediaItemBuilder = MediaItem.Builder().setUri(uri)
             if (isHls && !isArchiveMode && !isCastMode) {
                 mediaItemBuilder.setLiveConfiguration(
-                    MediaItem.LiveConfiguration.Builder()
-                        .setTargetOffsetMs(4_500L)
-                        .setMinOffsetMs(2_000L)
-                        .setMaxOffsetMs(12_000L)
-                        .setMinPlaybackSpeed(0.97f)
-                        .setMaxPlaybackSpeed(1.04f)
-                        .build()
+                    playerConfigHelper.buildLiveConfiguration(preferencesManager.getBufferMode())
                 )
             }
             val customSubFile = activeCustomSubtitleFile?.takeIf { it.exists() && it.isFile }
@@ -3885,13 +4260,16 @@ class MainActivity : AppCompatActivity() {
             val mediaSource = if (customSubFile != null) {
                 val mixedDataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
                 DefaultMediaSourceFactory(mixedDataSourceFactory)
+                    .setLoadErrorHandlingPolicy(loadErrorPolicy)
                     .createMediaSource(mediaItem)
             } else if (isHls) {
                 HlsMediaSource.Factory(httpDataSourceFactory)
-                    .setAllowChunklessPreparation(true)
+                    .setAllowChunklessPreparation(false)
+                    .setLoadErrorHandlingPolicy(loadErrorPolicy)
                     .createMediaSource(mediaItem)
             } else {
                 DefaultMediaSourceFactory(httpDataSourceFactory)
+                    .setLoadErrorHandlingPolicy(loadErrorPolicy)
                     .createMediaSource(mediaItem)
             }
 
@@ -3972,10 +4350,24 @@ class MainActivity : AppCompatActivity() {
 
         val baseChannel = pendingZapChannel ?: currentChannel
         val currentIdx = list.indexOfFirst { it.url == baseChannel?.url }
-        val nextIdx = if (currentIdx < 0) {
+        val step = if (delta >= 0) 1 else -1
+        val skipOffline = preferencesManager.isSkipOfflineZappingEnabled() && healthStatusManager.hasLoaded()
+
+        var nextIdx = if (currentIdx < 0) {
             0
         } else {
             (currentIdx + delta + list.size) % list.size
+        }
+        if (skipOffline && list.size > 1) {
+            val fallbackIdx = nextIdx
+            var probed = 0
+            while (probed < list.size && healthStatusManager.isChannelOffline(list[nextIdx])) {
+                nextIdx = (nextIdx + step + list.size) % list.size
+                probed++
+            }
+            if (probed >= list.size) {
+                nextIdx = fallbackIdx
+            }
         }
         val target = list[nextIdx]
 
@@ -3985,7 +4377,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // Instant Zapping Debounce (450ms): update floating OSD immediately, debounce ExoPlayer load
+        // Smart Zapping Debounce (350ms): update floating OSD immediately, debounce ExoPlayer load
         pendingZapChannel = target
         showChannelPreviewBanner(target)
 
@@ -4516,7 +4908,9 @@ class MainActivity : AppCompatActivity() {
             getAccentColor = { currentAccentColor },
             getSurfaceThemeId = { preferencesManager.getSurfaceThemeId() },
             isLargeText = { preferencesManager.isLargeTextEnabled() },
-            buildOptionsForCategory = { categoryId -> buildSettingsHubOptions(categoryId) }
+            buildOptionsForCategory = { categoryId -> buildSettingsHubOptions(categoryId) },
+            systemCategoryId = SettingsHubController.CAT_SYSTEM,
+            getSystemHealthSummary = { buildSystemHealthSnapshot() }
         )
         settingsHubController = hub
         hub.show(initialCategoryIndex = initialCategoryIndex)
@@ -4592,6 +4986,12 @@ class MainActivity : AppCompatActivity() {
                         iconRes = R.drawable.ic_warm,
                         value = warmFilterLabel(preferencesManager.getWarmFilterMode()),
                         onClick = { openWarmFilterDialog() }
+                    ),
+                    SettingsHubController.SettingsOption(
+                        title = getString(R.string.settings_idle_screensaver),
+                        iconRes = R.drawable.ic_clock,
+                        value = idleScreensaverShortLabel(preferencesManager.getIdleScreensaverMinutes()),
+                        onClick = { openIdleScreensaverDialog() }
                     )
                 )
             }
@@ -4637,6 +5037,28 @@ class MainActivity : AppCompatActivity() {
                         iconRes = R.drawable.ic_music,
                         dismissHubOnClick = true,
                         onClick = { enterAmbientMode() }
+                    ),
+                    SettingsHubController.SettingsOption(
+                        title = getString(R.string.settings_startup_chime),
+                        iconRes = R.drawable.ic_volume,
+                        toggleState = preferencesManager.isStartupChimeEnabled(),
+                        onClick = {
+                            val next = !preferencesManager.isStartupChimeEnabled()
+                            preferencesManager.setStartupChimeEnabled(next)
+                            if (next) uiSoundEngine.playStartupChime()
+                            settingsHubController?.refreshLive()
+                        }
+                    ),
+                    SettingsHubController.SettingsOption(
+                        title = getString(R.string.settings_ui_sounds),
+                        iconRes = R.drawable.ic_volume,
+                        toggleState = preferencesManager.isUiSoundsEnabled(),
+                        onClick = {
+                            val next = !preferencesManager.isUiSoundsEnabled()
+                            preferencesManager.setUiSoundsEnabled(next)
+                            if (next) uiSoundEngine.playSelect()
+                            settingsHubController?.refreshLive()
+                        }
                     )
                 )
             }
@@ -4685,6 +5107,28 @@ class MainActivity : AppCompatActivity() {
                             }
                             settingsHubController?.refreshLive()
                         }
+                    ),
+                    SettingsHubController.SettingsOption(
+                        title = getString(R.string.settings_skip_offline_zapping),
+                        iconRes = R.drawable.ic_forward,
+                        toggleState = preferencesManager.isSkipOfflineZappingEnabled(),
+                        onClick = {
+                            val next = !preferencesManager.isSkipOfflineZappingEnabled()
+                            preferencesManager.setSkipOfflineZappingEnabled(next)
+                            settingsHubController?.refreshLive()
+                        }
+                    ),
+                    SettingsHubController.SettingsOption(
+                        title = getString(R.string.settings_startup_channel),
+                        iconRes = R.drawable.ic_tv,
+                        value = startupChannelShortLabel(),
+                        onClick = { openStartupChannelDialog() }
+                    ),
+                    SettingsHubController.SettingsOption(
+                        title = getString(R.string.settings_hidden_manager),
+                        iconRes = R.drawable.ic_eye_off,
+                        value = hiddenItemsCountLabel(),
+                        onClick = { openHiddenManagerDialog() }
                     ),
                     SettingsHubController.SettingsOption(
                         title = getString(R.string.settings_playlists_xtream),
@@ -4760,6 +5204,221 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+    }
+
+    private fun buildSystemHealthSnapshot(): SettingsHubController.SystemHealthSnapshot {
+        val rt = Runtime.getRuntime()
+        val usedMb = ((rt.totalMemory() - rt.freeMemory()) / (1024L * 1024L)).coerceAtLeast(1L).toInt()
+        val epgCount = epgManager.getLoadedChannelCount()
+        val remoteText = if (preferencesManager.isWebRemoteEnabled()) {
+            val host = if (mdnsAdvertiser?.isActive() == true) {
+                "${MdnsAdvertiser.LOCAL_HOSTNAME}:${WebRemoteServer.DEFAULT_PORT}"
+            } else {
+                WebRemoteServer.getLocalIpAddress()?.let { "$it:${WebRemoteServer.DEFAULT_PORT}" }
+                    ?: getString(R.string.state_on)
+            }
+            getString(R.string.health_remote_on, host)
+        } else {
+            getString(R.string.health_remote_off)
+        }
+        val crashText = if (CrashGuard.getLastCrash(this) == null) {
+            getString(R.string.health_crash_ok)
+        } else {
+            getString(R.string.health_crash_logged)
+        }
+        return SettingsHubController.SystemHealthSnapshot(
+            ramText = getString(R.string.health_ram_label, usedMb),
+            epgText = getString(R.string.health_epg_label, epgCount),
+            remoteText = remoteText,
+            crashText = crashText
+        )
+    }
+
+    private fun idleScreensaverShortLabel(minutes: Int): String = when (minutes) {
+        PreferencesManager.SCREENSAVER_OFF -> getString(R.string.screensaver_off)
+        PreferencesManager.SCREENSAVER_5M -> getString(R.string.screensaver_5m)
+        PreferencesManager.SCREENSAVER_15M -> getString(R.string.screensaver_15m)
+        else -> getString(R.string.screensaver_10m_short)
+    }
+
+    private fun openIdleScreensaverDialog() {
+        val current = preferencesManager.getIdleScreensaverMinutes()
+        val choices = listOf(
+            PreferencesManager.SCREENSAVER_OFF to getString(R.string.screensaver_off),
+            PreferencesManager.SCREENSAVER_5M to getString(R.string.screensaver_5m),
+            PreferencesManager.SCREENSAVER_10M to getString(R.string.screensaver_10m),
+            PreferencesManager.SCREENSAVER_15M to getString(R.string.screensaver_15m)
+        )
+        val initialIdx = choices.indexOfFirst { it.first == current }.coerceAtLeast(0)
+        MenuDialogs.showListMenu(
+            activity = this,
+            title = getString(R.string.settings_idle_screensaver),
+            titleIconRes = R.drawable.ic_clock,
+            accentColor = currentAccentColor,
+            options = choices.map { (mins, label) ->
+                MenuDialogs.MenuOption(
+                    title = label,
+                    iconRes = if (mins == current) R.drawable.ic_check else 0,
+                    isSelected = mins == current,
+                    onClick = {
+                        preferencesManager.setIdleScreensaverMinutes(mins)
+                        if (mins <= 0) cancelIdleScreensaverTimer() else scheduleIdleScreensaverIfPaused()
+                        settingsHubController?.refreshLive()
+                    }
+                )
+            },
+            initialFocusIndex = initialIdx
+        )
+    }
+
+    private fun startupChannelShortLabel(): String {
+        val url = preferencesManager.getStartupChannelUrl() ?: return getString(R.string.startup_channel_last_short)
+        val match = rawAllChannels.firstOrNull { it.url == url }
+        return match?.name?.take(18) ?: getString(R.string.startup_channel_last_short)
+    }
+
+    private fun openStartupChannelDialog() {
+        val currentUrl = preferencesManager.getStartupChannelUrl()
+        val favSet = preferencesManager.getFavoriteUrls()
+        val ordered = visibleChannels.ifEmpty { rawAllChannels }
+        val sortedForPicker = ordered.sortedWith(
+            compareByDescending<Channel> { favSet.contains(it.url) }
+        )
+        val options = ArrayList<MenuDialogs.MenuOption>(sortedForPicker.size + 1)
+        options.add(
+            MenuDialogs.MenuOption(
+                title = getString(R.string.startup_channel_last),
+                iconRes = if (currentUrl == null) R.drawable.ic_check else 0,
+                isSelected = currentUrl == null,
+                onClick = {
+                    preferencesManager.setStartupChannelUrl(null)
+                    settingsHubController?.refreshLive()
+                }
+            )
+        )
+        var initialIdx = 0
+        for ((i, ch) in sortedForPicker.withIndex()) {
+            val selected = ch.url == currentUrl
+            if (selected) initialIdx = i + 1
+            val badge = if (favSet.contains(ch.url)) getString(R.string.category_favorites) else ch.category
+            options.add(
+                MenuDialogs.MenuOption(
+                    title = ch.name,
+                    iconRes = if (selected) R.drawable.ic_check else 0,
+                    value = badge,
+                    isSelected = selected,
+                    onClick = {
+                        preferencesManager.setStartupChannelUrl(ch.url)
+                        settingsHubController?.refreshLive()
+                    }
+                )
+            )
+        }
+        MenuDialogs.showListMenu(
+            activity = this,
+            title = getString(R.string.settings_startup_channel),
+            titleIconRes = R.drawable.ic_tv,
+            accentColor = currentAccentColor,
+            options = options,
+            initialFocusIndex = initialIdx
+        )
+    }
+
+    private fun hiddenItemsCountLabel(): String {
+        val count = preferencesManager.getHiddenChannelUrls().size + preferencesManager.getHiddenCategories().size
+        return count.toString()
+    }
+
+    private fun openHiddenManagerDialog() {
+        val hiddenCats = preferencesManager.getHiddenCategories().sorted()
+        val hiddenUrls = preferencesManager.getHiddenChannelUrls()
+        val channelByUrl = rawAllChannels.associateBy { it.url }
+
+        if (hiddenCats.isEmpty() && hiddenUrls.isEmpty()) {
+            MenuDialogs.showListMenu(
+                activity = this,
+                title = getString(R.string.settings_hidden_manager),
+                titleIconRes = R.drawable.ic_eye_off,
+                accentColor = currentAccentColor,
+                options = listOf(
+                    MenuDialogs.MenuOption(
+                        title = getString(R.string.hidden_manager_empty),
+                        iconRes = R.drawable.ic_check,
+                        onClick = {}
+                    )
+                )
+            )
+            return
+        }
+
+        val options = ArrayList<MenuDialogs.MenuOption>()
+        options.add(
+            MenuDialogs.MenuOption(
+                title = getString(R.string.hidden_manager_restore_all),
+                iconRes = R.drawable.ic_refresh,
+                onClick = {
+                    preferencesManager.restoreAllHidden()
+                    rebuildVisibleChannelsAndCategories()
+                    refreshActiveAndBrowsingLists()
+                    settingsHubController?.refreshLive()
+                    showBannerMessage(
+                        message = getString(R.string.hidden_manager_restored_all),
+                        isError = false,
+                        autoHideMs = 2_500L
+                    )
+                }
+            )
+        )
+        for (cat in hiddenCats) {
+            options.add(
+                MenuDialogs.MenuOption(
+                    title = getString(R.string.hidden_manager_category_prefix, cat),
+                    iconRes = R.drawable.ic_eye_off,
+                    onClick = {
+                        preferencesManager.setCategoryHidden(cat, false)
+                        rebuildVisibleChannelsAndCategories()
+                        refreshActiveAndBrowsingLists()
+                        settingsHubController?.refreshLive()
+                        showBannerMessage(
+                            message = getString(R.string.hidden_manager_restored_one, cat),
+                            isError = false,
+                            autoHideMs = 2_200L
+                        )
+                        openHiddenManagerDialog()
+                    }
+                )
+            )
+        }
+        for (url in hiddenUrls) {
+            val ch = channelByUrl[url]
+            val title = ch?.name ?: url.substringAfterLast('/').take(32).ifEmpty { url.take(32) }
+            options.add(
+                MenuDialogs.MenuOption(
+                    title = title,
+                    iconRes = R.drawable.ic_tv,
+                    value = ch?.category,
+                    onClick = {
+                        preferencesManager.setChannelHidden(url, false)
+                        rebuildVisibleChannelsAndCategories()
+                        refreshActiveAndBrowsingLists()
+                        settingsHubController?.refreshLive()
+                        showBannerMessage(
+                            message = getString(R.string.hidden_manager_restored_one, title),
+                            isError = false,
+                            autoHideMs = 2_200L
+                        )
+                        openHiddenManagerDialog()
+                    }
+                )
+            )
+        }
+        MenuDialogs.showListMenu(
+            activity = this,
+            title = getString(R.string.settings_hidden_manager),
+            titleIconRes = R.drawable.ic_eye_off,
+            accentColor = currentAccentColor,
+            options = options
+        )
     }
 
     private fun openQualityAndAudioDialog() {
@@ -6403,10 +7062,30 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            cancelIdleScreensaverTimer()
+            if (event.repeatCount == 0 && ::uiSoundEngine.isInitialized) {
+                val hasActiveOverlay = isDrawerOpen || isDvrVisible ||
+                    isRecentStripVisible || isTimeshiftVisible || isAvSyncVisible
+                if (hasActiveOverlay) {
+                    when (event.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_CENTER,
+                        KeyEvent.KEYCODE_ENTER,
+                        KeyEvent.KEYCODE_NUMPAD_ENTER -> uiSoundEngine.playSelect()
+                        KeyEvent.KEYCODE_BACK -> uiSoundEngine.playBack()
+                    }
+                }
+            }
+        }
         if (::keyInputHandler.isInitialized && keyInputHandler.dispatchKeyEvent(event)) {
+            scheduleIdleScreensaverIfPaused()
             return true
         }
-        return super.dispatchKeyEvent(event)
+        val handled = super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_UP) {
+            scheduleIdleScreensaverIfPaused()
+        }
+        return handled
     }
 
     private fun handleBackAction() {
@@ -6492,10 +7171,9 @@ class MainActivity : AppCompatActivity() {
         bannerChannelHeader.visibility = View.VISIBLE
         bannerMetaRow.visibility = View.VISIBLE
         tvBannerNumber.text = if (number > 0) number.toString() else "C"
-        logoLoader.load(channel.logo, ivBannerLogo, tvBannerNumber)
+        logoLoader.load(channel.logo, ivBannerLogo, tvBannerNumber, channel.name, currentAccentColor)
 
-        val hasLogo = !channel.logo.isNullOrBlank()
-        if (number > 0 && hasLogo) {
+        if (number > 0) {
             tvBannerNumberPill.text = "#$number"
             tvBannerNumberPill.visibility = View.VISIBLE
         } else {
@@ -6646,22 +7324,23 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PLAYLIST_URL =
             "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/channels.json"
-        private const val DEFAULT_USER_AGENT = "CurlyPlay/3.1 (Android TV; ExoPlayer)"
+        private const val DEFAULT_USER_AGENT = "CurlyPlay/3.2 (Android TV; ExoPlayer)"
         private const val REQ_WRITE_EXTERNAL_STORAGE = 2001
-
-        private const val HTTP_CONNECT_TIMEOUT_MS = 6_000
-        private const val HTTP_READ_TIMEOUT_MS = 8_000
 
         private const val MAX_RETRIES = 3
         private const val RETRY_DELAY_MS = 3_000L
-        private const val STALL_WATCHDOG_MS = 10_000L
-        private const val FAST_SPLASH_MAX_MS = 450L
+        private const val STALL_WATCHDOG_MS = 12_500L
+        private const val FAST_SPLASH_MAX_MS = 4_500L
+        private const val SPLASH_CROSSFADE_MS = 260L
+        private const val TOP_LOADER_DEBOUNCE_MS = 750L
+        private const val STAGE3_POST_FRAME_DELAY_MS = 1_200L
+        private const val STAGE3_FALLBACK_DELAY_MS = 3_500L
         private const val INTRO_HARD_CAP_MS = 3_800L
         private const val SWITCH_VEIL_ALPHA = 0.88f
         private const val SWITCH_VEIL_FADE_IN_MS = 120L
         private const val SWITCH_VEIL_FADE_OUT_MS = 180L
         private const val SWITCH_VEIL_FALLBACK_MS = 1_500L
-        private const val ZAP_DEBOUNCE_MS = 450L
+        private const val ZAP_DEBOUNCE_MS = 350L
         private const val DVR_HIDE_DELAY_MS = 5_000L
         private const val RECENT_STRIP_HIDE_DELAY_MS = 5_000L
         private const val TIMESHIFT_HIDE_DELAY_MS = 3_500L

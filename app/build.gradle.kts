@@ -11,8 +11,8 @@ android {
         applicationId = "com.mytv.hyundai"
         minSdk = 24
         targetSdk = 34
-        versionCode = 18
-        versionName = "3.1.1"
+        versionCode = 19
+        versionName = "3.2.0"
     }
 
     val releaseKeystorePath = System.getenv("KEYSTORE_FILE")

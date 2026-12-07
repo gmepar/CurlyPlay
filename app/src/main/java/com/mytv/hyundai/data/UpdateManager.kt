@@ -61,7 +61,7 @@ class UpdateManager(private val context: Context) {
                 useCaches = false
                 instanceFollowRedirects = true
                 setRequestProperty("Cache-Control", "no-cache")
-                setRequestProperty("User-Agent", "CurlyPlay/2.5.2 (Android TV)")
+                setRequestProperty("User-Agent", "CurlyPlay/3.2 (Android TV)")
             }
             if (connection.responseCode !in 200..299) return null
 
@@ -388,7 +388,7 @@ class UpdateManager(private val context: Context) {
         private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
         private const val MIN_APK_BYTES = 1024L
         private const val MAX_APK_BYTES = 64L * 1024L * 1024L
-        private const val MAX_MANIFEST_CHARS = 32 * 1024
+        private const val MAX_MANIFEST_CHARS = 64 * 1024
         private const val CONNECT_TIMEOUT_MS = 6_000
         private const val READ_TIMEOUT_MS = 8_000
         private const val DOWNLOAD_READ_TIMEOUT_MS = 30_000

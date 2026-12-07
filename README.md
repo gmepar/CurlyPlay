@@ -1,4 +1,4 @@
-# CurlyPlay (`com.mytv.hyundai`) — v3.1.1
+# CurlyPlay (`com.mytv.hyundai`) — v3.2.0
 
 Lightweight, secure, minimalist Android TV IPTV & Radio player built strictly in Kotlin + XML Views and tuned for low-RAM (1–1.5 GB) 4K TVs such as the **Hyundai 50HY8800SMUHD** running AOSP Android 9.0.
 
@@ -17,6 +17,17 @@ Configure these 4 secrets in **Repository Settings → Secrets and variables →
 - `KEYSTORE_PASSWORD`
 - `KEY_ALIAS`
 - `KEY_PASSWORD`
+
+## Highlights in v3.2.0 (Zero-Stutter Playback Engine, Dead/Stub Channel Purge, Animated Splash + Chime, Security Audit & 1 GB RAM Optimization)
+- **Critical Fix #1 — Zero-Stutter IPTV Playback Engine (`PlayerConfigHelper`, `AvSyncAudioProcessor`, `FailoverManager`, `AutoStallGuard`, `MainActivity`)**:
+  - Locked live HLS playback speed (`minPlaybackSpeed = 1.0f`, `maxPlaybackSpeed = 1.0f`, `targetOffsetMs = 6s–8s`) to stop constant live-edge speed-chasing buffer starvation.
+  - Re-tuned all 3 `DefaultLoadControl` profiles with `prioritizeTimeOverSizeThresholds(true)` (`Balanced`: `15s–35s`, `2.5s` playback, `4.5s` after-rebuffer; `Fast Start`: `10s–24s`, `1.5s/3.0s`; `Max Stability`: `25s–50s`, `4.0s/6.5s`), resilient `DefaultHttpDataSource` (`10s/15s` timeouts, cross-protocol & 302 redirects), and `HlsMediaSource.Factory` (`allowChunklessPreparation(false)` + `DefaultLoadErrorHandlingPolicy(4)`).
+  - Pure zero-overhead audio bypass (`AvSyncAudioProcessor.onConfigure` returns `AudioFormat.NOT_SET` at `0ms`, `NightAudioController` never instantiates `DynamicsProcessing` when OFF).
+  - Eliminated black-screen reload loops & flashing white bar (`vSwitchFadeVeil` ONLY on explicit channel switches, `750ms` `TopSlimLoaderView` debounce during active playback, `FailoverManager` 12s threshold only on distinct `backupUrl`, `AutoStallGuard` counting only `> 2s` sustained stalls with 3-in-120s in-place 720p cap).
+- **Critical Fix #2 — Purged 24 Dead & Static-Ad ("Заглушка") Russian Channels (`channels.json` + `scripts/health_check.py`)**: Permanently removed 24 Russian channels redirecting to `cinerama.uz/blocked/index.m3u8` or frozen static loops, rescued 3 channels via verified live backups (`viju TV1000 Русское`, `Bollywood HD`, `Мир`), and upgraded `scripts/health_check.py` with automatic 2-sample static-ad/stub loop detection.
+- **Instant Zero-Black-Screen Animated Splash, Startup Chime & 3-Stage Async Startup (`bg_launch_splash.xml`, `Theme.CurlyPlay.Splash`, `UiSoundEngine`)**: Pixel-aligned launch theme handing off to an animated accent-ring splash visible until `onRenderedFirstFrame()` (`4.5s` safety cap), pure-Kotlin `< 100 KB` PCM synthesizer for startup chime & subtle TV navigation sounds, and 3-stage async cold start deferring EPG/WebRemote/mDNS/updater until `1.2s` post-frame.
+- **Security Hardening & Deep 1 GB RAM Optimization (`SecureCredentialStore`, `WebRemoteServer`, `CrashGuard`, `EpgManager`, `LogoLoader`)**: Android Keystore `AES/GCM/NoPadding` encryption for Xtream passwords (with legacy plaintext auto-migration), `CrashGuard` credential redaction, `WebRemoteServer` 8s socket timeout + bounded 8-socket pool + 16 KB header cap + `CSP`/`Referrer-Policy` headers, strict network byte caps, XXE/DOCTYPE blocking, `128x128px` two-pass `BitmapFactory` decoding, `setHasFixedSize(true)` + `setItemViewCacheSize(8)`, and release `Log.v/d/i` stripping.
+- **9 Practical Features**: `FreezeWatchdog` (silent 10s frozen-frame recovery), Smart Zapping (`350ms` debounce + skip offline channels), Hidden Channels & Categories Manager, Configurable Startup Channel, Idle Pause Screensaver (`5 / 10 / 15 წთ`), Contextual VOD `.srt` Subtitle Sync Offset (`±0.5 წმ`, TV + Phone `POST /api/subtitle/offset`), Subtle UI Sounds, Smart `MonogramDrawable` fallback badges, and a compact System Health mini-card inside Settings → `სისტემა`.
 
 ## Highlights in v3.1.1 (TV UX & Visual Polish Hotfix)
 - **Zero-Overflow Bounded TV Focus Borders (`TvFocusAnimator`, `AccentTheme`, All Lists & Dialogs)**: Removed outward `1.015f`/`1.02f` scale & `translationZ` overshoot across every `RecyclerView` row and dialog chip, replaced with crisp strictly-inset `2dp` accent focus borders + translucent accent tint + `ViewOutlineProvider.BACKGROUND` / `clipToOutline = true` on floating panes and uniform `8dp`/`6dp` `RecyclerView` breathing padding across all menus, channels, settings, EPG, Search, On Now, and Recent Strip.

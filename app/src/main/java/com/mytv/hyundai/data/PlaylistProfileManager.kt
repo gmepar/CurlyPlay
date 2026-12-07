@@ -30,6 +30,7 @@ class PlaylistProfileManager(
         return try {
             val arr = JSONArray(raw)
             val result = ArrayList<PlaylistProfile>(arr.length().coerceAtMost(MAX_PROFILES))
+            var needsEncryptionMigration = false
             for (i in 0 until arr.length().coerceAtMost(MAX_PROFILES)) {
                 val obj = arr.optJSONObject(i) ?: continue
                 val id = obj.optString("id", "").trim()
@@ -38,6 +39,15 @@ class PlaylistProfileManager(
                 val url = obj.optString("url", "").trim()
                 if (id.isEmpty() || name.isEmpty() || url.isEmpty()) continue
                 if (type != TYPE_M3U && type != TYPE_XTREAM) continue
+                val storedPass = obj.optString("password", "").trim()
+                val decodedPass = if (type == TYPE_XTREAM && storedPass.isNotEmpty()) {
+                    if (!SecureCredentialStore.isProtected(storedPass)) {
+                        needsEncryptionMigration = true
+                    }
+                    SecureCredentialStore.decrypt(storedPass)
+                } else {
+                    ""
+                }
                 result.add(
                     PlaylistProfile(
                         id = id,
@@ -45,10 +55,13 @@ class PlaylistProfileManager(
                         type = type,
                         url = url,
                         username = obj.optString("username", "").trim(),
-                        password = obj.optString("password", "").trim(),
+                        password = decodedPass,
                         enabled = obj.optBoolean("enabled", true)
                     )
                 )
+            }
+            if (needsEncryptionMigration) {
+                saveProfiles(result)
             }
             result
         } catch (_: Exception) {
@@ -170,7 +183,7 @@ class PlaylistProfileManager(
                 .put("enabled", p.enabled)
             if (p.type == TYPE_XTREAM) {
                 obj.put("username", p.username)
-                obj.put("password", p.password)
+                obj.put("password", SecureCredentialStore.encrypt(p.password))
             }
             arr.put(obj)
         }

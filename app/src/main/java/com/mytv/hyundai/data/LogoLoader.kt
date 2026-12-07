@@ -8,6 +8,8 @@ import android.os.Looper
 import android.util.LruCache
 import android.view.View
 import android.widget.ImageView
+import com.mytv.hyundai.remote.WebRemoteServer
+import com.mytv.hyundai.ui.MonogramDrawable
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -41,14 +43,18 @@ class LogoLoader(context: Context) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
     }
 
-    fun load(url: String?, imageView: ImageView, fallbackView: View) {
+    fun load(
+        url: String?,
+        imageView: ImageView,
+        fallbackView: View,
+        channelName: String? = null,
+        accentColor: Int = 0xFFFFFFFF.toInt()
+    ) {
         val trimmed = url?.trim()
         imageView.tag = trimmed
 
-        if (trimmed.isNullOrEmpty()) {
-            imageView.setImageDrawable(null)
-            imageView.visibility = View.GONE
-            fallbackView.visibility = View.VISIBLE
+        if (trimmed.isNullOrEmpty() || !WebRemoteServer.isSafeExternalStreamUrl(trimmed)) {
+            applyFallback(imageView, fallbackView, channelName, accentColor)
             return
         }
 
@@ -60,9 +66,7 @@ class LogoLoader(context: Context) {
             return
         }
 
-        imageView.setImageDrawable(null)
-        imageView.visibility = View.GONE
-        fallbackView.visibility = View.VISIBLE
+        applyFallback(imageView, fallbackView, channelName, accentColor)
 
         if (executor.isShutdown) return
         try {
@@ -84,6 +88,23 @@ class LogoLoader(context: Context) {
             }
         } catch (_: Throwable) {
             // Never throw RejectedExecutionException or OOM on rapid list scroll / teardown
+        }
+    }
+
+    private fun applyFallback(
+        imageView: ImageView,
+        fallbackView: View,
+        channelName: String?,
+        accentColor: Int
+    ) {
+        if (!channelName.isNullOrBlank()) {
+            imageView.setImageDrawable(MonogramDrawable(channelName, accentColor))
+            imageView.visibility = View.VISIBLE
+            fallbackView.visibility = View.GONE
+        } else {
+            imageView.setImageDrawable(null)
+            imageView.visibility = View.GONE
+            fallbackView.visibility = View.VISIBLE
         }
     }
 
@@ -134,7 +155,7 @@ class LogoLoader(context: Context) {
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "CurlyPlay/2.5 (Android TV)")
+                setRequestProperty("User-Agent", "CurlyPlay/3.2 (Android TV)")
             }
             if (connection.responseCode !in 200..299) return null
 
@@ -222,7 +243,7 @@ class LogoLoader(context: Context) {
         private const val MAX_MEMORY_BYTES = 3 * 1024 * 1024
         private const val MAX_QUEUED_REQUESTS = 24
         private const val MAX_DOWNLOAD_BYTES = 512 * 1024
-        private const val MAX_LOGO_PX = 64
+        private const val MAX_LOGO_PX = 128
         private const val CONNECT_TIMEOUT_MS = 5_000
         private const val READ_TIMEOUT_MS = 6_000
     }

@@ -48,6 +48,9 @@ class NightAudioController {
     }
 
     fun release() {
+        if (dynamicsProcessing == null && fallbackEnhancer == null && attachedSessionId == C.AUDIO_SESSION_ID_UNSET) {
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             releaseDynamicsProcessingApi28()
         }

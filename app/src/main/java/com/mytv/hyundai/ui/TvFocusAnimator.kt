@@ -17,6 +17,10 @@ object TvFocusAnimator {
     private const val PILL_OUT_MS = 280L
     private const val DIALOG_IN_MS = 170L
 
+    var onFocusTick: (() -> Unit)? = null
+    var onSelectSound: (() -> Unit)? = null
+    var onBackSound: (() -> Unit)? = null
+
     fun applyFocusScale(view: View, hasFocus: Boolean, scale: Float = 1.0f) {
         view.animate().setListener(null).cancel()
         view.scaleX = 1.0f
@@ -32,6 +36,9 @@ object TvFocusAnimator {
     ) {
         view.setOnFocusChangeListener { v, hasFocus ->
             applyFocusScale(v, hasFocus, 1.0f)
+            if (hasFocus) {
+                onFocusTick?.invoke()
+            }
             onFocusChanged?.invoke(hasFocus)
         }
     }

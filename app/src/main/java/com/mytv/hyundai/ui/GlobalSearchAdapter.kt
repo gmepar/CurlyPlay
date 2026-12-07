@@ -191,7 +191,7 @@ class GlobalSearchAdapter(
                     if (largeText) R.dimen.text_channel_epg_lg else R.dimen.text_channel_epg_std
                 )
             )
-            logoLoader.load(ch.logo, ivLogo, tvNumber)
+            logoLoader.load(ch.logo, ivLogo, tvNumber, ch.name, accentColor)
 
             val isPlaying = ch.url == playingUrl
             itemView.isSelected = isPlaying
@@ -259,7 +259,7 @@ class GlobalSearchAdapter(
             val ch = row.channel
             val prog = row.program
             tvFallback.text = ch.name.take(2).uppercase(Locale.getDefault())
-            logoLoader.load(ch.logo, ivLogo, tvFallback)
+            logoLoader.load(ch.logo, ivLogo, tvFallback, ch.name, accentColor)
 
             tvTitle.text = prog.title
             tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (largeText) 16.5f else 15f)

@@ -16,6 +16,16 @@ object CrashGuard {
     private const val KEY_LAST_CRASH = "last_crash_report"
     private const val MAX_STACK_LINES = 30
     private const val MAX_REPORT_CHARS = 4096
+    private val SENSITIVE_QUERY_REGEX = Regex("""(?i)(password|passwd|pass|token|pin|auth)=([^&\s'"]+)""")
+    private val SENSITIVE_HEADER_REGEX = Regex("""(?i)(Authorization|X-Auth-Token)\s*:\s*([^\r\n]+)""")
+    private val XTREAM_CRED_PATH_REGEX = Regex("""(?i)(/(?:live|movie|series)/)([^/\s]+)/([^/\s]+)(/)""")
+
+    fun sanitizeReport(raw: String): String {
+        var cleaned = SENSITIVE_QUERY_REGEX.replace(raw, "$1=[REDACTED]")
+        cleaned = SENSITIVE_HEADER_REGEX.replace(cleaned, "$1: [REDACTED]")
+        cleaned = XTREAM_CRED_PATH_REGEX.replace(cleaned, "$1[REDACTED]/[REDACTED]$4")
+        return cleaned
+    }
 
     private val installed = AtomicBoolean(false)
 
@@ -46,7 +56,7 @@ object CrashGuard {
 
         val sw = StringWriter()
         throwable.printStackTrace(PrintWriter(sw))
-        val lines = sw.toString().lineSequence().take(MAX_STACK_LINES).joinToString("\n")
+        val lines = sanitizeReport(sw.toString().lineSequence().take(MAX_STACK_LINES).joinToString("\n"))
 
         val report = buildString {
             append("Timestamp (UTC): ").append(ts).append('\n')

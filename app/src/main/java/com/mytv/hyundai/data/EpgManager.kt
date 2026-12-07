@@ -3,6 +3,7 @@ package com.mytv.hyundai.data
 import android.util.Xml
 import com.mytv.hyundai.model.Channel
 import com.mytv.hyundai.model.EpgProgram
+import com.mytv.hyundai.remote.WebRemoteServer
 import org.xmlpull.v1.XmlPullParser
 import java.io.BufferedInputStream
 import java.io.FilterInputStream
@@ -20,7 +21,9 @@ class EpgManager {
     @Volatile
     private var programsByChannelLower: Map<String, List<EpgProgram>> = emptyMap()
 
-    fun loadEpg(epgUrls: List<String>, allowedEpgIds: Set<String>, maxPastHours: Int = 1) {
+    fun getLoadedChannelCount(): Int = programsByChannelLower.size
+
+    fun loadEpg(epgUrls: List<String>, allowedEpgIds: Set<String>, maxPastHours: Int = 2) {
         if (epgUrls.isEmpty() || allowedEpgIds.isEmpty()) {
             programsByChannelLower = emptyMap()
             return
@@ -38,14 +41,14 @@ class EpgManager {
         if (allowedLower.isEmpty()) return
 
         val nowMs = System.currentTimeMillis()
-        val pastHours = maxPastHours.coerceIn(1, 72)
+        val pastHours = maxPastHours.coerceIn(2, 72)
         val windowStartMs = nowMs - pastHours * ONE_HOUR_MS
-        val windowEndMs = nowMs + FORTY_EIGHT_HOURS_MS
+        val windowEndMs = nowMs + FIFTY_HOURS_MS
 
         val collected = HashMap<String, MutableList<EpgProgram>>()
 
         for (epgUrl in epgUrls) {
-            if (epgUrl.isBlank()) continue
+            if (epgUrl.isBlank() || !WebRemoteServer.isSafeExternalStreamUrl(epgUrl)) continue
             try {
                 fetchAndStreamXmltv(
                     epgUrl = epgUrl,
@@ -233,12 +236,13 @@ class EpgManager {
                 readTimeout = READ_TIMEOUT_MS
                 useCaches = false
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "CurlyPlay/2.7 (Android TV)")
+                setRequestProperty("User-Agent", "CurlyPlay/3.2 (Android TV)")
             }
 
             if (connection.responseCode !in 200..299) return
 
-            val buffered = BufferedInputStream(connection.inputStream, STREAM_BUFFER_BYTES)
+            val boundedRaw = LimitedInputStream(connection.inputStream, MAX_EPG_COMPRESSED_BYTES)
+            val buffered = BufferedInputStream(boundedRaw, STREAM_BUFFER_BYTES)
             buffered.mark(2)
             val b1 = buffered.read()
             val b2 = buffered.read()
@@ -295,6 +299,9 @@ class EpgManager {
 
         var eventType = parser.eventType
         while (eventType != XmlPullParser.END_DOCUMENT) {
+            if (eventType == XmlPullParser.DOCDECL) {
+                throw IOException("DOCTYPE declarations are forbidden in XMLTV")
+            }
             when (eventType) {
                 XmlPullParser.START_TAG -> {
                     val tag = parser.name
@@ -449,9 +456,10 @@ class EpgManager {
         private const val CONNECT_TIMEOUT_MS = 6_000
         private const val READ_TIMEOUT_MS = 15_000
         private const val STREAM_BUFFER_BYTES = 16 * 1024
+        private const val MAX_EPG_COMPRESSED_BYTES = 3L * 1024L * 1024L
         private const val MAX_EPG_STREAM_BYTES = 25L * 1024L * 1024L
         private const val ONE_HOUR_MS = 60L * 60L * 1000L
-        private const val FORTY_EIGHT_HOURS_MS = 48L * 60L * 60L * 1000L
+        private const val FIFTY_HOURS_MS = 50L * 60L * 60L * 1000L
         private const val MAX_DESC_CHARS = 260
         private const val MAX_CATEGORY_CHARS = 48
     }

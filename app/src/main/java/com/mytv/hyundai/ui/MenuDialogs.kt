@@ -116,6 +116,12 @@ object MenuDialogs {
     ) {
         dialog.setOnKeyListener { d, keyCode, event ->
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_CENTER,
+                    KeyEvent.KEYCODE_ENTER,
+                    KeyEvent.KEYCODE_NUMPAD_ENTER -> TvFocusAnimator.onSelectSound?.invoke()
+                    KeyEvent.KEYCODE_BACK -> TvFocusAnimator.onBackSound?.invoke()
+                }
                 if (onDialogShortcutKey?.invoke(surface, dialog, keyCode, event) == true) {
                     return@setOnKeyListener true
                 }
@@ -420,6 +426,8 @@ object MenuDialogs {
         rvOptions.layoutManager = SafeLinearLayoutManager(activity)
         rvOptions.adapter = adapter
         rvOptions.itemAnimator = null
+        rvOptions.setHasFixedSize(true)
+        rvOptions.setItemViewCacheSize(8)
 
         val dm = activity.resources.displayMetrics
         val widthPx = computeClampedWidthPx(activity, targetWidthDp = 540, maxFraction = 0.86f)
@@ -570,6 +578,8 @@ object MenuDialogs {
         rvGrid.layoutManager = SafeLinearLayoutManager(activity)
         rvGrid.adapter = adapter
         rvGrid.itemAnimator = null
+        rvGrid.setHasFixedSize(true)
+        rvGrid.setItemViewCacheSize(8)
 
         fun selectTab(index: Int, focusRows: Boolean) {
             activeTabIdx = index.coerceIn(0, safeCats.lastIndex)
@@ -821,7 +831,7 @@ object MenuDialogs {
         val btnWatch: TextView = root.findViewById(R.id.btnDetailWatch)
 
         tvFallback.text = channel.name.take(2).uppercase(Locale.getDefault())
-        logoLoader.load(channel.logo, ivLogo, tvFallback)
+        logoLoader.load(channel.logo, ivLogo, tvFallback, channel.name, accentColor)
         tvChannel.text = channel.name
         tvTitle.text = program.title
 
@@ -927,7 +937,7 @@ object MenuDialogs {
 
         val nowMs = System.currentTimeMillis()
         tvFallback.text = channel.name.take(2).uppercase(Locale.getDefault())
-        logoLoader.load(channel.logo, ivLogo, tvFallback)
+        logoLoader.load(channel.logo, ivLogo, tvFallback, channel.name, accentColor)
         tvChannel.text = channel.name
         tvClock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nowMs))
 
@@ -982,6 +992,8 @@ object MenuDialogs {
         rvSchedule.layoutManager = SafeLinearLayoutManager(activity)
         rvSchedule.adapter = adapter
         rvSchedule.itemAnimator = null
+        rvSchedule.setHasFixedSize(true)
+        rvSchedule.setItemViewCacheSize(8)
         adapter.submitList(entries, accentColor, largeText, hasCatchUp = hasCatchUp, nowMs = nowMs)
         tvEmpty.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
 
@@ -1167,6 +1179,8 @@ object MenuDialogs {
         rvOnNow.layoutManager = SafeLinearLayoutManager(activity)
         rvOnNow.adapter = adapter
         rvOnNow.itemAnimator = null
+        rvOnNow.setHasFixedSize(true)
+        rvOnNow.setItemViewCacheSize(8)
 
         fun selectTab(index: Int, focusRows: Boolean) {
             activeTabIdx = index.coerceIn(0, tabs.lastIndex)
@@ -1493,6 +1507,8 @@ object MenuDialogs {
         rvResults.layoutManager = SafeLinearLayoutManager(activity)
         rvResults.adapter = adapter
         rvResults.itemAnimator = null
+        rvResults.setHasFixedSize(true)
+        rvResults.setItemViewCacheSize(8)
 
         fun applyFilter(rawQuery: String) {
             val q = rawQuery.trim().lowercase(Locale.ROOT)

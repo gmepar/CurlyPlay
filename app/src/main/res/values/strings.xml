@@ -380,4 +380,37 @@
     <string name="playlists_switched_msg">პროფილი შეიცვალა: %1$s</string>
     <string name="msg_subtitle_attached">სუბტიტრი მიბმულია: %1$s</string>
     <string name="msg_vod_queue_next">შემდეგი რიგიდან: %1$s</string>
+
+    <!-- v3.2.0 Zero-Stutter, Sounds, Smart Zapping, Hidden Manager, Startup Channel, Screensaver & Sub Sync -->
+    <string name="settings_startup_chime">ჩართვის ხმა</string>
+    <string name="settings_ui_sounds">მენიუს ხმები</string>
+    <string name="settings_skip_offline_zapping">გათიშული არხების გამოტოვება ზაპინგისას</string>
+    <string name="settings_hidden_manager">დამალული არხები და კატეგორიები</string>
+    <string name="settings_startup_channel">ჩართვის არხი</string>
+    <string name="startup_channel_last">ბოლო ნანახი არხი (ნაგულისხმევი)</string>
+    <string name="startup_channel_last_short">ბოლო ნანახი</string>
+    <string name="settings_idle_screensaver">უმოქმედობის ეკრანმზოგი</string>
+    <string name="screensaver_off">გამორთული</string>
+    <string name="screensaver_5m">5 წთ</string>
+    <string name="screensaver_10m">10 წთ (ნაგულისხმევი)</string>
+    <string name="screensaver_10m_short">10 წთ</string>
+    <string name="screensaver_15m">15 წთ</string>
+    <string name="msg_video_freeze_recover">კადრი გაიყინა — სტრიმის აღდგენა...</string>
+    <string name="hidden_manager_empty">დამალული არხები ან კატეგორიები არ არის</string>
+    <string name="hidden_manager_restore_all">ყველას დაბრუნება</string>
+    <string name="hidden_manager_restored_one">დაბრუნდა: %1$s</string>
+    <string name="hidden_manager_restored_all">ყველა დამალული არხი და კატეგორია დაბრუნდა</string>
+    <string name="hidden_manager_category_prefix">კატეგორია: %1$s</string>
+    <string name="quick_sub_sync">სუბტ. სინქ.</string>
+    <string name="sub_sync_title">სუბტიტრის სინქრონიზაცია</string>
+    <string name="sub_sync_minus">-0.5 წმ</string>
+    <string name="sub_sync_plus">+0.5 წმ</string>
+    <string name="sub_sync_reset">განულება</string>
+    <string name="system_health_card_title">სისტემის მდგომარეობა</string>
+    <string name="health_ram_label">RAM: %1$d MB</string>
+    <string name="health_epg_label">EPG: %1$d არხი</string>
+    <string name="health_remote_on">პულტი: %1$s</string>
+    <string name="health_remote_off">პულტი: გამორთული</string>
+    <string name="health_crash_ok">CrashGuard: სუფთა</string>
+    <string name="health_crash_logged">CrashGuard: ბოლო ჩანაწერი</string>
 </resources>

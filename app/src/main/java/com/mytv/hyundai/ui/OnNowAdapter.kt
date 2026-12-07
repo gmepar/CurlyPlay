@@ -160,7 +160,7 @@ class OnNowAdapter(
             tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (largeText) 17f else 15f)
             tvDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (largeText) 13.5f else 12f)
 
-            logoLoader.load(ch.logo, ivLogo, tvFallback)
+            logoLoader.load(ch.logo, ivLogo, tvFallback, ch.name, accentColor)
 
             val isPlaying = ch.url == playingUrl
             itemView.isSelected = isPlaying

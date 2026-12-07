@@ -1,6 +1,6 @@
 {
-  "versionCode": 18,
-  "versionName": "3.1.1",
+  "versionCode": 19,
+  "versionName": "3.2.0",
   "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
-  "notes": "CurlyPlay 3.1.1: სუფთა ფოკუს-ჩარჩოები, იგივე ღილაკით დახურვა და 1-დაჭერით 48-სთ განრიგი"
+  "notes": "CurlyPlay 3.2.0: გაჭედვის აღმოფხვრა, სარეკლამო არხების გაწმენდა, ანიმირებული გაშვება ხმით და ოპტიმიზაცია"
 }

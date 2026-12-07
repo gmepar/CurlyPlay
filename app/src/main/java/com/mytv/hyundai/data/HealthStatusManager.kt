@@ -80,7 +80,7 @@ class HealthStatusManager {
                 readTimeout = READ_TIMEOUT_MS
                 useCaches = false
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "CurlyPlay/2.8 (Android TV)")
+                setRequestProperty("User-Agent", "CurlyPlay/3.2 (Android TV)")
                 setRequestProperty("Accept", "application/json")
             }
             if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
@@ -158,7 +158,7 @@ class HealthStatusManager {
             "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/health-status.json"
         private const val CONNECT_TIMEOUT_MS = 5_000
         private const val READ_TIMEOUT_MS = 6_000
-        private const val MAX_RESPONSE_BYTES = 1024 * 1024
+        private const val MAX_RESPONSE_BYTES = 512 * 1024
 
         fun buildChannelKey(name: String, category: String): String =
             "${name.trim()}|${category.trim()}"

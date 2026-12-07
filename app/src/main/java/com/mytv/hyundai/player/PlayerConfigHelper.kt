@@ -5,11 +5,13 @@ import android.graphics.Typeface
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -29,32 +31,73 @@ class PlayerConfigHelper {
     }
 
     /**
-     * Strictly 1 GB RAM-safe ExoPlayer buffer profiles.
+     * Zero-stutter, 1 GB RAM-safe ExoPlayer buffer profiles tuned for real-world IPTV HLS
+     * on AOSP Android 9 TVs (prioritizing time thresholds so 1080p streams never prematurely
+     * starve on tight byte caps).
      */
     fun buildLoadControl(bufferMode: Int): DefaultLoadControl {
         return when (bufferMode) {
             PreferencesManager.BUFFER_ULTRA_FAST -> {
                 DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(4_000, 12_000, 600, 1_500)
-                    .setTargetBufferBytes(10 * 1024 * 1024)
-                    .setPrioritizeTimeOverSizeThresholds(false)
+                    .setBufferDurationsMs(10_000, 24_000, 1_500, 3_000)
+                    .setBackBuffer(3_000, false)
+                    .setTargetBufferBytes(20 * 1024 * 1024)
+                    .setPrioritizeTimeOverSizeThresholds(true)
                     .build()
             }
             PreferencesManager.BUFFER_STABLE -> {
                 DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(15_000, 30_000, 2_500, 4_500)
-                    .setTargetBufferBytes(18 * 1024 * 1024)
-                    .setPrioritizeTimeOverSizeThresholds(false)
+                    .setBufferDurationsMs(25_000, 50_000, 4_000, 6_500)
+                    .setBackBuffer(5_000, false)
+                    .setTargetBufferBytes(32 * 1024 * 1024)
+                    .setPrioritizeTimeOverSizeThresholds(true)
                     .build()
             }
             else -> {
                 DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(8_000, 16_000, 1_200, 2_500)
-                    .setTargetBufferBytes(14 * 1024 * 1024)
-                    .setPrioritizeTimeOverSizeThresholds(false)
+                    .setBufferDurationsMs(15_000, 35_000, 2_500, 4_500)
+                    .setBackBuffer(4_000, false)
+                    .setTargetBufferBytes(28 * 1024 * 1024)
+                    .setPrioritizeTimeOverSizeThresholds(true)
                     .build()
             }
         }
+    }
+
+    /**
+     * Locks live HLS playback speed at 1.0f with comfortable offset headroom (6s-8s)
+     * so ExoPlayer never chases the live edge at 1.04x and starves its own buffer.
+     */
+    fun buildLiveConfiguration(bufferMode: Int): MediaItem.LiveConfiguration {
+        val targetOffsetMs = if (bufferMode == PreferencesManager.BUFFER_ULTRA_FAST) {
+            6_000L
+        } else {
+            8_000L
+        }
+        return MediaItem.LiveConfiguration.Builder()
+            .setTargetOffsetMs(targetOffsetMs)
+            .setMinOffsetMs(4_000L)
+            .setMaxOffsetMs(24_000L)
+            .setMinPlaybackSpeed(1.0f)
+            .setMaxPlaybackSpeed(1.0f)
+            .build()
+    }
+
+    fun buildHttpDataSourceFactory(
+        userAgent: String,
+        referer: String?
+    ): DefaultHttpDataSource.Factory {
+        return DefaultHttpDataSource.Factory()
+            .setConnectTimeoutMs(HTTP_CONNECT_TIMEOUT_MS)
+            .setReadTimeoutMs(HTTP_READ_TIMEOUT_MS)
+            .setAllowCrossProtocolRedirects(true)
+            .setKeepPostFor302Redirects(true)
+            .setUserAgent(userAgent)
+            .apply {
+                if (!referer.isNullOrBlank()) {
+                    setDefaultRequestProperties(mapOf("Referer" to referer))
+                }
+            }
     }
 
     fun preferredLanguagesForPreset(preset: Int): Array<String> = when (preset) {
@@ -339,5 +382,7 @@ class PlayerConfigHelper {
 
     companion object {
         const val LOW_INTERNET_MAX_BITRATE_BPS = 3_000_000
+        const val HTTP_CONNECT_TIMEOUT_MS = 10_000
+        const val HTTP_READ_TIMEOUT_MS = 15_000
     }
 }

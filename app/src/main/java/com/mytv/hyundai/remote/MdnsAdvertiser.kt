@@ -42,6 +42,8 @@ class MdnsAdvertiser(
     private var multicastSocket: MulticastSocket? = null
     private var responderThread: Thread? = null
 
+    fun isActive(): Boolean = running.get()
+
     fun start() {
         if (!running.compareAndSet(false, true)) return
         registerNsdService()

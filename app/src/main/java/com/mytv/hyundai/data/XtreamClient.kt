@@ -132,7 +132,7 @@ class XtreamClient {
                 readTimeout = READ_TIMEOUT_MS
                 useCaches = false
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "CurlyPlay/3.1 (Android TV)")
+                setRequestProperty("User-Agent", "CurlyPlay/3.2 (Android TV)")
             }
             if (conn.responseCode !in 200..299) return null
             val text = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
@@ -167,7 +167,7 @@ class XtreamClient {
     companion object {
         private const val CONNECT_TIMEOUT_MS = 6_000
         private const val READ_TIMEOUT_MS = 10_000
-        private const val MAX_RESPONSE_CHARS = 4 * 1024 * 1024
+        private const val MAX_RESPONSE_CHARS = 5 * 1024 * 1024
         private const val MAX_LIVE_STREAMS = 400
         private const val MAX_VOD_STREAMS = 200
     }

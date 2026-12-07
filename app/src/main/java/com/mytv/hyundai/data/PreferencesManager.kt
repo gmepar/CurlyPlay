@@ -595,6 +595,55 @@ class PreferencesManager(context: Context) {
         prefs.edit().putBoolean(KEY_LAUNCH_ON_BOOT, enabled).apply()
     }
 
+    fun isStartupChimeEnabled(): Boolean = prefs.getBoolean(KEY_STARTUP_CHIME_ENABLED, true)
+
+    fun setStartupChimeEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_STARTUP_CHIME_ENABLED, enabled).apply()
+    }
+
+    fun isUiSoundsEnabled(): Boolean = prefs.getBoolean(KEY_UI_SOUNDS_ENABLED, true)
+
+    fun setUiSoundsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_UI_SOUNDS_ENABLED, enabled).apply()
+    }
+
+    fun isSkipOfflineZappingEnabled(): Boolean = prefs.getBoolean(KEY_SKIP_OFFLINE_ZAPPING, true)
+
+    fun setSkipOfflineZappingEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SKIP_OFFLINE_ZAPPING, enabled).apply()
+    }
+
+    fun getStartupChannelUrl(): String? =
+        prefs.getString(KEY_STARTUP_CHANNEL_URL, null)?.trim()?.ifEmpty { null }
+
+    fun setStartupChannelUrl(url: String?) {
+        val clean = url?.trim()?.ifEmpty { null }
+        prefs.edit().putString(KEY_STARTUP_CHANNEL_URL, clean).apply()
+    }
+
+    fun getIdleScreensaverMinutes(): Int {
+        val v = prefs.getInt(KEY_IDLE_SCREENSAVER_MIN, SCREENSAVER_10M)
+        return when (v) {
+            SCREENSAVER_OFF, SCREENSAVER_5M, SCREENSAVER_10M, SCREENSAVER_15M -> v
+            else -> SCREENSAVER_10M
+        }
+    }
+
+    fun setIdleScreensaverMinutes(minutes: Int) {
+        val safe = when (minutes) {
+            SCREENSAVER_OFF, SCREENSAVER_5M, SCREENSAVER_10M, SCREENSAVER_15M -> minutes
+            else -> SCREENSAVER_10M
+        }
+        prefs.edit().putInt(KEY_IDLE_SCREENSAVER_MIN, safe).apply()
+    }
+
+    fun restoreAllHidden() {
+        prefs.edit()
+            .putStringSet(KEY_HIDDEN_URLS, emptySet())
+            .putStringSet(KEY_HIDDEN_CATEGORIES, emptySet())
+            .apply()
+    }
+
     fun getCustomM3uUrls(): List<String> = readOrderedStringList(KEY_CUSTOM_M3U_URLS)
 
     fun getPlaylistProfilesJson(): String? = prefs.getString(KEY_PLAYLIST_PROFILES, null)
@@ -848,6 +897,11 @@ class PreferencesManager(context: Context) {
             .put("statsEnabled", isStatsEnabled())
             .put("introEnabled", isIntroEnabled())
             .put("launchOnBootEnabled", isLaunchOnBootEnabled())
+            .put("startupChimeEnabled", isStartupChimeEnabled())
+            .put("uiSoundsEnabled", isUiSoundsEnabled())
+            .put("skipOfflineZapping", isSkipOfflineZappingEnabled())
+            .put("startupChannelUrl", getStartupChannelUrl().orEmpty())
+            .put("idleScreensaverMinutes", getIdleScreensaverMinutes())
         root.put("preferences", prefsObj)
         return root
     }
@@ -1091,6 +1145,20 @@ class PreferencesManager(context: Context) {
             if (p.has("statsEnabled")) setStatsEnabled(p.optBoolean("statsEnabled", false))
             if (p.has("introEnabled")) setIntroEnabled(p.optBoolean("introEnabled", true))
             if (p.has("launchOnBootEnabled")) setLaunchOnBootEnabled(p.optBoolean("launchOnBootEnabled", false))
+            if (p.has("startupChimeEnabled")) setStartupChimeEnabled(p.optBoolean("startupChimeEnabled", true))
+            if (p.has("uiSoundsEnabled")) setUiSoundsEnabled(p.optBoolean("uiSoundsEnabled", true))
+            if (p.has("skipOfflineZapping")) setSkipOfflineZappingEnabled(p.optBoolean("skipOfflineZapping", true))
+            if (p.has("startupChannelUrl")) {
+                val u = p.optString("startupChannelUrl", "").trim()
+                if (u.isEmpty()) {
+                    setStartupChannelUrl(null)
+                } else if (WebRemoteServer.isSafeExternalStreamUrl(u)) {
+                    setStartupChannelUrl(u)
+                }
+            }
+            if (p.has("idleScreensaverMinutes")) {
+                setIdleScreensaverMinutes(p.optInt("idleScreensaverMinutes", SCREENSAVER_10M))
+            }
         }
         return true
     }
@@ -1221,6 +1289,11 @@ class PreferencesManager(context: Context) {
         private const val KEY_WEB_REMOTE_ENABLED = "web_remote_enabled"
         private const val KEY_INTRO_ENABLED = "intro_enabled"
         private const val KEY_LAUNCH_ON_BOOT = "launch_on_boot"
+        private const val KEY_STARTUP_CHIME_ENABLED = "startup_chime_enabled"
+        private const val KEY_UI_SOUNDS_ENABLED = "ui_sounds_enabled"
+        private const val KEY_SKIP_OFFLINE_ZAPPING = "skip_offline_zapping"
+        private const val KEY_STARTUP_CHANNEL_URL = "startup_channel_url"
+        private const val KEY_IDLE_SCREENSAVER_MIN = "idle_screensaver_minutes"
         private const val KEY_CUSTOM_M3U_URLS = "custom_m3u_urls"
         private const val KEY_PLAYLIST_PROFILES = "playlist_profiles_json"
         private const val KEY_ACTIVE_PLAYLIST_PROFILE_ID = "active_playlist_profile_id"
@@ -1258,6 +1331,11 @@ class PreferencesManager(context: Context) {
         const val OSD_DURATION_2S = 2
         const val OSD_DURATION_4S = 4
         const val OSD_DURATION_6S = 6
+
+        const val SCREENSAVER_OFF = 0
+        const val SCREENSAVER_5M = 5
+        const val SCREENSAVER_10M = 10
+        const val SCREENSAVER_15M = 15
 
         const val WARM_FILTER_OFF = 0
         const val WARM_FILTER_SOFT = 1
