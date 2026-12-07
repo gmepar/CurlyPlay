@@ -1,127 +1,205 @@
-# CurlyPlay (`com.mytv.hyundai`) — v3.2.0
+<div align="center">
 
-Lightweight, secure, minimalist Android TV IPTV & Radio player built strictly in Kotlin + XML Views and tuned for low-RAM (1–1.5 GB) 4K TVs such as the **Hyundai 50HY8800SMUHD** running AOSP Android 9.0.
+<img src="docs/assets/logo.png" alt="CurlyPlay Logo" width="96" height="96" />
 
-## Signed Release APK, Live Dashboard & Verified In-App Updates
+# CurlyPlay
 
-Every push to `main` builds a minified, privately signed Release APK (`gradle assembleRelease`) via GitHub Actions and atomically publishes both the APK and its SHA-256 verified update manifest:
+**A 60fps native Android TV IPTV & Media Hub engineered for 1 GB RAM AOSP hardware, paired with an installable PWA Phone Remote (mDNS) and self-healing GitHub CI/CD pipeline.**
 
-- **Direct Signed Release APK:** `https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk`
-- **SHA-256 Update Manifest:** `https://github.com/gmepar/CurlyPlay/releases/download/latest/update-manifest.json`
-- **Personal Lightweight EPG Feed:** `https://raw.githubusercontent.com/gmepar/CurlyPlay/main/epg.xml.gz`
-- **GitHub Pages Live Status Dashboard:** `https://gmepar.github.io/CurlyPlay/` (`docs/index.html`)
+[![Latest Release](https://img.shields.io/badge/release-v3.2.0-111827?style=for-the-badge&logo=github)](https://github.com/gmepar/CurlyPlay/releases/latest)
+[![Release APK Build](https://img.shields.io/github/actions/workflow/status/gmepar/CurlyPlay/build.yml?branch=main&style=for-the-badge&label=signed%20apk&logo=githubactions)](https://github.com/gmepar/CurlyPlay/actions/workflows/build.yml)
+[![CI Validator](https://img.shields.io/github/actions/workflow/status/gmepar/CurlyPlay/ci-validate.yml?branch=main&style=for-the-badge&label=ci%20validate&logo=githubactions)](https://github.com/gmepar/CurlyPlay/actions/workflows/ci-validate.yml)
+[![Live Status Dashboard](https://img.shields.io/badge/status_dashboard-live-10b981?style=for-the-badge&logo=githubpages)](https://gmepar.github.io/CurlyPlay/)
 
-### Required GitHub Actions Secrets
-Configure these 4 secrets in **Repository Settings → Secrets and variables → Actions** (never commit keystores to Git):
-- `KEYSTORE_BASE64`
-- `KEYSTORE_PASSWORD`
-- `KEY_ALIAS`
-- `KEY_PASSWORD`
+[![Kotlin + XML Views](https://img.shields.io/badge/Kotlin-XML%20Views-7f52ff?style=flat-square&logo=kotlin&logoColor=white)](#engineering-highlights--1-gb-ram-architecture)
+[![Android API 24-34](https://img.shields.io/badge/Android%20TV-API%2024%E2%80%9334-3ddc84?style=flat-square&logo=android&logoColor=white)](#local-build--release-signing)
+[![Media3 ExoPlayer](https://img.shields.io/badge/Media3-1.4.1-2563eb?style=flat-square)](#system-architecture)
+[![MIT License](https://img.shields.io/badge/License-MIT-64748b?style=flat-square)](LICENSE)
 
-## Highlights in v3.2.0 (Zero-Stutter Playback Engine, Dead/Stub Channel Purge, Animated Splash + Chime, Security Audit & 1 GB RAM Optimization)
-- **Critical Fix #1 — Zero-Stutter IPTV Playback Engine (`PlayerConfigHelper`, `AvSyncAudioProcessor`, `FailoverManager`, `AutoStallGuard`, `MainActivity`)**:
-  - Locked live HLS playback speed (`minPlaybackSpeed = 1.0f`, `maxPlaybackSpeed = 1.0f`, `targetOffsetMs = 6s–8s`) to stop constant live-edge speed-chasing buffer starvation.
-  - Re-tuned all 3 `DefaultLoadControl` profiles with `prioritizeTimeOverSizeThresholds(true)` (`Balanced`: `15s–35s`, `2.5s` playback, `4.5s` after-rebuffer; `Fast Start`: `10s–24s`, `1.5s/3.0s`; `Max Stability`: `25s–50s`, `4.0s/6.5s`), resilient `DefaultHttpDataSource` (`10s/15s` timeouts, cross-protocol & 302 redirects), and `HlsMediaSource.Factory` (`allowChunklessPreparation(false)` + `DefaultLoadErrorHandlingPolicy(4)`).
-  - Pure zero-overhead audio bypass (`AvSyncAudioProcessor.onConfigure` returns `AudioFormat.NOT_SET` at `0ms`, `NightAudioController` never instantiates `DynamicsProcessing` when OFF).
-  - Eliminated black-screen reload loops & flashing white bar (`vSwitchFadeVeil` ONLY on explicit channel switches, `750ms` `TopSlimLoaderView` debounce during active playback, `FailoverManager` 12s threshold only on distinct `backupUrl`, `AutoStallGuard` counting only `> 2s` sustained stalls with 3-in-120s in-place 720p cap).
-- **Critical Fix #2 — Purged 24 Dead & Static-Ad ("Заглушка") Russian Channels (`channels.json` + `scripts/health_check.py`)**: Permanently removed 24 Russian channels redirecting to `cinerama.uz/blocked/index.m3u8` or frozen static loops, rescued 3 channels via verified live backups (`viju TV1000 Русское`, `Bollywood HD`, `Мир`), and upgraded `scripts/health_check.py` with automatic 2-sample static-ad/stub loop detection.
-- **Instant Zero-Black-Screen Animated Splash, Startup Chime & 3-Stage Async Startup (`bg_launch_splash.xml`, `Theme.CurlyPlay.Splash`, `UiSoundEngine`)**: Pixel-aligned launch theme handing off to an animated accent-ring splash visible until `onRenderedFirstFrame()` (`4.5s` safety cap), pure-Kotlin `< 100 KB` PCM synthesizer for startup chime & subtle TV navigation sounds, and 3-stage async cold start deferring EPG/WebRemote/mDNS/updater until `1.2s` post-frame.
-- **Security Hardening & Deep 1 GB RAM Optimization (`SecureCredentialStore`, `WebRemoteServer`, `CrashGuard`, `EpgManager`, `LogoLoader`)**: Android Keystore `AES/GCM/NoPadding` encryption for Xtream passwords (with legacy plaintext auto-migration), `CrashGuard` credential redaction, `WebRemoteServer` 8s socket timeout + bounded 8-socket pool + 16 KB header cap + `CSP`/`Referrer-Policy` headers, strict network byte caps, XXE/DOCTYPE blocking, `128x128px` two-pass `BitmapFactory` decoding, `setHasFixedSize(true)` + `setItemViewCacheSize(8)`, and release `Log.v/d/i` stripping.
-- **9 Practical Features**: `FreezeWatchdog` (silent 10s frozen-frame recovery), Smart Zapping (`350ms` debounce + skip offline channels), Hidden Channels & Categories Manager, Configurable Startup Channel, Idle Pause Screensaver (`5 / 10 / 15 წთ`), Contextual VOD `.srt` Subtitle Sync Offset (`±0.5 წმ`, TV + Phone `POST /api/subtitle/offset`), Subtle UI Sounds, Smart `MonogramDrawable` fallback badges, and a compact System Health mini-card inside Settings → `სისტემა`.
+[**Download Signed APK (v3.2.0)**](https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk) · [**Live Channel Status Dashboard**](https://gmepar.github.io/CurlyPlay/) · [**Security Model**](SECURITY.md) · [**Changelog**](CHANGELOG.md)
 
-## Highlights in v3.1.1 (TV UX & Visual Polish Hotfix)
-- **Zero-Overflow Bounded TV Focus Borders (`TvFocusAnimator`, `AccentTheme`, All Lists & Dialogs)**: Removed outward `1.015f`/`1.02f` scale & `translationZ` overshoot across every `RecyclerView` row and dialog chip, replaced with crisp strictly-inset `2dp` accent focus borders + translucent accent tint + `ViewOutlineProvider.BACKGROUND` / `clipToOutline = true` on floating panes and uniform `8dp`/`6dp` `RecyclerView` breathing padding across all menus, channels, settings, EPG, Search, On Now, and Recent Strip.
-- **Universal Same-Key Toggle Behavior (`MenuDialogs`, `SettingsHubController`, `KeyInputHandler`, `MainActivity`)**: Pressing the same remote shortcut key a second time immediately closes the surface it opened (mapped Red/Green/Yellow/Blue color keys, `GUIDE`, `SETTINGS`, `SEARCH`, `BOOKMARK`, `DVR`, `MENU`, `INFO` toggling the bottom Info Banner, `UP` toggling Recent Strip, `DOWN` on Quick Chips toggling Quick Bar), and pressing a different shortcut key smoothly switches directly to the newly requested screen.
-- **1-Press 48-Hour Channel Schedule (`EpgGridAdapter`, `DrawerController`, `MenuDialogs`)**: Pressing `DPAD_RIGHT` (`→`) once on any channel row in the EPG Grid (with subtle accent-highlighted `48 სთ ›` chevron indicator) or Main Channel Drawer opens its full 48-hour schedule immediately without requiring long-press; pressing `DPAD_LEFT` (`←`) or `BACK` closes the schedule and restores focus to the exact channel row.
+</div>
 
-## Highlights in v3.1.0 (Phone PWA Remote 4.0, `curlyplay.local` mDNS, Multi-Playlist & Xtream Codes, VOD Queue + `.srt` Upload & GitHub Pages Status Dashboard)
-- **Permanent Zero-IP Local Discovery (`MdnsAdvertiser`)**: Advertises `_http._tcp.` (`"CurlyPlay"`) via `NsdManager` plus a lightweight defensive UDP multicast responder (`224.0.0.251:5353`, `WifiManager.MulticastLock` acquired only while Web Remote is running and released in `stop()` / `onDestroy()`) answering DNS A-records for `curlyplay.local` (TTL 60s), displayed right alongside the numeric LAN IP inside the QR Remote dialog (`http://curlyplay.local:8787`).
-- **Phone PWA Remote 4.0 (`WebRemoteServer`)**: Reorganized into 4 clean thumb-friendly mobile bottom tabs (`პულტი`, `არხები`, `EPG`, `მედია`) while preserving all v2.7.1 PIN/QR auth & rate-limiting protections:
-  - **D-Pad & Touch Swipe Trackpad**: Instant toggle between TV D-Pad buttons and a dark glass touch trackpad (swipe = D-pad arrows, tap = OK, 2-finger tap = Back, long-press = Menu) dispatching cleanly to both `MainActivity` and open TV dialogs (`SettingsHubController` / `MenuDialogs`).
-  - **Live TV Keyboard Typing (`POST /api/keyboard`)**: Type or paste directly from the phone keyboard into open TV input dialogs (Search, M3U URL) or trigger instant channel/EPG search when no dialog is open.
-  - **Full Phone EPG & 48h Schedule (`GET /api/epg/now`, `GET /api/epg/channel`)**: Browse live `"ახლა გადის"` feeds (`ყველა / კინო / დოკუმენტური / სპორტი`), expand `<desc>` annotations, inspect full 48-hour per-channel schedules, and tune the TV in 1 tap.
-- **Multi-Playlist & Xtream Codes API Profiles (`PlaylistProfileManager` + `XtreamClient`)**: Add extra M3U URLs or Xtream Codes accounts (Live + VOD streams, pure Kotlin `HttpURLConnection` + `org.json`, RAM-capped) alongside the untouched built-in 155-channel `channels.json`. Switch active profiles, toggle, or delete cleanly from Settings → `პლეერი და არხები` → `პლეილისტები და Xtream` or the Phone Remote (`GET/POST/DELETE /api/playlists`). Xtream credentials are stored locally only and are NEVER exported in plain-text backups or returned unmasked over HTTP.
-- **VOD Queue & `.srt` Subtitle Upload (`VodQueueManager` + Media3 `SubtitleConfiguration`)**: Queue up to 20 VOD URLs (`GET/POST/DELETE /api/vod/queue`) with automatic next-item playback on `Player.STATE_ENDED`, and upload UTF-8 `.srt` subtitle files (`<= 512 KB` via authenticated `POST /api/subtitle/upload`, safely stored in `cacheDir/subtitles/` and trimmed by `MemoryHygieneManager`) to attach onto new Cast/Queue streams or live onto the currently playing VOD via `DefaultDataSource.Factory` + `DefaultMediaSourceFactory`.
-- **GitHub Pages Live Status Dashboard (`scripts/generate_status_page.py` → `docs/index.html`)**: Automated dark Georgian status dashboard showing current version, 1-click APK download, KPI cards (155 channels, Online/Offline health, EPG coverage, last updated), live `health-status.json` sync, and searchable/filterable channel status table — automatically refreshed by `.github/workflows/health-check.yml` and `.github/workflows/update-epg.yml`.
+---
 
-## Highlights in v3.0.0 (UI De-Clutter, 2-Pane Settings Hub, Surface Themes, Recent Strip, Auto Top 15, Auto-Stall Guard & Catch-Up Timeshift)
-- **Categorized 2-Pane Settings Hub (`SettingsHubController` + `dialog_settings_hub.xml`)**: Replaced the long flat scrolling Settings menu with a spacious 2-pane floating hub (34% Left Category Rail with 5 monochrome-icon categories: `გამოსახულება და თემა`, `ხმა და სუბტიტრები`, `პლეერი და არხები`, `პულტი და მართვა`, `სისტემა` | 66% Right Options Pane showing only 3–8 clean rows with live in-place toggle/value updates and pinned credits footer).
-- **De-Cluttered Quick Controls Bar**: Trimmed the Quick Controls overlay to a single sleek row of 7 focused daily chips (`წინა არხი`, `ახლა გადის`, `ხარისხი / აუდიო`, `მასშტაბი`, `A/V სინქრ.`, `მხოლოდ ხმა`, `პარამეტრები`, plus contextual `თავიდან დაწყება` only during VOD) with zero permanent HUD clutter over live video.
-- **Premium Dark TV Surface Themes & 0.4s Cinema Splash (`SurfaceTheme`)**: Added 3 live zero-restart surface palettes (`კინო-სლეიტი`, `OLED შავი` with crisp 1dp hairlines, `თბილი გრაფიტი`) harmonizing with all 5 `AccentTheme` colors, plus an ultra-lightweight pure-XML 0.4s cold-start splash (`0.94 → 1.0` scale, skipped on config changes).
-- **Recent Channels Quick Strip (`RecentChannelsManager` + `RecentStripAdapter`)**: Pressing `DPAD_UP` during full-screen playback slides up a horizontal strip of up to 8 recently watched channels with logo, number, name, and live EPG title (`DPAD_LEFT`/`RIGHT` to browse, `OK` to tune, `DPAD_DOWN`/`BACK` or 5s idle to dismiss).
-- **Auto "ხშირად ნანახი" Top 15 (`WatchStatsManager`)**: Automatically tracks continuous viewing sessions strictly `>= 5 minutes` (ignoring channel surfing) and reveals a dynamic `"ხშირად ნანახი"` drawer category below Favorites once 3+ channels qualify (capped to Top 15).
-- **Auto-Stall Guard (`AutoStallGuard`)**: Enabled by default in `პლეერი და არხები`; if an active stream suffers 2+ mid-playback rebuffer stalls within 2 minutes (excluding seeks/pauses/offline drops), automatically applies a **session-only** 720p / 2.5 Mbps cap (`"სტრიმი ოპტიმიზდა სტაბილურობისთვის (720p)"`) and clears immediately on channel switch without altering permanent Settings.
-- **Catch-Up & Precision Timeshift Seek UI (`CatchUpHelper` + `timeshiftOverlay`)**: Plays past programs directly from the 48h Schedule and Program Detail Card strictly on channels declaring catch-up metadata (never showing dead archive buttons on live-only channels), plus a floating bottom Timeshift Seek OSD (`DPAD_LEFT`/`RIGHT` or Rewind/FF on seekable streams) with progressive `±10 წმ → ±1 წთ → ±5 წთ` steps, contextual `"LIVE-ზე დაბრუნება"`, and 3.5s auto-hide.
-- **Backup/Restore v2 Sync**: Syncs `surfaceThemeId`, `autoStallGuardEnabled`, and `recentChannels` cleanly in JSON backups (never exporting tokens or PINs).
+## Engineering Highlights & 1 GB RAM Architecture
 
-## Highlights in v2.9.0 (Cinema Visual Polish, Overscan, OSD Modes, Fast Page Jump, 48h Schedule & Installable PWA Remote)
-- **Seamless Channel Switch Fade & Ultra-Slim Top Progress Loader (`TopSlimLoaderView`)**: Eliminates harsh frozen-frame cuts with a hardware-accelerated dark veil (`0 → 0.88` over `120ms`, dissolving `0.88 → 0` over `180ms` on `onRenderedFirstFrame` / `STATE_READY` with a `1.5s` audio/radio fallback) and replaces the centered spinner with an accent-tinted `2.5dp` top progress bar.
-- **TV Overscan / Safe Area Calibration (`ეკრანის კიდეები (Overscan)`)**: Instant zero-restart `0%` / `2%` / `4%` HUD safe-area padding (`hudOverscanContainer`) so every overlay fits cleanly on TVs with non-disableable panel overscan while keeping video full-bleed.
-- **OSD Auto-Hide Timer & Ultra-Minimal Banner Mode**: Configurable banner timeout (`2 წმ` / `4 წმ` / `6 წმ`, default `4 წმ`) plus `"სუფთა ბანერი (მინიმალური)"` (OFF by default) hiding clock, category, resolution, audio, boost, and "Next" metadata for a minimalist bottom strip.
-- **Fast 10-Channel Page Jump & Debounced Drawer EPG Preview**: `PAGE_UP`/`DOWN`, `CHANNEL_UP`/`DOWN`, and `MEDIA_REWIND`/`FAST_FORWARD` jump 10 rows at a time in the channel drawer and EPG Grid; focusing any channel in the drawer updates a non-focusable `180ms`-debounced bottom-right live EPG Preview Card (hidden on `< 900dp` viewports).
-- **Channel Full 48-Hour Schedule (`განრიგი (48 სთ)`)**: Expanded `EpgManager` forward window to 48 hours (`დღეს` / `ხვალ`) with `ChannelScheduleAdapter` and `dialog_channel_schedule.xml` auto-scrolling to the live show and opening the Program Detail Card on `OK` — reachable from the channel context menu, Program Detail Card, and EPG Grid.
-- **Installable Standalone PWA Phone Remote + Live Now-Playing Sync (`WebRemoteServer`)**: Adds public `GET /manifest.json` & `GET /icon.png` (cached 192×192 PNG), iOS/Android standalone PWA meta tags + safe-area CSS, authenticated `GET /api/now-playing`, and a 4-second visibility-aware `"ახლა გადის ტელევიზორზე"` live card while preserving all v2.7.1 PIN/QR auth fixes.
-- **Backup/Restore v2 Sync**: Persists Overscan, OSD Timer, and Ultra-Minimal Banner in JSON backup export/import (never exporting tokens or PINs).
+CurlyPlay (`com.mytv.hyundai`) is purpose-built for resource-constrained 4K AOSP Android TV hardware (tested directly on **Hyundai 50HY8800SMUHD**, AOSP Android 9.0, 1 GB RAM). Rather than shipping heavy cross-platform or UI frameworks, the entire application is written in **55 modular Kotlin files + native XML Views** with only **7 runtime dependencies** (no Jetpack Compose, Glide, Coil, Retrofit, or Lottie) and R8 resource shrinking enabled in Release builds.
 
-## Highlights in v2.8.0 (Modular Architecture, Low-RAM Memory Hygiene, Per-Channel Memory, Language Priority, Buffer Profiles & Live Health Status)
-- **Clean Modular Refactoring**: Extracted `KeyInputHandler`, `PlayerConfigHelper`, and `DrawerController` from `MainActivity` with clean callback interfaces and lifecycle teardown (`release()` in `onDestroy`), keeping `MainActivity` lean with zero behavioral regressions.
-- **Low-RAM Memory Hygiene (`MemoryHygieneManager`)**: Implements `onTrimMemory` / `onLowMemory` to evict `LogoLoader`'s in-memory `LruCache` and stale temp files without interrupting video playback, plus `"ქეშის გასუფთავება"` in Settings with exact freed-bytes reporting (`"ქეში გასუფთავდა: გათავისუფლდა X MB"`) while strictly preserving preferences, favorites, backups, and active playback.
-- **Per-Channel Aspect Ratio & Audio Track Memory**: Remembers per-channel Aspect Ratio (`Fit / Fill / Zoom / 16:9`) and selected Audio Track (`lang/label/channels`) keyed by channel URL, automatically restoring both on subsequent tunes.
-- **Auto Preferred Audio & Subtitle Language Priority (`პრიორიტეტული ენა`)**: 4 persisted presets (`ავტომატური`, `ქართული → რუსული → ინგლისური`, `რუსული → ქართული → ინგლისური`, `ინგლისური → ქართული → რუსული`) wired into Media3 `TrackSelectionParameters`, while explicit per-channel audio track selections always take precedence.
-- **3 RAM-Safe Buffer Profiles (`ბუფერის პროფილი`)**: `ულტრა-სწრაფი სტარტი` (`600ms` / `10 MB` cap), `დაბალანსებული (ნაგულისხმევი)` (`1.2s` / `14 MB` cap), and `მაქსიმალური სტაბილურობა` (`2.5s` / strict `18 MB` cap) rebuilding ExoPlayer cleanly on switch without OOM risk on 1 GB TVs.
-- **Live Health Status & "Working Channels Only" Filter (`HealthStatusManager`)**: Asynchronously fetches `health-status.json` over HTTPS on startup and manual refresh (silently ignoring 404/offline), renders a subtle muted indicator dot on offline rows in `ChannelAdapter`, and adds an optional `"მხოლოდ მუშა არხები"` toggle in Settings (OFF by default, keeping Favorites accessible).
-- **Backup/Restore v2 Sync**: Extended JSON export/import to cover per-channel aspect/audio overrides, preferred language preset, buffer profile, and working-channels toggle while remaining backward-compatible with v1/v2 backups and never exporting tokens/PINs.
+- **Zero-Stutter IPTV Playback Engine (`player/`)**: Locks HLS `MediaItem.LiveConfiguration` playback speed at `1.0f` (`6s–8s` target offset) to eliminate live-edge buffer starvation; uses 3 time-prioritized `DefaultLoadControl` profiles (`prioritizeTimeOverSizeThresholds = true`), `HlsMediaSource` with `allowChunklessPreparation = false` and `DefaultLoadErrorHandlingPolicy(4)`, resilient HTTP timeouts (`10s` connect / `15s` read, cross-protocol & 302 redirects), and a single reused `ExoPlayer` instance across channel switches.
+- **Zero-Overhead Audio Bypass & Hardware-Safe DSP (`AvSyncAudioProcessor`, `NightAudioController`)**: At default `0 ms` A/V sync offset, `AvSyncAudioProcessor.onConfigure()` returns `AudioFormat.NOT_SET` for pure passthrough with zero per-frame PCM copying; `NightAudioController` (`DynamicsProcessing` on API 28+ with `LoudnessEnhancer` fallback) is never instantiated when OFF.
+- **Anti-Reload & Silent Self-Recovery (`FreezeWatchdog`, `AutoStallGuard`, `FailoverManager`)**: Replaces aggressive black-screen reloads with calm recovery — `TopSlimLoaderView` is debounced by `750 ms` during active playback, `AutoStallGuard` ignores micro-blips (`< 2s`) and applies a session-only 720p cap in-place after 3 sustained stalls within 120 s (zero `player.prepare()`), `FailoverManager` waits `12 s` and only fails over when a distinct `backupUrl` exists, and `FreezeWatchdog` detects stuck video decoder frame counters after `10 s` for silent soft recovery.
+- **Zero-Black-Screen Cold Start & 3-Stage Async Pipeline (`Theme.CurlyPlay.Splash`, `UiSoundEngine`)**: Cold launches render a pixel-aligned `#101218` + `112 dp` vector splash theme immediately from frame zero, handing off seamlessly to an animated accent-ring splash held until `onRenderedFirstFrame()` (`4.5 s` ceiling). A pure-Kotlin `< 100 KB` `AudioTrack` (`MODE_STATIC`, `USAGE_ASSISTANCE_SONIFICATION`) synthesizer plays a startup triad chime and debounced D-Pad cues without stealing ExoPlayer audio focus. Heavy background work (EPG XMLTV streaming, Web Remote + mDNS, health-status fetch, update check) is deferred `1.2 s` post-first-frame.
+- **60fps Low-RAM RecyclerView & Bitmap Hygiene (`SafeLinearLayoutManager`, `LogoLoader`, `MonogramDrawable`, `MemoryHygieneManager`)**: Every `RecyclerView` enforces `SafeLinearLayoutManager`, `itemAnimator = null`, `setHasFixedSize(true)`, `setItemViewCacheSize(8)`, strict `clipChildren`/`clipToPadding`, and non-scaling `1.0f` inset focus borders (`clipToOutline = true`) with zero allocations inside `onBindViewHolder()`. `LogoLoader` runs two-pass `BitmapFactory.Options` downsampling capped at `128×128 px` inside a `3 MB` `LruCache` with zero-bitmap accent-tinted `MonogramDrawable` fallbacks and `onTrimMemory()` eviction.
+- **Defense-in-Depth Security (`SecureCredentialStore`, `UpdateManager`, `WebRemoteServer`, `CrashGuard`)**: Xtream passwords are encrypted at rest with Android Keystore `AES/GCM/NoPadding`; in-app APK updates enforce strict GitHub HTTPS + ZIP `PK` magic + constant-time SHA-256 verification (launching the installer directly without dead-ending on stripped AOSP 9 TVs that hide `canRequestPackageInstalls`); XMLTV parsing disables `DOCTYPE`/XXE and enforces strict gzip/uncompressed caps; and the LAN Web Remote enforces PIN/token auth, brute-force rate limiting, `8 s` socket timeouts, an 8-socket thread cap, strict CSP/SSRF guards, and zero `innerHTML`.
 
-## Highlights in v2.7.1 (Phone Wi-Fi Web Remote PIN Auth Hotfix)
-- **Fixed Off-Main-Thread ExoPlayer Crash in `/api/state` (`MainActivity`)**: Replaced direct `exoPlayer?.isPlaying` access inside `WebRemoteServer.Controller.buildStateJson()` with a `@Volatile` playback snapshot updated on the Main thread (`onIsPlayingChanged` / `onPlaybackStateChanged` / `onPause` / `releasePlayer`), preventing Media3's `verifyApplicationThread()` from dropping HTTP responses and causing valid PINs and QR scans to fail with `"არასწორი PIN"`.
-- **Dedicated `POST /api/auth` Token Exchange & Bulletproof HTTP Parser (`WebRemoteServer`)**: Added unauthenticated `POST /api/auth` accepting JSON (`{"pin":"1234"}`) and URL-encoded form (`pin=1234`), comparing trimmed UTF-8 bytes in constant time (`MessageDigest.isEqual`), returning `{"ok":true,"token":"<sessionToken>"}`, tracking failed PIN attempts per IP with `429` + `retryAfterSeconds` (resetting immediately on valid PIN or valid QR token), hardening `readLine()` header draining + `SO_REUSEADDR` binding, and returning JSON `500` on unexpected errors instead of silent socket drops.
-- **Live Single-Source-of-Truth PIN/QR Display & Mobile PIN UX (`MenuDialogs`, `WebRemoteServer`)**: Switched `showQrRemoteDialog` to dynamic lambdas reading live `webRemoteServer?.sessionPin` / `sessionToken` so toggling Web Remote ON immediately updates QR `?token=` and PIN; upgraded mobile `#pinInput` (`inputmode="numeric"`, `pattern="[0-9]*"`, `autocomplete="one-time-code"`, Enter-to-submit) with clear distinct messages for `401`, `429`, and Wi-Fi connection errors.
+---
 
-## Highlights in v2.7.0 (Smart EPG Discovery, VOD Continue Watching, Voice Web Remote 3.0 & Automation 2.0)
-- **Program Detail Card (`dialog_program_detail.xml` + `EpgManager`)**: Parses compact XMLTV `<desc>` (max 260 chars) & `<category>` and presents a dark floating Program Detail Card (`ScrollView`, overscan margins, live `AccentTheme`) with channel logo/name, time range & duration, category badge, full annotation, `"ჩართვა ახლა"` / `"არხზე გადასვლა"`, and `"არქივი"` / `"დახურვა"` — accessible from EPG Grid (`MENU`/`INFO`/Long-OK), Global Search, and the On Now Hub.
-- **Global EPG Program Search (`GlobalSearchAdapter`)**: Upgraded Search dialog searches both **არხები** (name/category) and **გადაცემები (EPG)** (live & upcoming titles/descriptions across all 155 channels), with live `LIVE` / `HH:mm` badges, immediate tuning on channels & live programs, and Program Detail Card on upcoming programs.
-- **Smart "რა გადის ახლა?" Hub (`dialog_on_now.xml` / `OnNowAdapter`)**: Full-screen discovery hub accessible from the left drawer (`ახლა გადის`), Quick Controls Bar, Settings, Web Remote, and customizable Remote Color Keys — with 5 filter tabs (`ყველა`, `კინო`, `დოკუმენტური`, `სპორტი`, `სხვა`), 1-line `<desc>` previews, progress bars, and remaining minutes (`დარჩა N წთ`).
-- **VOD / Continue Watching Mode (`VodResumeManager`)**: Automatically detects non-live VOD streams (`.mp4`/`.mkv`/`.avi`/`.mov`/`.webm`, `/movie/`, `/series/`, or non-live `> 2 min` duration), saves up to 30 items between `15s` and `92%` completion, auto-resumes with a calm floating pill (`"გაგრძელება 42:15-დან"`), adds `"თავიდან დაწყება"` in Quick Controls, and exposes a dynamic `"გაგრძელება"` drawer section only when resumable items exist (long-press to remove).
-- **Phone Wi-Fi Web Remote 3.0 — Browser Voice Search/Switch & Backup v2 (`WebRemoteServer`)**: Adds zero-TV-RAM mobile browser `SpeechRecognition` (`ქარ / РУС / ENG`) + authenticated `POST /api/voice` supporting Georgian/Russian/English voice commands, fuzzy channel tuning, and live/upcoming EPG lookup, alongside Backup/Restore v2 covering all v2.6.0/v2.7.0 preferences and VOD Continue Watching progress (never tokens/PINs).
-- **GitHub Automation 2.0**:
-  - Expanded Personal EPG (`scripts/build_personal_epg.py`) covering 115–130+ of the 155 channels with compact `<desc>` & `<category>` in a lean gzipped `epg.xml.gz`.
-  - Automated Dead-Channel Replacement Pull Requests (`scripts/health_check.py` + `.github/workflows/health-check.yml`): when a channel reaches 3+ consecutive offline runs with no working backup, searches `iptv-org` playlists, live-verifies candidates (6s timeout), and opens/updates a Pull Request on `auto/replace-dead-channels` for 1-click review (never blindly overwriting `main`).
+## System Architecture
 
-## Highlights in v2.6.0 (Reliability, Audio/Video Polish, Eye-Care & Remote Remapping)
-- **1-Button Recall / Last Channel (`RecallManager`)**: Tracks committed live channels cleanly (ignoring 450ms rapid zapping intermediates); triggered via `KEYCODE_LAST_CHANNEL`, `KEYCODE_TV_INPUT`, single `KEYCODE_0` (600ms recall timer that still allows multi-digit entry like `05`/`10`), Quick Controls Bar (`წინა არხი`), and Phone Wi-Fi Remote (`წინა არხი`).
-- **Smart Live Failover (`FailoverManager`)**: Automatically switches silently to the next `backupUrl` on playback errors or unexpected `> 5s` buffering stalls (capped per session), shows a calm floating `"სათადარიგო წყარო"` pill while active, and resets to primary on the next channel change.
-- **Network Watchdog (`NetworkWatchdog`)**: Lightweight `ConnectivityManager.NetworkCallback` showing `"ინტერნეტი გაითიშა — მიმდინარეობს ლოდინი..."` on drops and waiting 1.2s after `onAvailable` for DHCP/DNS settle before silently resuming playback.
-- **Per-Channel A/V Sync Offset (`AvSyncAudioProcessor`)**: Custom bounded (`<= 512 KB` PCM ring buffer) Media3 `BaseAudioProcessor` wired via `DefaultRenderersFactory.buildAudioSink` for real-time `-500ms..+500ms` (`50ms` steps) lip-sync persisted per channel URL, controlled via a compact floating bottom adjuster while live video stays visible.
-- **Night Audio Compressor (`NightAudioController`)**: Late-night clear dialogue / dynamic leveling (`ღამის ხმა`) using Android 9+ `DynamicsProcessing` (Pre-EQ vocal presence + 3-band MBC + soft peak Limiter) with defensive `Throwable` fallback to gentle `LoudnessEnhancer`.
-- **Warm Eye-Care Filter (`თბილი ფილტრი`)**: Zero-CPU translucent amber overlay cycling `გამორთული` / `რბილი` / `თბილი` in Quick Controls, Settings, and Web Remote.
-- **Low Internet Mode (`720p რეჟიმი`)**: One-click `1280x720` & `3 Mbps` bitrate cap on `DefaultTrackSelector` that integrates cleanly with manual quality limits and restores full adaptive 1080p/4K when off.
-- **Subtitle Style Customization (`სუბტიტრების სტილი`)**: Live `CaptionStyleCompat` & `SubtitleView` styling for Size (`პატარა` / `საშუალო` / `დიდი`), Color (`თეთრი` / `ყვითელი`), and Background (`გამჭვირვალე შავი` / `მყარი შავი` / `ფონის გარეშე` with drop shadow).
-- **Minimalist Ambient Clock Screensaver**: Upgraded `"მხოლოდ ხმა"` screen with large `HH:mm` clock, channel name, live EPG program title, accent-tinted `EqualizerIndicatorView`, and gentle anti-burn-in fade-reposition every 45 seconds (stopped strictly on exit and `onPause`).
-- **Custom Remote Color Key Remapping (`პულტის ფერადი ღილაკები`)**: Remap Red, Green, Yellow, and Blue remote buttons in Settings across 11 quick actions (defaults: Red = Favorites, Green = EPG Grid, Yellow = Recall, Blue = Night Filter).
-- **Optional Auto-Start on TV Boot (`ავტომატური გაშვება ჩართვისას`)**: Persisted toggle (OFF by default) wired to `BootReceiver`.
+```mermaid
+flowchart TB
+    subgraph TV["Android TV Client — com.mytv.hyundai (55 Kotlin Files, XML Views, 1 GB RAM)"]
+        UI["ui/ — 2-Pane Settings Hub, Drawer, EPG Grid, Quick Bar, UiSoundEngine, MonogramDrawable"]
+        PLAYER["player/ — Media3 ExoPlayer, PlayerConfigHelper, FreezeWatchdog, AutoStallGuard, FailoverManager, AvSync, SubtitleSync"]
+        DATA["data/ — PlaylistRepository, EpgManager, SecureCredentialStore (AES-GCM), LogoLoader, UpdateManager (SHA-256), CrashGuard"]
+        REMOTE["remote/ — WebRemoteServer (:8787) + MdnsAdvertiser (curlyplay.local)"]
 
-## Highlights in v2.5.2 (AOSP Android 9 TV Self-Update Fix)
-- **Direct Package Installer Launch**: Removed the hard `canRequestPackageInstalls()` pre-block in `UpdateManager` (strictly after HTTPS + ZIP `PK` magic + constant-time SHA-256 checksum verification), launching `ACTION_VIEW` directly with automatic fallback to `ACTION_INSTALL_PACKAGE`.
-- **Hidden Android Settings & 1-Click Save-to-Downloads**: Added `openHiddenInstallSettings()` (tries `ACTION_MANAGE_UNKNOWN_APP_SOURCES` → `ACTION_APPLICATION_DETAILS_SETTINGS` → `ACTION_SECURITY_SETTINGS` → `ACTION_SETTINGS`) and `exportVerifiedApkToDownloads()` (`Download/CurlyPlay-update.apk`) with `"ნებართვის გახსნა"` and `"Download-ში შენახვა"` buttons in the Update dialog plus `"სისტემური ნებართვა (Android)"` inside Settings.
+        UI --> PLAYER
+        UI --> DATA
+        REMOTE --> UI
+        REMOTE --> PLAYER
+        DATA --> PLAYER
+    end
 
-## Highlights in v2.5.1 (Stability & UI Polish Hotfix)
-- **Strict Drawer Clipping & Elevated Opaque Headers**: Separated both left/right floating drawer headers (`elevation="4dp"`, opaque charcoal surfaces + dividers) cleanly from `RecyclerView`s (`clipChildren="true"`, `clipToPadding="true"`) with subtle `1.015f` focus zoom so scrolled rows never overlap the CurlyPlay logo.
-- **Systemic Anti-Crash TV Scrolling Engine**: Added `SafeLinearLayoutManager` (disables predictive animations + guards `IndexOutOfBoundsException`/`IllegalStateException`) across all `RecyclerView`s, 120ms debounced category focus switching, layout-safe adapter notifications, `LogoLoader` bounded `ThreadPoolExecutor` with `DiscardOldestPolicy()` + 3 MB `LruCache` + `Throwable` OOM guards, and lightweight `CrashGuard` diagnostics via authenticated `GET /api/last-crash`.
-- **Georgian Typography & Responsive Dialog Layout Audit**: Fixed Credits dialog width/wrapping (`ScrollView` + clamped width + `lineSpacingMultiplier="1.25"`), converted Settings/List menus to bounded `RecyclerView`s with pinned footers, added `includeFontPadding="true"` across all 12 layouts, and replaced fixed button/chip heights with `wrap_content` + `minHeight` for 720p/1080p and `"დიდი"` scale safety.
+    subgraph PHONE["LAN Phone PWA Remote 4.0 (Zero-Install Standalone Web App)"]
+        PWA["http://curlyplay.local:8787 — D-Pad & Touch Trackpad, Live TV Keyboard, Voice Search, 48h EPG, VOD Queue + .srt Upload/Sync, Backup v2"]
+    end
 
-## Highlights in v2.5.0
-- **Full TV Program Guide Grid (`EPG ცხრილი`)**:
-  - Full-screen floating dark EPG Guide overlay accessible from Quick Controls Bar (`პროგრამა (EPG)`), left drawer quick section, Settings, Web Remote, or remote `GUIDE` / `TV Contents` / `Bookmark` keys.
-  - Top horizontal category pill tabs (`←`/`→`), channel logo + number + name on left, live current program + `HH:mm–HH:mm` + progress bar in center, upcoming `შემდეგ` program on right, `OK` to tune immediately, and Long-OK / `MENU` to open past catch-up archive.
-- **Channel Pin & Custom Order (1–9 Quick Slots + Reordering)**:
-  - Long-press any channel to **Pin to Top** (`მიმაგრება ზევით (Pin)` / `Unpin`) or enter **TV Reorder Mode** (`რიგითობის შეცვლა (ზევით / ქვევით)`), moving channels directly with `↑`/`↓` and saving with `OK` or `BACK`.
-  - Direct numeric entry (`1–999`) respects pinned channels and custom ordering.
-- **Minimalist Accent Color Customization (`აქცენტის ფერი`)**:
-  - 5 instant, zero-restart living-room accent themes in Settings: `კლასიკური თეთრი` (`#FFFFFF`), `ელექტრო ლურჯი` (`#4DA3FF`), `ზურმუხტი` (`#34D399`), `ქარვა` (`#F59E0B`), and `იისფერი` (`#A78BFA`), live-tinting focus rings, equalizer bars, EPG/DVR progress bars, ON toggle pills, and active category highlights.
-- **Phone Wi-Fi Web Remote 2.1 — Drag & Drop Reorder + JSON Backup/Restore**:
-  - Preserves session token + 4-digit PIN auth, rate limiting, and SSRF protection while adding a **Manage Mode** for drag-and-drop & `↑`/`↓` channel/favorites ordering, Pin/Favorite/Hide channel & category toggles, one-click `curlyplay-backup-YYYYMMDD.json` export (never includes tokens/PINs), and schema + SSRF validated JSON restore (`<= 128 KB`).
-- **Automated Personal Lightweight EPG (`update-epg.yml`) & Auto-Healing Health Check (`health-check.yml`)**:
-  - Daily GitHub Action (`scripts/build_personal_epg.py`) compiles a compact `< 300 KB` `epg.xml.gz` filtered strictly to `channels.json` within `[now - 12h, now + 48h]`.
-  - Weekly Auto-Healing Health Check (`scripts/health_check.py`) probes every primary and backup stream (HLS, MPEG-TS, live radio), automatically promotes working backup URLs when primaries fail, tracks consecutive failures in `health-status.json`, and publishes a concise Markdown summary in GitHub Actions.
-- **All v2.3.0 / v2.4.0 Hardening, 60fps Floating UI, Anti-Freeze Engine & 155 Live Channels Preserved**:
-  - Private Release signing, SHA-256 verified updates, HTTPS `network_security_config.xml`, RAM-capped `DefaultLoadControl` + stall watchdog + network recovery, 450ms zapping debounce, per-channel audio boost & trim memory, 60fps `CurlyPlayIntroView` + synthesized intro sound, raster PNG launcher icons/banner, Credits dialog (`აპლიკაცია შექმნილია გიგი მეფარიშვილის მიერ`), and all 155 live-verified channels in `channels.json`.
+    subgraph DEVOPS["Self-Healing GitHub Actions CI/CD & Static Feeds"]
+        BUILD["build.yml — Signed Release APK + SHA-256 update-manifest.json"]
+        EPG_JOB["update-epg.yml — Daily Personal XMLTV Builder (epg.xml.gz, 101/131 ch)"]
+        HEALTH["health-check.yml — Weekly Stream & Stub-Loop Detector + Auto-Heal + Replacement PRs"]
+        CI["ci-validate.yml — Unified Repo Integrity & Secret Scan"]
+        PAGES["GitHub Pages — Live Status Dashboard (docs/index.html)"]
+
+        HEALTH --> PAGES
+        EPG_JOB --> PAGES
+    end
+
+    PWA <-->|"PIN / Session Token + REST JSON over LAN"| REMOTE
+    BUILD -->|"HTTPS + Constant-Time SHA-256"| DATA
+    EPG_JOB -->|"HTTPS Streaming GZIP XMLTV"| DATA
+    HEALTH -->|"channels.json + health-status.json"| DATA
+```
+
+---
+
+## Feature Matrix
+
+| Domain | Capabilities |
+| :--- | :--- |
+| **Live Playback & Stability** | **131** curated channels across **12** categories (`channels.json`), 3 RAM-safe buffer profiles, `1.0f` locked live-edge engine, `FailoverManager` multi-source failover, `AutoStallGuard` in-place 720p protection, `FreezeWatchdog` 10 s silent freeze recovery, `NetworkWatchdog` offline/recovery handling, per-channel aspect ratio (`Fit / Fill / Zoom / 16:9`), audio track, volume boost/trim, and `±500 ms` real-time A/V lip-sync. |
+| **TV UX & Navigation** | Categorized 2-pane floating Settings Hub (5 sections + read-only System Health card in `სისტემა`), 3 live dark Surface Themes + 5 Accent Themes, 350 ms Smart Zapping (with offline-channel skip), 1-button Recall (`0` / `LAST_CHANNEL`), Recent Channels strip (`↑`), Auto Top 15 `"ხშირად ნანახი"`, Hidden Channels & Categories Manager, configurable Startup Channel, Overscan calibration (`0% / 2% / 4%`), Night Dimmer + Warm Eye-Care filter, Idle Pause Screensaver (`5 / 10 / 15 min`), universal same-key toggle behavior, and customizable Color Keys. |
+| **EPG, Catch-Up & VOD** | Personal lightweight XMLTV feed (**101 / 131** channels matched, `248 KB` gzipped), Full EPG Grid, 1-press `→` 48-hour schedule, Program Detail Card, Global Channel + Program Search, `"რა გადის ახლა?"` Discovery Hub, Catch-Up archive playback + progressive `±10s / ±1m / ±5m` Timeshift Seek UI, VOD Continue Watching (auto-resume + restart), Multi-Playlist M3U & Xtream Codes profiles, VOD Queue (up to 20 URLs), and contextual `.srt` subtitle upload + `±0.5 s` live sync offset (`-10s..+10s`). |
+| **Phone PWA Remote 4.0** | Installable standalone mobile web app served directly from TV on `:8787` with permanent `http://curlyplay.local:8787` mDNS zero-IP discovery, QR auto-login & 4-digit PIN auth, 4-tab mobile UX (`პულტი / არხები / EPG / მედია`), D-Pad + Touch Swipe Trackpad, Live TV Keyboard typing, browser Voice Search (`ka / ru / en`), full 48h Phone EPG, drag-and-drop channel ordering, VOD Cast + `.srt` sync, and JSON Backup/Restore v2. |
+| **Security & DevOps** | Android Keystore `AES/GCM/NoPadding` for Xtream secrets, SHA-256 verified self-updater, XXE-safe EPG streaming, CSP + SSRF + bounded-socket Web Remote, `CrashGuard` log redaction, daily personal EPG workflow, weekly health check with 2-sample static-ad/stub-loop ("заглушка") detection & automated replacement PRs, PR/push CI validator, and live GitHub Pages Status Dashboard. |
+
+---
+
+## Repository Structure
+
+```text
+CurlyPlay/
+├── app/
+│   ├── build.gradle.kts                  # Android TV app config (minSdk 24, targetSdk 34, R8 minify/shrink)
+│   ├── proguard-rules.pro                # Keep rules + release android.util.Log.v/d/i stripping
+│   └── src/main/
+│       ├── AndroidManifest.xml           # Theme.CurlyPlay.Splash, allowBackup=false, FileProvider, BootReceiver
+│       ├── java/com/mytv/hyundai/
+│       │   ├── MainActivity.kt           # 3-stage async lifecycle & TV playback coordinator
+│       │   ├── BootReceiver.kt           # Opt-in auto-start on TV boot
+│       │   ├── data/                     # PlaylistRepository, EpgManager, SecureCredentialStore, UpdateManager,
+│       │   │                             # PreferencesManager, PlaylistProfileManager, XtreamClient, LogoLoader,
+│       │   │                             # HealthStatusManager, MemoryHygieneManager, CrashGuard, Recent/WatchStats
+│       │   ├── model/                    # Channel, CategoryItem, EpgProgram, AppUpdateInfo, VodProgressItem
+│       │   ├── player/                   # PlayerConfigHelper, AvSyncAudioProcessor, NightAudioController,
+│       │   │                             # FailoverManager, AutoStallGuard, FreezeWatchdog, NetworkWatchdog,
+│       │   │                             # CatchUpHelper, RecallManager, VodResumeManager, VodQueueManager, SubtitleSyncHelper
+│       │   ├── remote/                   # WebRemoteServer (:8787 PWA 4.0), MdnsAdvertiser, QrCodeGenerator
+│       │   └── ui/                       # SettingsHubController, DrawerController, KeyInputHandler, MenuDialogs,
+│       │                                 # UiSoundEngine, MonogramDrawable, TvFocusAnimator, SurfaceTheme,
+│       │                                 # AccentTheme, SafeLinearLayoutManager, TopSlimLoaderView & adapters
+│       └── res/                          # XML Views, splash launch theme, monochrome vectors & Georgian strings
+├── scripts/
+│   ├── validate_project.py               # Unified CI validator (channels, version, EPG XML, Android XML, Python, secrets)
+│   ├── health_check.py                   # Weekly stream health checker + 2-sample stub/promo-loop detector + PR proposer
+│   ├── build_personal_epg.py             # Lightweight personal XMLTV EPG aggregator (epg.xml.gz)
+│   └── generate_status_page.py           # Static GitHub Pages status dashboard generator (docs/index.html)
+├── docs/
+│   ├── index.html                        # Live GitHub Pages Status & Download Dashboard
+│   ├── assets/logo.png                   # Brand logo asset for README & GitHub Pages
+│   └── screenshots/                      # TV & Phone Remote screenshot gallery
+├── .github/
+│   ├── workflows/                        # build.yml, ci-validate.yml, health-check.yml, update-epg.yml
+│   ├── ISSUE_TEMPLATE/                   # Structured bug report & feature request forms
+│   └── pull_request_template.md          # Standardized PR checklist
+├── channels.json                         # Curated live channel catalog (131 channels, 12 categories)
+├── epg.xml.gz                            # Personal lightweight gzipped XMLTV schedule
+├── version.json                          # Release metadata synced with app/build.gradle.kts
+├── CHANGELOG.md                          # Version history (Keep a Changelog)
+├── CONTRIBUTING.md                       # Local dev, validation & PR guidelines
+├── SECURITY.md                           # Security architecture & vulnerability disclosure policy
+└── LICENSE                               # MIT License
+```
+
+---
+
+## Local Build & Release Signing
+
+### Prerequisites
+- **JDK 17** (Temurin / OpenJDK 17)
+- **Gradle 8.7+** and **Android SDK Platform 34**
+- **Python 3.10+** (standard library only — used for repository validation and automation scripts)
+
+### Build & Validate Locally
+```bash
+# 1. Run unified repository integrity, XML, EPG, and secret checks
+python3 scripts/validate_project.py
+
+# 2. Build a debug APK
+gradle assembleDebug
+
+# 3. Build a minified, signed release APK (using environment variables — never commit keystores)
+export KEYSTORE_FILE="/path/to/curlyplay-release.p12"
+export KEYSTORE_PASSWORD="<your-store-password>"
+export KEY_ALIAS="<your-key-alias>"
+export KEY_PASSWORD="<your-key-password>"
+gradle assembleRelease
+```
+
+### GitHub Actions Automated Release Secrets
+Pushes to `main` automatically run `.github/workflows/build.yml` to build, sign, hash (SHA-256), and publish `CurlyPlay-release.apk` + `update-manifest.json` under the `latest` release tag. Configure these 4 secrets in **Repository Settings → Secrets and variables → Actions**:
+
+| Secret Name | Purpose |
+| :--- | :--- |
+| `KEYSTORE_BASE64` | Base64-encoded PKCS#12 (`.p12`) release signing keystore |
+| `KEYSTORE_PASSWORD` | Keystore password |
+| `KEY_ALIAS` | Signing key alias inside the keystore |
+| `KEY_PASSWORD` | Private key password |
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/tv-live-drawer.png" alt="CurlyPlay TV Live Drawer & EPG Preview" width="100%" /><br />
+      <sub><b>Main TV Drawer &amp; Live EPG Preview</b> — Bounded focus borders, 10-channel page jump &amp; monogram fallbacks</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/tv-epg-grid.png" alt="CurlyPlay Full EPG Grid & 48h Schedule" width="100%" /><br />
+      <sub><b>Full EPG Grid &amp; 1-Press 48-Hour Schedule</b> — Press <code>→</code> on any channel for full 48h listings &amp; Catch-Up</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/tv-settings-hub.png" alt="CurlyPlay 2-Pane Settings Hub & System Health" width="100%" /><br />
+      <sub><b>Categorized 2-Pane Settings Hub</b> — Surface/Accent Themes, Buffer Profiles, Sounds &amp; System Health card</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/phone-pwa-remote.png" alt="CurlyPlay Phone PWA Remote 4.0" width="100%" /><br />
+      <sub><b>Phone PWA Remote 4.0 (<code>curlyplay.local:8787</code>)</b> — Trackpad, Voice, Live Keyboard, 48h EPG &amp; VOD/SRT Cast</sub>
+    </td>
+  </tr>
+</table>
+
+> *Tip: Capture and drop updated TV/phone screenshots into [`docs/screenshots/`](docs/screenshots/README.md) using the filenames above to populate the gallery automatically.*
+
+---
+
+## License & Credits
+
+Licensed under the [MIT License](LICENSE).  
+**CurlyPlay** is engineered and maintained by **Giorgi Meparishvili** (`gmepar`).

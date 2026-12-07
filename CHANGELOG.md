@@ -1,0 +1,109 @@
+# Changelog
+
+All notable changes to **CurlyPlay** (`com.mytv.hyundai`) are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [3.2.0] — 2026-12-07
+
+### Fixed
+- **Zero-Stutter IPTV Playback Engine**: Locked HLS `MediaItem.LiveConfiguration` speed to `1.0f` (`6s–8s` target offset), re-tuned all 3 `DefaultLoadControl` profiles with `prioritizeTimeOverSizeThresholds = true`, switched to `HlsMediaSource` (`allowChunklessPreparation = false`, `DefaultLoadErrorHandlingPolicy(4)`), and widened HTTP timeouts (`10s/15s`) with cross-protocol & 302 redirect support.
+- **Eliminated Black-Screen Reload Loops & Flashing Loader**: Restricted `vSwitchFadeVeil` strictly to explicit user channel switches, added a `750 ms` debounce to `TopSlimLoaderView` during active playback, raised `FailoverManager` stall threshold to `12 s` (triggering only when a distinct `backupUrl` exists), and tightened `AutoStallGuard` to count only `> 2 s` sustained stalls (`3` in `120 s`, in-place 720p cap).
+- **Zero-Overhead Audio Bypass**: `AvSyncAudioProcessor` returns `AudioFormat.NOT_SET` when `offsetMs == 0` (reconfiguring on demand when non-zero), and `NightAudioController` avoids instantiating `DynamicsProcessing` when disabled.
+- **Purged Dead & Static-Ad ("Заглушка") Russian Channels**: Permanently removed 24 Russian channels redirecting to `cinerama.uz/blocked` or stuck in frozen static loops, rescued 3 channels via verified live backups (`155 → 131` channels), and upgraded `scripts/health_check.py` with automatic 2-sample static-ad/stub-loop detection.
+
+### Added
+- **Zero-Black-Screen Animated Splash & Synthesized Chime**: Pixel-aligned `Theme.CurlyPlay.Splash` (`bg_launch_splash.xml`) handing off seamlessly to an animated accent-ring splash held until `onRenderedFirstFrame()` (`4.5 s` ceiling), plus pure-Kotlin `< 100 KB` PCM `UiSoundEngine` (`playStartupChime`, `playFocusTick`, `playSelect`, `playBack`) and 3-stage async cold startup.
+- **Security Hardening**: `SecureCredentialStore` (Android Keystore `AES/GCM/NoPadding` for Xtream passwords with legacy auto-migration), `CrashGuard` credential redaction, `WebRemoteServer` `8 s` socket timeout + 8-socket bound + `16 KB` header cap + `CSP`/`Referrer-Policy` headers, `fullBackupContent="false"`, strict HTTP/EPG byte caps + `DOCDECL` rejection, and release `Log.v/d/i` stripping.
+- **9 Practical TV & Phone Features**: `FreezeWatchdog` (silent 10 s video freeze recovery), `350 ms` Smart Zapping with offline-channel skip, Hidden Channels & Categories Manager, Configurable Startup Channel, Idle Pause Screensaver (`5 / 10 / 15 min`), contextual VOD `.srt` Subtitle Sync Offset (`±0.5 s`, TV + Phone `POST /api/subtitle/offset`), Subtle UI Navigation Sounds, zero-bitmap `MonogramDrawable` fallback badges, and a compact System Health mini-card inside Settings → `სისტემა`.
+
+### Changed
+- Upgraded `LogoLoader` two-pass `BitmapFactory` cap to `128×128 px`, enforced `setHasFixedSize(true)` + `setItemViewCacheSize(8)` across all `RecyclerView`s, and synced all new preferences into Backup/Restore v2.
+
+---
+
+## [3.1.1] — 2026-12-07
+
+### Fixed
+- Eliminated focus-border overflow/clipping across menus, channels, settings, EPG, and dialogs by replacing `1.015f`/`1.02f` scale overshoot with strictly inset `1.0f` accent borders, `clipToOutline = true`, and uniform `RecyclerView` padding.
+- Implemented universal same-key toggle behavior across all remote shortcuts (`ActiveToggleSurface` + `attachShortcutKeyListener`).
+- Enabled 1-press `DPAD_RIGHT` (`→`) to open the 48-hour channel schedule directly from EPG Grid and Channel Drawer (and `DPAD_LEFT` / `BACK` to return with preserved focus).
+
+---
+
+## [3.1.0] — 2026-12-07
+
+### Added
+- **Permanent Zero-IP Discovery (`MdnsAdvertiser`)**: Advertises `http://curlyplay.local:8787` over LAN via `NsdManager` + defensive UDP multicast responder.
+- **Phone PWA Remote 4.0**: 4-tab mobile layout (`პულტი / არხები / EPG / მედია`), Touch Swipe Trackpad, Live TV Keyboard typing (`POST /api/keyboard`), and Full Phone EPG + 48h schedules (`GET /api/epg/now`, `/api/epg/channel`).
+- **Multi-Playlist & Xtream Codes Profiles (`PlaylistProfileManager`, `XtreamClient`)**: Add M3U URLs or Xtream Live/VOD accounts alongside the built-in catalog.
+- **VOD Queue & `.srt` Subtitle Upload (`VodQueueManager`)**: Queue up to 20 VOD URLs with auto-advance and upload UTF-8 `.srt` subtitles (`<= 512 KB`).
+- **GitHub Pages Live Status Dashboard**: Automated Georgian status dashboard (`scripts/generate_status_page.py` → `docs/index.html`).
+
+---
+
+## [3.0.0] — 2026-12-07
+
+### Added
+- Categorized 2-pane floating TV Settings Hub (`SettingsHubController`) replacing the long flat Settings list.
+- 3 live dark Surface Themes (`SurfaceTheme`) + fast cold-start splash overlay.
+- Recent Channels Quick Strip (`DPAD_UP`), Auto Top 15 `"ხშირად ნანახი"` (`WatchStatsManager`), `AutoStallGuard`, and Catch-Up / progressive Timeshift Seek UI (`±10s / ±1m / ±5m`).
+
+### Changed
+- De-cluttered the bottom Quick Controls Bar into a single row of 7 daily chips.
+
+---
+
+## [2.9.0] — 2026-12-07
+
+### Added
+- Seamless channel-switch fade veil + `2.5 dp` `TopSlimLoaderView`, TV Overscan calibration (`0% / 2% / 4%`), configurable OSD auto-hide timer (`2s / 4s / 6s`), Ultra-Minimal Banner mode, fast 10-channel page jump, debounced Drawer EPG Preview Card, 48-hour Channel Schedule, and installable standalone PWA Phone Remote with live Now-Playing sync.
+
+---
+
+## [2.8.0] — 2026-12-07
+
+### Added
+- Modular refactoring (`KeyInputHandler`, `PlayerConfigHelper`, `DrawerController`), `MemoryHygieneManager` (`onTrimMemory` + one-click cache clear), per-channel Aspect Ratio & Audio Track memory, Preferred Audio/Subtitle Language presets, 3 RAM-safe Buffer Profiles, and `HealthStatusManager` (`health-status.json` badges + `"მხოლოდ მუშა არხები"` filter).
+
+---
+
+## [2.7.1] — 2026-12-07
+
+### Fixed
+- Resolved off-main-thread `ExoPlayer` access crash in `/api/state`, added dedicated `POST /api/auth` PIN → token exchange with brute-force lockouts, and switched QR/PIN dialogs to live single-source-of-truth session getters.
+
+---
+
+## [2.7.0] — 2026-12-07
+
+### Added
+- Smart EPG Discovery Suite (Program Detail Card with `<desc>`, Global Channel + Program Search, `"რა გადის ახლა?"` Hub), VOD Continue Watching mode, Phone Web Remote 3.0 with browser Voice Search & Backup/Restore v2, expanded personal EPG builder, and automated dead-channel replacement Pull Requests.
+
+---
+
+## [2.6.0] — 2026-12-07
+
+### Added
+- 1-button Recall (`RecallManager`), Smart Live Failover (`FailoverManager`), `NetworkWatchdog`, real-time per-channel A/V Sync (`AvSyncAudioProcessor`), `NightAudioController`, Warm Eye-Care filter, Low Internet 720p mode, Subtitle Style customization, minimalist Ambient Clock screensaver, Remote Color Key remapping, and optional Launch on Boot (`BootReceiver`).
+
+---
+
+## [2.5.2] — 2026-12-07
+
+### Fixed
+- Removed hard `canRequestPackageInstalls()` pre-block in `UpdateManager` so stripped AOSP Android 9 TVs can launch the verified APK installer directly, plus hidden System Settings launcher and Save-to-Downloads fallback.
+
+---
+
+## [2.5.1] — 2026-12-07
+
+### Fixed
+- Eliminated drawer clipping, `RecyclerView` fast-scroll crashes (`SafeLinearLayoutManager` + `itemAnimator = null`), and Georgian typography clipping (`includeFontPadding="true"`).
+
+---
+
+## [2.5.0] and Earlier (`2.1.0` – `2.5.0`)
+- Established Full EPG Grid, Pin & Reorder channels, 5 Accent Themes, Web Remote 2.x with QR auth, private release signing + SHA-256 update manifest CI, personal `epg.xml.gz` feed, weekly stream health checks, and DVR/catch-up playback.

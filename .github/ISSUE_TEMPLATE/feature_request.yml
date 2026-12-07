@@ -1,0 +1,45 @@
+name: Feature Request
+description: Propose a focused improvement or new capability for CurlyPlay
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        CurlyPlay is engineered for 60fps performance on 1 GB RAM Android TV hardware using pure Kotlin + XML Views. Please keep proposals lean and TV-remote friendly.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Motivation
+      description: What user or engineering workflow does this improve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: How should this work with a standard TV D-Pad remote or the Phone PWA Remote?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Target Component
+      options:
+        - Playback Engine (ExoPlayer / Audio / Subtitles)
+        - TV Interface & Settings Hub
+        - EPG & Discovery
+        - Phone PWA Remote (:8787)
+        - Playlists / Xtream / VOD
+        - CI/CD & Status Dashboard
+    validations:
+      required: true
+
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Low-RAM & UI Footprint Notes (Optional)
+      description: Any thoughts on memory footprint, zero-dependency implementation, or avoiding HUD clutter.

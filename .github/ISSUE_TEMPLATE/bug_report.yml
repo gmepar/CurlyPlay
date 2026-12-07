@@ -1,0 +1,68 @@
+name: Bug Report
+description: Report a playback, UI, EPG, or Phone Web Remote issue in CurlyPlay
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please include your TV hardware and CurlyPlay version so we can reproduce and fix it cleanly.
+
+  - type: input
+    id: version
+    attributes:
+      label: CurlyPlay Version
+      description: Shown in Settings -> სისტემა (e.g., v3.2.0)
+      placeholder: "v3.2.0"
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: TV / Device & Android Version
+      description: Model name, Android version, and approximate RAM
+      placeholder: "Hyundai 50HY8800SMUHD — AOSP Android 9.0 (1 GB RAM)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Area
+      options:
+        - Live TV Playback / Buffering / Audio
+        - TV UI / Remote D-Pad Navigation
+        - EPG Guide / 48h Schedule / Catch-Up
+        - Phone Wi-Fi PWA Remote (:8787 / mDNS)
+        - Multi-Playlist / Xtream / VOD / .srt Subtitles
+        - In-App Updater / GitHub Automation
+        - Channel Stream Offline or Static Stub ("заглушка")
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What Happened?
+      description: Clear description of the bug and expected behavior.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open CurlyPlay and tune to channel '...'
+        2. Press '...' on the TV remote
+        3. Observe '...'
+    validations:
+      required: true
+
+  - type: textarea
+    id: crash_log
+    attributes:
+      label: CrashGuard Report or Logs (Optional)
+      description: Paste output from http://curlyplay.local:8787/api/last-crash (never include passwords or PINs).
+      render: text

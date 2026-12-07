@@ -122,7 +122,11 @@ def build_snapshot(
         if has_epg:
             epg_matched_channels += 1
 
-        h_entry = health_by_key.get(f"{name}||{category}") or health_by_url.get(url)
+        h_entry = (
+            health_by_key.get(f"{name}|{category}")
+            or health_by_key.get(f"{name}||{category}")
+            or health_by_url.get(url)
+        )
         if h_entry is not None and "online" in h_entry:
             status = "online" if bool(h_entry.get("online")) else "offline"
             if status == "online":
@@ -165,8 +169,8 @@ def build_snapshot(
         health_last_run = health_doc["lastRunUtc"].strip()
 
     return {
-        "versionName": str(version_doc.get("versionName") or "3.1.0"),
-        "versionCode": int(version_doc.get("versionCode") or 17),
+        "versionName": str(version_doc.get("versionName") or "3.2.0"),
+        "versionCode": int(version_doc.get("versionCode") or 19),
         "apkUrl": str(version_doc.get("apkUrl") or DEFAULT_APK_URL),
         "notes": str(version_doc.get("notes") or ""),
         "generatedUtc": generated_utc,
@@ -201,24 +205,30 @@ def render_html(snapshot: dict[str, Any]) -> str:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0d0e14">
+<meta name="theme-color" content="#101218">
+<link rel="icon" type="image/png" href="assets/logo.png">
+<link rel="apple-touch-icon" href="assets/logo.png">
 <title>CurlyPlay — არხების სტატუსი და გადმოწერა</title>
 <style>
-:root{{--bg:#0d0e14;--surface:#151722;--surface2:#1c1f2e;--border:rgba(255,255,255,.1);--border-hi:rgba(255,255,255,.22);--text:#f5f6fa;--sub:#9fa4b8;--muted:#6e7388;--green:#34d399;--green-bg:rgba(52,211,153,.14);--red:#fb7185;--red-bg:rgba(251,113,133,.14);--amber:#fbbf24;--amber-bg:rgba(251,191,36,.14);--blue:#60a5fa;--blue-bg:rgba(96,165,250,.14)}}
+:root{{--bg:#101218;--surface:#161923;--surface2:#1e2230;--border:rgba(255,255,255,.10);--border-hi:rgba(255,255,255,.22);--text:#f5f6fa;--sub:#a4a9be;--muted:#71768c;--green:#34d399;--green-bg:rgba(52,211,153,.14);--red:#fb7185;--red-bg:rgba(251,113,133,.14);--amber:#fbbf24;--amber-bg:rgba(251,191,36,.14);--blue:#60a5fa;--blue-bg:rgba(96,165,250,.14)}}
 *{{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Noto Sans Georgian',sans-serif}}
-body{{background:radial-gradient(circle at 20% 0%,#1a1d2e 0%,#0d0e14 55%);color:var(--text);min-height:100vh;padding:24px 16px 56px;line-height:1.5}}
+body{{background:radial-gradient(circle at 18% 0%,#1d2133 0%,#101218 52%);color:var(--text);min-height:100vh;padding:24px 16px 56px;line-height:1.5}}
 .wrap{{max-width:1120px;margin:0 auto}}
-.hero{{background:var(--surface);border:1px solid var(--border);border-radius:24px;padding:26px 24px;margin-bottom:18px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px}}
+.hero{{background:linear-gradient(145deg,rgba(28,32,46,.95),rgba(20,23,33,.96));border:1px solid var(--border);border-radius:24px;padding:26px 26px;margin-bottom:18px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px;box-shadow:0 20px 50px rgba(0,0,0,.35)}}
 .brand-col{{flex:1;min-width:260px}}
-.brand-row{{display:flex;align-items:center;gap:12px;margin-bottom:10px}}
-.logo{{width:42px;height:42px;border-radius:13px;background:#1f2335;border:1px solid var(--border-hi);display:flex;align-items:center;justify-content:center;flex-shrink:0}}
+.brand-row{{display:flex;align-items:center;gap:14px;margin-bottom:10px}}
+.logo{{width:48px;height:48px;border-radius:14px;background:#1f2335;border:1px solid var(--border-hi);overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0}}
+.logo img{{width:100%;height:100%;object-fit:cover;display:block}}
 .brand-title{{font-size:26px;font-weight:800;letter-spacing:.2px}}
 .ver-pill{{font-size:12px;font-weight:700;padding:4px 11px;border-radius:999px;background:rgba(255,255,255,.1);border:1px solid var(--border-hi);color:#fff}}
-.hero-notes{{font-size:13px;color:var(--sub);max-width:680px}}
+.live-pill{{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--green-bg);border:1px solid rgba(52,211,153,.35);color:var(--green)}}
+.hero-notes{{font-size:13px;color:var(--sub);max-width:660px}}
 .cta-col{{display:flex;flex-wrap:wrap;gap:10px;align-items:center}}
-.cta-btn{{display:inline-flex;align-items:center;gap:8px;padding:13px 20px;border-radius:14px;font-size:14px;font-weight:700;text-decoration:none;transition:transform .12s,opacity .12s;border:1px solid var(--border-hi)}}
-.cta-btn.primary{{background:#fff;color:#0d0e14;border-color:#fff}}
+.cta-btn{{display:inline-flex;align-items:center;gap:8px;padding:12px 18px;border-radius:14px;font-size:13.5px;font-weight:700;text-decoration:none;transition:transform .12s,background .15s,border-color .15s;border:1px solid var(--border-hi)}}
+.cta-btn.primary{{background:#fff;color:#101218;border-color:#fff}}
+.cta-btn.primary:hover{{background:#e8ebf5}}
 .cta-btn.secondary{{background:var(--surface2);color:#fff}}
+.cta-btn.secondary:hover{{border-color:rgba(255,255,255,.38);background:#262b3d}}
 .cta-btn:active{{transform:scale(.97)}}
 .kpis{{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}}
 .kpi{{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:18px 18px 16px}}
@@ -267,17 +277,19 @@ tr:hover td{{background:rgba(255,255,255,.03)}}
   <header class="hero">
     <div class="brand-col">
       <div class="brand-row">
-        <div class="logo" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="8,5 19,12 8,19" stroke-dasharray="6 3"/></svg>
+        <div class="logo">
+          <img src="assets/logo.png" alt="CurlyPlay Logo" width="48" height="48">
         </div>
         <h1 class="brand-title">CurlyPlay</h1>
         <span class="ver-pill" id="heroVersion">v{version_name}</span>
+        <span class="live-pill"><span class="dot"></span>Android TV</span>
       </div>
       <p class="hero-notes" id="heroNotes">{notes}</p>
     </div>
     <div class="cta-col">
       <a class="cta-btn primary" id="apkLink" href="{apk_url}">APK ჩამოტვირთვა (v{version_name})</a>
-      <a class="cta-btn secondary" href="https://github.com/gmepar/CurlyPlay/releases">ყველა ვერსია</a>
+      <a class="cta-btn secondary" href="https://github.com/gmepar/CurlyPlay" target="_blank" rel="noopener noreferrer">GitHub რეპოზიტორია</a>
+      <a class="cta-btn secondary" href="https://github.com/gmepar/CurlyPlay/releases" target="_blank" rel="noopener noreferrer">ყველა ვერსია</a>
     </div>
   </header>
 
@@ -507,8 +519,7 @@ async function tryLiveHealthRefresh(){{
     if(!h||typeof h.channels!=='object')return;
     let updatedAny=false;
     channels=channels.map(c=>{{
-      const key=c.name+'||'+c.category;
-      const entry=h.channels[key];
+      const entry=h.channels[c.name+'|'+c.category]||h.channels[c.name+'||'+c.category];
       if(!entry||typeof entry.online!=='boolean')return c;
       updatedAny=true;
       return Object.assign({{}},c,{{
