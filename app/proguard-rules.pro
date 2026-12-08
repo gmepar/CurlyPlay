@@ -21,6 +21,7 @@
 -keep class io.github.gmepar.curlyplay.ui.VerticalFocusStepper { *; }
 -keep class io.github.gmepar.curlyplay.ui.DrawerController { *; }
 -keep class io.github.gmepar.curlyplay.ui.KeyInputHandler { *; }
+-keep class io.github.gmepar.curlyplay.ui.TouchGestureHelper { *; }
 -keep class io.github.gmepar.curlyplay.ui.UiSoundEngine { *; }
 -keep class io.github.gmepar.curlyplay.ui.MonogramDrawable { *; }
 -keep class io.github.gmepar.curlyplay.data.CrashGuard { *; }

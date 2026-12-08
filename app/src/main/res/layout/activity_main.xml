@@ -318,6 +318,26 @@
                 android:textColor="@color/text_primary"
                 android:textSize="13sp" />
         </LinearLayout>
+
+        <!-- Minimal Transient Touch Brightness / Volume / Seek Indicator (invisible on TV) -->
+        <TextView
+            android:id="@+id/pillTouchAdjust"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_banner"
+            android:focusable="false"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:includeFontPadding="true"
+            android:minWidth="132dp"
+            android:paddingStart="18dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="18dp"
+            android:paddingBottom="8dp"
+            android:textColor="@color/text_primary"
+            android:textSize="14sp"
+            android:visibility="gone" />
     </LinearLayout>
 
     <!-- Modern Floating 2-Pane Drawer (16dp outer margins, 20dp obsidian cards, strict clipping) -->
@@ -1440,7 +1460,7 @@
             android:background="@color/divider_subtle"
             android:focusable="false" />
 
-        <!-- Row 2: De-Cluttered Single-Row Focused Daily Quick Controls (7 chips) -->
+        <!-- Row 2: De-Cluttered Single-Row Focused Daily Quick Controls (7 chips + touch-only Menu pill) -->
         <LinearLayout
             android:id="@+id/quickChipsRow1"
             android:layout_width="match_parent"
@@ -1450,6 +1470,48 @@
             android:orientation="horizontal"
             android:paddingTop="2dp"
             android:paddingBottom="2dp">
+
+            <!-- 0. Touch-Only Channel Drawer Pill (ALWAYS GONE on TV D-pad mode) -->
+            <LinearLayout
+                android:id="@+id/btnQuickTouchMenu"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="0.95"
+                android:background="@drawable/bg_quick_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="50dp"
+                android:nextFocusDown="@+id/btnQuickTouchMenu"
+                android:nextFocusLeft="@+id/btnQuickTouchMenu"
+                android:nextFocusRight="@+id/btnQuickRecall"
+                android:nextFocusUp="@+id/btnDvrRew60"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="8dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_tv" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="true"
+                    android:maxLines="1"
+                    android:text="@string/quick_touch_menu"
+                    android:textColor="@color/text_primary"
+                    android:textSize="12sp" />
+            </LinearLayout>
 
             <!-- 1. Recall / Previous Channel -->
             <LinearLayout

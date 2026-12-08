@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [4.0.0] — 2026-12-08
+
+### Added
+- **First-Class 5-Button Mini-Remote Ergonomics**: Complete 1–2 click TV control using only `D-Pad`, `OK`, `Back`, `Home`, and `Volume` — `DPAD_DOWN` on live video now cleanly toggles the Quick Controls Bar (while `CH-`/`PAGE_DOWN` retain channel zapping), `KEYCODE_ESCAPE` is mapped universally alongside `KEYCODE_BACK` across `KeyInputHandler`, `MainActivity`, and `MenuDialogs`, and an optional **"ისრებით არხების გადართვა (მინი პულტი)"** toggle (OFF by default, synced in Backup/Restore v2) lets minimalist remotes zap channels with `←` / `→` on live video.
+- **Clean Touchscreen Adaptation for Phones & Tablets (`TouchGestureHelper.kt`)**: Added `DeviceProfile.hasTouchscreen` detection and a touch-only gesture controller on `playerView` with zero interference on TV D-Pad navigation: single tap toggles the Quick Controls Bar with a touch-only `"მენიუ"` pill (invisible on TV), left-edge horizontal swipe opens the Channel Drawer, double tap left/right seeks `±10 s` on seekable VOD/Catch-Up, vertical swipes on left/right halves (strictly gated to `hasTouchscreen && !isTelevision`) adjust screen brightness / media volume with a minimal transient indicator pill, and tapping outside dialogs or `drawerScrim` dismisses overlays cleanly.
+- **In-App Remote Controls Guide (`dialog_remote_guide.xml`)**: Added **"პულტის გზამკვლევი"** inside Settings → `პულტი და მართვა` displaying a scrollable, overscan-safe visual reference card for universal 5-button controls, full TV remote shortcuts with **live dynamic display of the 4 colored keys' configured actions**, and the live Phone Wi-Fi Remote address (`http://curlyplay.local:8787` + LAN IP).
+- **Automated Kotlin JUnit4 Unit Test Suite in CI**: Extracted pure-Kotlin `ChannelNumbering` helper and added 4 JVM JUnit4 test suites (`M3uParserTest`, `ChannelNumberingTest`, `SubtitleSyncHelperTest`, `SecurityValidationTest`) running automatically via `gradle testDebugUnitTest` in both `.github/workflows/ci-validate.yml` and before release APK signing in `.github/workflows/build.yml`.
+
+### Changed
+- **100% Automatic Zero-Touch Source Failover (`FailoverManager.kt`)**: Added an in-memory **Session Working-URL Cache** (`ConcurrentHashMap`) so re-tuning a channel whose primary stream failed immediately starts on its last known working URL, tracked `triedUrls` per tune attempt so every distinct source is tried at most once (zero infinite loops), lowered unrecovered stall failover to `10 s`, and kept zero manual source switcher UI.
+- **Broad OEM Audio-Codec Resilience (`PlayerConfigHelper.kt` & `MainActivity.kt`)**: Configured ExoPlayer with explicit movie/media `AudioAttributes` (`USAGE_MEDIA`, `AUDIO_CONTENT_TYPE_MOVIE`) and `setHandleAudioBecomingNoisy(true)`, disabled hardware `enableAudioTrackPlaybackParams` on Low-RAM and Android 7–9 boxes (`Build.VERSION_CODES.Q` threshold) to prevent OEM AudioTrack crackling/silence, and added single-shot automatic stereo downmix fallback (`setMaxAudioChannelCount(2)` + `setExceedAudioConstraintsIfNecessary(true)`) on surround audio decoder/AudioSink errors.
+
+---
+
 ## [3.3.0] — 2026-12-08
 
 ### Changed

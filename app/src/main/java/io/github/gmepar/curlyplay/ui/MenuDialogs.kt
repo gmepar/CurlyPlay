@@ -19,6 +19,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
@@ -132,13 +133,21 @@ object MenuDialogs {
                     KeyEvent.KEYCODE_DPAD_CENTER,
                     KeyEvent.KEYCODE_ENTER,
                     KeyEvent.KEYCODE_NUMPAD_ENTER -> TvFocusAnimator.onSelectSound?.invoke()
-                    KeyEvent.KEYCODE_BACK -> TvFocusAnimator.onBackSound?.invoke()
+                    KeyEvent.KEYCODE_BACK,
+                    KeyEvent.KEYCODE_ESCAPE -> TvFocusAnimator.onBackSound?.invoke()
                 }
                 if (onDialogShortcutKey?.invoke(surface, dialog, keyCode, event) == true) {
                     return@setOnKeyListener true
                 }
             }
-            delegate?.onKey(d, keyCode, event) ?: false
+            val handled = delegate?.onKey(d, keyCode, event) ?: false
+            if (!handled && keyCode == KeyEvent.KEYCODE_ESCAPE) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    d.dismiss()
+                }
+                return@setOnKeyListener true
+            }
+            handled
         }
     }
 
@@ -150,7 +159,7 @@ object MenuDialogs {
                 continue
             }
             return try {
-                if (keyCode == KeyEvent.KEYCODE_BACK) {
+                if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) {
                     top.dismiss()
                     true
                 } else {
@@ -172,6 +181,7 @@ object MenuDialogs {
         surface: ActiveToggleSurface = ActiveToggleSurface.OTHER_DIALOG
     ): Dialog {
         val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
+        dialog.setCanceledOnTouchOutside(true)
         registerActiveDialog(dialog, surface)
         attachShortcutKeyListener(dialog, surface, null)
         return dialog
@@ -1883,6 +1893,89 @@ object MenuDialogs {
         btnClose.setOnClickListener { dialog.dismiss() }
 
         val widthPx = computeClampedWidthPx(activity, targetWidthDp = 500, maxFraction = 0.84f)
+        applySurface(activity, root)
+        dialog.setContentView(root)
+        dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dialog.show()
+        TvFocusAnimator.animateDialogEnter(root)
+        btnClose.post { btnClose.requestFocus() }
+        return dialog
+    }
+
+    fun showRemoteGuideDialog(
+        activity: Activity,
+        colorRedLabel: String,
+        colorGreenLabel: String,
+        colorYellowLabel: String,
+        colorBlueLabel: String,
+        miniRemoteDpadZapEnabled: Boolean,
+        webRemoteEnabled: Boolean,
+        accentColor: Int = 0xFFFFFFFF.toInt()
+    ): Dialog {
+        val dialog = createDialog(activity, ActiveToggleSurface.OTHER_DIALOG)
+        val root = LayoutInflater.from(activity).inflate(R.layout.dialog_remote_guide, null)
+        val scrollView: ScrollView = root.findViewById(R.id.svRemoteGuide)
+        val tvMiniZapNotice: TextView = root.findViewById(R.id.tvGuideMiniZapNotice)
+        val tvRed: TextView = root.findViewById(R.id.tvGuideColorRed)
+        val tvGreen: TextView = root.findViewById(R.id.tvGuideColorGreen)
+        val tvYellow: TextView = root.findViewById(R.id.tvGuideColorYellow)
+        val tvBlue: TextView = root.findViewById(R.id.tvGuideColorBlue)
+        val tvPhoneDesc: TextView = root.findViewById(R.id.tvGuidePhoneDesc)
+        val tvPhoneUrl: TextView = root.findViewById(R.id.tvGuidePhoneUrl)
+        val btnClose: TextView = root.findViewById(R.id.btnRemoteGuideClose)
+
+        tvRed.text = colorRedLabel
+        tvGreen.text = colorGreenLabel
+        tvYellow.text = colorYellowLabel
+        tvBlue.text = colorBlueLabel
+        tvMiniZapNotice.visibility = if (miniRemoteDpadZapEnabled) View.VISIBLE else View.GONE
+
+        val localHostUrl = "http://${io.github.gmepar.curlyplay.remote.MdnsAdvertiser.LOCAL_HOSTNAME}:${WebRemoteServer.DEFAULT_PORT}"
+        if (webRemoteEnabled) {
+            val ip = WebRemoteServer.getLocalIpAddress()
+            tvPhoneDesc.text = activity.getString(R.string.remote_guide_phone_desc)
+            tvPhoneUrl.text = if (!ip.isNullOrBlank()) {
+                "$localHostUrl   ·   http://$ip:${WebRemoteServer.DEFAULT_PORT}"
+            } else {
+                localHostUrl
+            }
+            tvPhoneUrl.visibility = View.VISIBLE
+        } else {
+            tvPhoneDesc.text = activity.getString(R.string.remote_guide_phone_off)
+            tvPhoneUrl.text = localHostUrl
+            tvPhoneUrl.visibility = View.VISIBLE
+        }
+
+        btnClose.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
+        TvFocusAnimator.attach(btnClose, scale = 1.0f)
+        btnClose.setOnClickListener { dialog.dismiss() }
+
+        val scrollStepPx = (72f * activity.resources.displayMetrics.density).toInt().coerceAtLeast(48)
+        attachShortcutKeyListener(
+            dialog = dialog,
+            surface = ActiveToggleSurface.OTHER_DIALOG,
+            delegate = DialogInterface.OnKeyListener { _, keyCode, event ->
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    when (keyCode) {
+                        KeyEvent.KEYCODE_DPAD_UP -> {
+                            if (scrollView.canScrollVertically(-1)) {
+                                scrollView.smoothScrollBy(0, -scrollStepPx)
+                                return@OnKeyListener true
+                            }
+                        }
+                        KeyEvent.KEYCODE_DPAD_DOWN -> {
+                            if (scrollView.canScrollVertically(1)) {
+                                scrollView.smoothScrollBy(0, scrollStepPx)
+                                return@OnKeyListener true
+                            }
+                        }
+                    }
+                }
+                false
+            }
+        )
+
+        val widthPx = computeClampedWidthPx(activity, targetWidthDp = 640, maxFraction = 0.88f)
         applySurface(activity, root)
         dialog.setContentView(root)
         dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)

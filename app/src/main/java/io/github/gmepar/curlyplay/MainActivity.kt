@@ -21,6 +21,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.View
@@ -105,6 +106,7 @@ import io.github.gmepar.curlyplay.ui.SafeLinearLayoutManager
 import io.github.gmepar.curlyplay.ui.SettingsHubController
 import io.github.gmepar.curlyplay.ui.SurfaceTheme
 import io.github.gmepar.curlyplay.ui.TopSlimLoaderView
+import io.github.gmepar.curlyplay.ui.TouchGestureHelper
 import io.github.gmepar.curlyplay.ui.TvFocusAnimator
 import io.github.gmepar.curlyplay.ui.UiSoundEngine
 import org.json.JSONArray
@@ -139,6 +141,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pillNetworkOffline: LinearLayout
     private lateinit var pillVodResume: LinearLayout
     private lateinit var tvVodResumePill: TextView
+    private lateinit var pillTouchAdjust: TextView
 
     private lateinit var drawerContainer: LinearLayout
     private lateinit var drawerLeftPane: LinearLayout
@@ -202,6 +205,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnDvrFwd10: LinearLayout
     private lateinit var btnDvrLive: LinearLayout
 
+    private lateinit var btnQuickTouchMenu: LinearLayout
     private lateinit var btnQuickRecall: LinearLayout
     private lateinit var btnQuickOnNow: LinearLayout
     private lateinit var btnQuickQualityAudio: LinearLayout
@@ -448,7 +452,16 @@ class MainActivity : AppCompatActivity() {
         isRetryPending = false
         val channel = currentChannel ?: return@Runnable
         if (!isFinishing && !isDestroyed && !wasPausedByLifecycle && !networkWatchdog.isOffline()) {
-            prepareAndPlay(channel, failoverManager.streamUrlIndex, isRecovery = true)
+            val targetUrl = failoverManager.currentStreamUrl ?: channel.url
+            prepareUrl(channel, targetUrl, isRecovery = true)
+        }
+    }
+
+    private var isDvrOpenedByTouch: Boolean = false
+
+    private val hideTouchAdjustPillRunnable = Runnable {
+        if (::pillTouchAdjust.isInitialized) {
+            pillTouchAdjust.visibility = View.GONE
         }
     }
 
@@ -565,6 +578,9 @@ class MainActivity : AppCompatActivity() {
                         autoStallGuard.onPlaybackReady(false)
                     }
                     failoverManager.cancelBufferingMonitor()
+                    if (!isCastMode && !isArchiveMode) {
+                        failoverManager.markActiveUrlWorking()
+                    }
                     cancelStallWatchdog()
                     setTopLoaderActive(false)
                     dissolveSwitchFadeVeil()
@@ -672,6 +688,9 @@ class MainActivity : AppCompatActivity() {
 
         override fun onRenderedFirstFrame() {
             hasRenderedFrameForCurrentTune = true
+            if (!isCastMode && !isArchiveMode) {
+                failoverManager.markActiveUrlWorking()
+            }
             setTopLoaderActive(false)
             dissolveSwitchFadeVeil()
             dismissFastSplashOverlay()
@@ -752,6 +771,21 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            val ch = currentChannel
+            if (ch != null &&
+                !isFinishing &&
+                !isDestroyed &&
+                !wasPausedByLifecycle &&
+                !networkWatchdog.isOffline() &&
+                !playerConfigHelper.sessionStereoFallbackActive &&
+                playerConfigHelper.isAudioCodecOrSinkError(error, exoPlayer?.currentTracks)
+            ) {
+                playerConfigHelper.enableSessionStereoFallback()
+                applyTrackParameters(clearAudioOverride = true)
+                val recoveryUrl = activeStreamUrl.ifEmpty { failoverManager.currentStreamUrl ?: ch.url }
+                prepareUrl(ch, recoveryUrl, isRecovery = true)
+                return
+            }
             handlePlaybackFailure()
         }
     }
@@ -1510,6 +1544,7 @@ class MainActivity : AppCompatActivity() {
         setupRecentStrip()
         setupKeyInputHandler()
         setupDvrControls()
+        setupTouchControls()
         setupTimeshiftControls()
         setupBackHandling()
         hideSystemBars()
@@ -1547,7 +1582,8 @@ class MainActivity : AppCompatActivity() {
             val player = exoPlayer
             if (channel != null && player != null && !hasTerminalPlaybackError && !networkWatchdog.isOffline()) {
                 if (player.playbackState == Player.STATE_IDLE) {
-                    prepareAndPlay(channel, failoverManager.streamUrlIndex, isRecovery = true)
+                    val resumeUrl = failoverManager.currentStreamUrl ?: channel.url
+                    prepareUrl(channel, resumeUrl, isRecovery = true)
                 } else {
                     player.playWhenReady = true
                     player.play()
@@ -1586,6 +1622,8 @@ class MainActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(timeshiftProgressTickRunnable)
         mainHandler.removeCallbacks(ambientShiftRunnable)
         mainHandler.removeCallbacks(fastSplashDismissRunnable)
+        mainHandler.removeCallbacks(hideTouchAdjustPillRunnable)
+        if (::pillTouchAdjust.isInitialized) pillTouchAdjust.visibility = View.GONE
         splashRingAnimator?.cancel()
         splashRingAnimator = null
         fastSplashOverlay.animate().cancel()
@@ -1683,6 +1721,7 @@ class MainActivity : AppCompatActivity() {
         pillNetworkOffline = findViewById(R.id.pillNetworkOffline)
         pillVodResume = findViewById(R.id.pillVodResume)
         tvVodResumePill = findViewById(R.id.tvVodResumePill)
+        pillTouchAdjust = findViewById(R.id.pillTouchAdjust)
 
         drawerContainer = findViewById(R.id.drawerContainer)
         drawerLeftPane = findViewById(R.id.drawerLeftPane)
@@ -1746,6 +1785,7 @@ class MainActivity : AppCompatActivity() {
         btnDvrFwd10 = findViewById(R.id.btnDvrFwd10)
         btnDvrLive = findViewById(R.id.btnDvrLive)
 
+        btnQuickTouchMenu = findViewById(R.id.btnQuickTouchMenu)
         btnQuickRecall = findViewById(R.id.btnQuickRecall)
         btnQuickOnNow = findViewById(R.id.btnQuickOnNow)
         btnQuickQualityAudio = findViewById(R.id.btnQuickQualityAudio)
@@ -1977,10 +2017,13 @@ class MainActivity : AppCompatActivity() {
                 override fun hideTimeshiftOverlay() = this@MainActivity.hideTimeshiftOverlay()
                 override fun scheduleTimeshiftAutoHide() = this@MainActivity.scheduleTimeshiftAutoHide()
                 override fun isSeekablePlayback(): Boolean = this@MainActivity.isSeekablePlaybackActive()
+                override fun isMiniRemoteDpadZapEnabled(): Boolean =
+                    preferencesManager.isMiniRemoteDpadZapEnabled()
                 override fun isDvrVisible(): Boolean = isDvrVisible
                 override fun isDvrBottomRowFocused(): Boolean {
                     val f = currentFocus
-                    return f === btnQuickRecall ||
+                    return f === btnQuickTouchMenu ||
+                        f === btnQuickRecall ||
                         f === btnQuickOnNow ||
                         f === btnQuickQualityAudio ||
                         f === btnQuickAspect ||
@@ -2004,7 +2047,8 @@ class MainActivity : AppCompatActivity() {
                 override fun openOnNow() = openOnNowDialog()
                 override fun openSearch() = openSearchDialog()
                 override fun openSettings() = openSettingsDialog()
-                override fun showQuickControlsBar() = showDvrOverlay(focusPlayPause = false, focusQuickChips = true)
+                override fun showQuickControlsBar() =
+                    showDvrOverlay(focusPlayPause = false, focusQuickChips = true, fromTouch = false)
                 override fun onRecallPreviousChannel() = recallPreviousChannel()
                 override fun onColorKeyPressed(colorKeyId: Int) =
                     executeColorKeyAction(preferencesManager.getColorKeyAction(colorKeyId))
@@ -2051,7 +2095,7 @@ class MainActivity : AppCompatActivity() {
     private fun setupDvrControls() {
         val dvrControls = listOf(
             btnQuickRestartVod, btnDvrRew60, btnDvrRew10, btnDvrPlayPause, btnDvrFwd10, btnDvrLive,
-            btnQuickRecall, btnQuickOnNow, btnQuickQualityAudio, btnQuickAspect,
+            btnQuickTouchMenu, btnQuickRecall, btnQuickOnNow, btnQuickQualityAudio, btnQuickAspect,
             btnQuickAvSync, btnQuickSubSync, btnQuickAudioOnly, btnQuickSettings
         )
         for (btn in dvrControls) {
@@ -2060,6 +2104,12 @@ class MainActivity : AppCompatActivity() {
                     scheduleDvrAutoHide()
                 }
             }
+        }
+
+        btnQuickTouchMenu.setOnClickListener {
+            TvFocusAnimator.pulse(btnQuickTouchMenu)
+            hideDvrOverlay()
+            openDrawer()
         }
 
         TvFocusAnimator.attach(btnAvSyncMinus)
@@ -2423,7 +2473,7 @@ class MainActivity : AppCompatActivity() {
 
         val chipButtons = listOf(
             btnQuickRestartVod, btnDvrRew60, btnDvrRew10, btnDvrPlayPause, btnDvrFwd10, btnDvrLive,
-            btnQuickRecall, btnQuickOnNow, btnQuickQualityAudio, btnQuickAspect,
+            btnQuickTouchMenu, btnQuickRecall, btnQuickOnNow, btnQuickQualityAudio, btnQuickAspect,
             btnQuickAvSync, btnQuickSubSync, btnQuickAudioOnly, btnQuickSettings,
             btnSeekBack5m, btnSeekBack1m, btnSeekBack10s, btnSeekPlayPause,
             btnSeekFwd10s, btnSeekFwd1m, btnSeekFwd5m, btnSeekReturnLive,
@@ -2502,8 +2552,11 @@ class MainActivity : AppCompatActivity() {
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean
             ): AudioSink {
+                val allowTrackParams = enableAudioTrackPlaybackParams &&
+                    playerConfigHelper.shouldEnableAudioTrackPlaybackParams(deviceProfile, Build.VERSION.SDK_INT)
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(allowTrackParams)
                     .setAudioProcessors(arrayOf(avSyncAudioProcessor))
                     .build()
             }
@@ -2512,6 +2565,8 @@ class MainActivity : AppCompatActivity() {
         val player = ExoPlayer.Builder(this, renderersFactory)
             .setTrackSelector(selector)
             .setLoadControl(loadControl)
+            .setAudioAttributes(playerConfigHelper.buildMediaAudioAttributes(), true)
+            .setHandleAudioBecomingNoisy(true)
             .build()
 
         player.addListener(playerListener)
@@ -3413,7 +3468,133 @@ class MainActivity : AppCompatActivity() {
             .start()
     }
 
-    private fun showDvrOverlay(focusPlayPause: Boolean = true, focusQuickChips: Boolean = false) {
+    private fun setupTouchControls() {
+        drawerLeftPane.isClickable = true
+        drawerRightPane.isClickable = true
+        drawerScrim.setOnClickListener {
+            if (isDrawerOpen) {
+                closeDrawer()
+            }
+        }
+        val touchHelper = TouchGestureHelper(
+            context = this,
+            allowBrightnessVolumeSwipes = deviceProfile.supportsTouchBrightnessVolumeGestures,
+            callbacks = object : TouchGestureHelper.Callbacks {
+                override fun isAmbientMode(): Boolean = isAmbientMode
+                override fun exitAmbientModeIfActive(): Boolean = this@MainActivity.exitAmbientModeIfActive()
+                override fun isDrawerOpen(): Boolean = this@MainActivity.isDrawerOpen
+                override fun isSeekablePlayback(): Boolean = this@MainActivity.isSeekablePlaybackActive()
+
+                override fun onSingleTapLiveVideo() {
+                    cancelIdleScreensaverTimer()
+                    if (isRecentStripVisible) {
+                        hideRecentStrip()
+                        return
+                    }
+                    if (isTimeshiftVisible) {
+                        hideTimeshiftOverlay()
+                        return
+                    }
+                    if (isAvSyncVisible) {
+                        hideAvSyncOverlay()
+                        return
+                    }
+                    if (isDvrVisible) {
+                        hideDvrOverlay()
+                    } else {
+                        showDvrOverlay(focusPlayPause = false, focusQuickChips = false, fromTouch = true)
+                    }
+                }
+
+                override fun onOpenDrawerFromEdgeSwipe() {
+                    cancelIdleScreensaverTimer()
+                    if (!isDrawerOpen) {
+                        openDrawer()
+                    }
+                }
+
+                override fun onDoubleTapSeek(direction: Int) {
+                    cancelIdleScreensaverTimer()
+                    seekRelativeMs(direction * 10_000L)
+                    val label = if (direction < 0) {
+                        getString(R.string.touch_seek_back_10)
+                    } else {
+                        getString(R.string.touch_seek_fwd_10)
+                    }
+                    showTouchAdjustPill(label, autoHideMs = 900L)
+                }
+
+                override fun getCurrentBrightnessFraction(): Float {
+                    val winBrightness = window.attributes.screenBrightness
+                    if (winBrightness in 0.0f..1.0f) return winBrightness
+                    return try {
+                        val sys = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+                        (sys / 255f).coerceIn(0.05f, 1.0f)
+                    } catch (_: Throwable) {
+                        0.5f
+                    }
+                }
+
+                override fun onApplyBrightnessFraction(fraction: Float) {
+                    val clamped = fraction.coerceIn(0.05f, 1.0f)
+                    val lp = window.attributes
+                    lp.screenBrightness = clamped
+                    window.attributes = lp
+                    val pct = (clamped * 100f).toInt().coerceIn(5, 100)
+                    showTouchAdjustPill(getString(R.string.touch_brightness_label, pct), autoHideMs = null)
+                }
+
+                override fun getCurrentVolumeFraction(): Float {
+                    return try {
+                        val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                        val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, maxVol)
+                        curVol.toFloat() / maxVol.toFloat()
+                    } catch (_: Throwable) {
+                        0.5f
+                    }
+                }
+
+                override fun onApplyVolumeFraction(fraction: Float) {
+                    val clamped = fraction.coerceIn(0.0f, 1.0f)
+                    try {
+                        val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                        val targetVol = (clamped * maxVol + 0.5f).toInt().coerceIn(0, maxVol)
+                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, 0)
+                        val pct = ((targetVol * 100f) / maxVol).toInt().coerceIn(0, 100)
+                        showTouchAdjustPill(getString(R.string.touch_volume_label, pct), autoHideMs = null)
+                    } catch (_: Throwable) {
+                        // Ignore OEM restricted AudioManager
+                    }
+                }
+
+                override fun onTouchAdjustmentFinished() {
+                    scheduleTouchAdjustPillHide(900L)
+                }
+            }
+        )
+        playerView.setOnTouchListener(touchHelper)
+    }
+
+    private fun showTouchAdjustPill(text: String, autoHideMs: Long?) {
+        if (!::pillTouchAdjust.isInitialized) return
+        mainHandler.removeCallbacks(hideTouchAdjustPillRunnable)
+        pillTouchAdjust.text = text
+        pillTouchAdjust.visibility = View.VISIBLE
+        if (autoHideMs != null) {
+            scheduleTouchAdjustPillHide(autoHideMs)
+        }
+    }
+
+    private fun scheduleTouchAdjustPillHide(delayMs: Long) {
+        mainHandler.removeCallbacks(hideTouchAdjustPillRunnable)
+        mainHandler.postDelayed(hideTouchAdjustPillRunnable, delayMs)
+    }
+
+    private fun showDvrOverlay(
+        focusPlayPause: Boolean = true,
+        focusQuickChips: Boolean = false,
+        fromTouch: Boolean = false
+    ) {
         if (currentChannel == null) return
         closeDrawer()
         hideRecentStrip()
@@ -3421,6 +3602,9 @@ class MainActivity : AppCompatActivity() {
         hideAvSyncOverlay()
         hideBannerImmediate()
         isDvrVisible = true
+        isDvrOpenedByTouch = fromTouch && deviceProfile.hasTouchscreen
+        btnQuickTouchMenu.visibility = if (isDvrOpenedByTouch) View.VISIBLE else View.GONE
+        btnQuickRecall.nextFocusLeftId = if (isDvrOpenedByTouch) R.id.btnQuickTouchMenu else R.id.btnQuickRecall
         TvFocusAnimator.animateGlideUpIn(dvrOverlay, bottomScrim)
         updateDvrUi()
         updateQuickChipsUi()
@@ -3444,6 +3628,9 @@ class MainActivity : AppCompatActivity() {
     private fun hideDvrOverlay() {
         if (!isDvrVisible) return
         isDvrVisible = false
+        isDvrOpenedByTouch = false
+        btnQuickTouchMenu.visibility = View.GONE
+        btnQuickRecall.nextFocusLeftId = R.id.btnQuickRecall
         mainHandler.removeCallbacks(hideDvrRunnable)
         mainHandler.removeCallbacks(dvrProgressTickRunnable)
         currentFocus?.clearFocus()
@@ -3545,7 +3732,9 @@ class MainActivity : AppCompatActivity() {
             player.pause()
         } else {
             if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
-                currentChannel?.let { prepareAndPlay(it, failoverManager.streamUrlIndex) }
+                currentChannel?.let {
+                    prepareUrl(it, failoverManager.currentStreamUrl ?: it.url)
+                }
             } else {
                 player.playWhenReady = true
                 player.play()
@@ -4068,7 +4257,7 @@ class MainActivity : AppCompatActivity() {
         if (::freezeWatchdog.isInitialized) freezeWatchdog.resetForChannel()
         hasRenderedFrameForCurrentTune = false
         watchStatsManager.onPlaybackPausedOrStopped()
-        failoverManager.resetForChannel(resolvedChannel)
+        val initialStreamUrl = failoverManager.resetForChannel(resolvedChannel)
         stallReconnectAttempted = false
         isArchiveMode = false
         isCastMode = false
@@ -4100,7 +4289,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         showSwitchFadeVeil()
-        prepareAndPlay(channel, 0)
+        prepareUrl(resolvedChannel, initialStreamUrl, isRecovery = false)
 
         if (showBanner && !isAmbientMode && !isIntroVisible) {
             val isAudioCategory = channel.category == "რადიო" || channel.category == "მუსიკა"
@@ -4217,7 +4406,7 @@ class MainActivity : AppCompatActivity() {
         if (MenuDialogs.dispatchKeyToActiveDialog(keyCode)) {
             return
         }
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
+        if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) {
             handleBackAction()
             return
         }
@@ -4265,7 +4454,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun prepareAndPlay(channel: Channel, urlIndex: Int, isRecovery: Boolean = false) {
-        val urls = channel.allStreamUrls()
+        val urls = channel.allStreamUrls().distinct()
         if (urls.isEmpty()) {
             handlePlaybackFailure()
             return
@@ -4376,9 +4565,9 @@ class MainActivity : AppCompatActivity() {
         if (isArchiveMode) {
             isArchiveMode = false
             archiveTitle = null
-            failoverManager.resetForChannel(channel)
+            val fallbackUrl = failoverManager.resetForChannel(channel)
             updateBackupSourcePill()
-            prepareAndPlay(channel, 0)
+            prepareUrl(channel, fallbackUrl)
             showBannerMessage(
                 message = getString(R.string.msg_playback_error),
                 isError = true,
@@ -5232,6 +5421,21 @@ class MainActivity : AppCompatActivity() {
                         title = getString(R.string.settings_color_keys),
                         iconRes = R.drawable.ic_remote_keys,
                         onClick = { openColorKeysDialog() }
+                    ),
+                    SettingsHubController.SettingsOption(
+                        title = getString(R.string.settings_mini_remote_dpad_zap),
+                        iconRes = R.drawable.ic_remote_keys,
+                        toggleState = preferencesManager.isMiniRemoteDpadZapEnabled(),
+                        onClick = {
+                            val next = !preferencesManager.isMiniRemoteDpadZapEnabled()
+                            preferencesManager.setMiniRemoteDpadZapEnabled(next)
+                            settingsHubController?.refreshLive()
+                        }
+                    ),
+                    SettingsHubController.SettingsOption(
+                        title = getString(R.string.settings_remote_guide),
+                        iconRes = R.drawable.ic_info,
+                        onClick = { openRemoteGuideDialog() }
                     ),
                     SettingsHubController.SettingsOption(
                         title = getString(R.string.settings_launch_on_boot),
@@ -6217,6 +6421,19 @@ class MainActivity : AppCompatActivity() {
         else -> getString(R.string.color_action_disabled)
     }
 
+    private fun openRemoteGuideDialog() {
+        MenuDialogs.showRemoteGuideDialog(
+            activity = this,
+            colorRedLabel = colorKeyActionLabel(preferencesManager.getColorKeyAction(PreferencesManager.COLOR_KEY_RED)),
+            colorGreenLabel = colorKeyActionLabel(preferencesManager.getColorKeyAction(PreferencesManager.COLOR_KEY_GREEN)),
+            colorYellowLabel = colorKeyActionLabel(preferencesManager.getColorKeyAction(PreferencesManager.COLOR_KEY_YELLOW)),
+            colorBlueLabel = colorKeyActionLabel(preferencesManager.getColorKeyAction(PreferencesManager.COLOR_KEY_BLUE)),
+            miniRemoteDpadZapEnabled = preferencesManager.isMiniRemoteDpadZapEnabled(),
+            webRemoteEnabled = preferencesManager.isWebRemoteEnabled(),
+            accentColor = currentAccentColor
+        )
+    }
+
     private fun openTextSizeDialog() {
         val isLarge = preferencesManager.isLargeTextEnabled()
         MenuDialogs.showListMenu(
@@ -7150,7 +7367,8 @@ class MainActivity : AppCompatActivity() {
                         KeyEvent.KEYCODE_DPAD_CENTER,
                         KeyEvent.KEYCODE_ENTER,
                         KeyEvent.KEYCODE_NUMPAD_ENTER -> uiSoundEngine.playSelect()
-                        KeyEvent.KEYCODE_BACK -> uiSoundEngine.playBack()
+                        KeyEvent.KEYCODE_BACK,
+                        KeyEvent.KEYCODE_ESCAPE -> uiSoundEngine.playBack()
                     }
                 }
             }

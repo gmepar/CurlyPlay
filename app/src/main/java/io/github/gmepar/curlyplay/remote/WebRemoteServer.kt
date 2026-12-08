@@ -250,13 +250,6 @@ class WebRemoteServer(
         )
     }
 
-    private fun maxBodyBytesForPath(rawPath: String): Int = when (rawPath) {
-        "/api/subtitle/upload" -> MAX_SUBTITLE_BODY_BYTES
-        "/api/restore" -> MAX_RESTORE_BODY_BYTES
-        "/api/order" -> MAX_ORDER_BODY_BYTES
-        else -> MAX_BODY_BYTES
-    }
-
     private fun writeRateLimitResponse(output: BufferedOutputStream, retryAfterSeconds: Int) {
         val secs = retryAfterSeconds.coerceAtLeast(1)
         val payload = JSONObject()
@@ -918,16 +911,23 @@ class WebRemoteServer(
         private const val SOCKET_TIMEOUT_MS = 8_000
         private const val MAX_CONCURRENT_SOCKETS = 8
         private const val MAX_SOCKET_QUEUE = 16
-        private const val MAX_TOTAL_HEADER_BYTES = 16 * 1024
+        internal const val MAX_TOTAL_HEADER_BYTES = 16 * 1024
         private const val STRICT_CSP =
             "default-src 'self'; img-src 'self' data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
-        private const val MAX_BODY_BYTES = 16 * 1024
-        private const val MAX_ORDER_BODY_BYTES = 64 * 1024
-        private const val MAX_RESTORE_BODY_BYTES = 128 * 1024
-        private const val MAX_SUBTITLE_BODY_BYTES = 512 * 1024
-        private const val MAX_HEADER_LINE_BYTES = 4 * 1024
+        internal const val MAX_BODY_BYTES = 16 * 1024
+        internal const val MAX_ORDER_BODY_BYTES = 64 * 1024
+        internal const val MAX_RESTORE_BODY_BYTES = 128 * 1024
+        internal const val MAX_SUBTITLE_BODY_BYTES = 512 * 1024
+        internal const val MAX_HEADER_LINE_BYTES = 4 * 1024
         private const val MAX_HEADER_DRAIN_BYTES = 16 * 1024
-        private const val MAX_HEADER_COUNT = 64
+        internal const val MAX_HEADER_COUNT = 64
+
+        internal fun maxBodyBytesForPath(path: String): Int = when (path) {
+            "/api/subtitle/upload" -> MAX_SUBTITLE_BODY_BYTES
+            "/api/restore" -> MAX_RESTORE_BODY_BYTES
+            "/api/order" -> MAX_ORDER_BODY_BYTES
+            else -> MAX_BODY_BYTES
+        }
         private const val RATE_WINDOW_MS = 10_000L
         private const val RATE_MAX_REQUESTS = 60
         private const val PIN_FAIL_WINDOW_MS = 60_000L
@@ -975,7 +975,7 @@ class WebRemoteServer(
             return cleaned.take(64)
         }
 
-        private fun sanitizeSafeFileName(raw: String?): String? {
+        internal fun sanitizeSafeFileName(raw: String?): String? {
             val s = raw?.trim() ?: return null
             if (s.isEmpty() || s.length > 80) return null
             if (s.contains("..") || s.contains('/') || s.contains('\\')) return null

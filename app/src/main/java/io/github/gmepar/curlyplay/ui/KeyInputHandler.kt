@@ -26,6 +26,7 @@ class KeyInputHandler(
         fun hideTimeshiftOverlay()
         fun scheduleTimeshiftAutoHide()
         fun isSeekablePlayback(): Boolean
+        fun isMiniRemoteDpadZapEnabled(): Boolean
         fun isDvrVisible(): Boolean
         fun isDvrBottomRowFocused(): Boolean
         fun hideDvrOverlay()
@@ -114,6 +115,13 @@ class KeyInputHandler(
 
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             return false
+        }
+
+        if (keyCode == KeyEvent.KEYCODE_ESCAPE) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                handleBackAction()
+            }
+            return true
         }
 
         // Global Dedicated TV Remote Hotkeys (Guide / Settings / Search / Bookmark / DVR)
@@ -411,7 +419,13 @@ class KeyInputHandler(
                     callbacks.onSwitchChannel(1)
                     return true
                 }
-                KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    if (event.repeatCount == 0) {
+                        clearNumberEntry()
+                        callbacks.showQuickControlsBar()
+                    }
+                    return true
+                }
                 KeyEvent.KEYCODE_CHANNEL_DOWN,
                 KeyEvent.KEYCODE_PAGE_DOWN -> {
                     clearNumberEntry()
@@ -435,6 +449,9 @@ class KeyInputHandler(
                     if (callbacks.isSeekablePlayback()) {
                         clearNumberEntry()
                         callbacks.onProgressiveSeek(-1, event.repeatCount)
+                    } else if (callbacks.isMiniRemoteDpadZapEnabled()) {
+                        clearNumberEntry()
+                        callbacks.onSwitchChannel(-1)
                     } else if (event.repeatCount == 0) {
                         suppressNextKeyUpCode = keyCode
                         callbacks.openDrawer()
@@ -445,6 +462,9 @@ class KeyInputHandler(
                     if (callbacks.isSeekablePlayback()) {
                         clearNumberEntry()
                         callbacks.onProgressiveSeek(1, event.repeatCount)
+                    } else if (callbacks.isMiniRemoteDpadZapEnabled()) {
+                        clearNumberEntry()
+                        callbacks.onSwitchChannel(1)
                     } else if (event.repeatCount == 0) {
                         clearNumberEntry()
                         callbacks.onRecallPreviousChannel()

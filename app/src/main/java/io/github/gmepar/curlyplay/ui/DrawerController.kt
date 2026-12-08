@@ -16,6 +16,7 @@ import io.github.gmepar.curlyplay.data.WatchStatsManager
 import io.github.gmepar.curlyplay.model.CategoryItem
 import io.github.gmepar.curlyplay.model.CategoryType
 import io.github.gmepar.curlyplay.model.Channel
+import io.github.gmepar.curlyplay.model.ChannelNumbering
 import io.github.gmepar.curlyplay.player.VodResumeManager
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -234,28 +235,26 @@ class DrawerController(
             type == CategoryType.SETTINGS
 
     fun findChannelByGlobalNumber(channelNumber: Int): Channel? {
-        if (channelNumber < 1) return null
-        return masterNumberedChannels.firstOrNull { it.number == channelNumber }
+        return ChannelNumbering.findByGlobalNumber(masterNumberedChannels, channelNumber)
     }
 
     fun resolveNumberedChannel(channel: Channel): Channel {
-        return masterNumberedChannels.firstOrNull { it.url == channel.url } ?: channel
+        return ChannelNumbering.resolveNumberedChannel(masterNumberedChannels, channel)
     }
 
     fun rebuildVisibleChannelsAndCategories() {
         val rawAll = callbacks.getRawAllChannels()
         val orderedMaster = preferencesManager.applyChannelOrdering(rawAll)
-        val numberedMaster = orderedMaster.mapIndexed { idx, ch ->
-            val globalNum = idx + 1
-            if (ch.number == globalNum) ch else ch.copy(number = globalNum)
-        }
+        val numberedMaster = ChannelNumbering.assignGlobalNumbers(orderedMaster)
         masterNumberedChannels = numberedMaster
 
         val hiddenUrls = preferencesManager.getHiddenChannelUrls()
         val hiddenCats = preferencesManager.getHiddenCategories()
-        val orderedBase = numberedMaster.filter { ch ->
-            !hiddenUrls.contains(ch.url) && !hiddenCats.contains(ch.category)
-        }
+        val orderedBase = ChannelNumbering.filterVisiblePreservingNumbers(
+            numberedMaster = numberedMaster,
+            hiddenUrls = hiddenUrls,
+            hiddenCategories = hiddenCats
+        )
         baseVisibleChannels = orderedBase
 
         val workingFilterActive =

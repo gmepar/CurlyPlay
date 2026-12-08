@@ -40,6 +40,9 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Run Kotlin JUnit4 Unit Tests
+        run: gradle testDebugUnitTest
+
       - name: Decode private release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}

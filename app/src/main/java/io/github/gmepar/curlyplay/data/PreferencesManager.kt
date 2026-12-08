@@ -613,6 +613,12 @@ class PreferencesManager(context: Context) {
         prefs.edit().putBoolean(KEY_SKIP_OFFLINE_ZAPPING, enabled).apply()
     }
 
+    fun isMiniRemoteDpadZapEnabled(): Boolean = prefs.getBoolean(KEY_MINI_REMOTE_DPAD_ZAP, false)
+
+    fun setMiniRemoteDpadZapEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_MINI_REMOTE_DPAD_ZAP, enabled).apply()
+    }
+
     fun getStartupChannelUrl(): String? =
         prefs.getString(KEY_STARTUP_CHANNEL_URL, null)?.trim()?.ifEmpty { null }
 
@@ -900,6 +906,7 @@ class PreferencesManager(context: Context) {
             .put("startupChimeEnabled", isStartupChimeEnabled())
             .put("uiSoundsEnabled", isUiSoundsEnabled())
             .put("skipOfflineZapping", isSkipOfflineZappingEnabled())
+            .put("miniRemoteDpadZap", isMiniRemoteDpadZapEnabled())
             .put("startupChannelUrl", getStartupChannelUrl().orEmpty())
             .put("idleScreensaverMinutes", getIdleScreensaverMinutes())
         root.put("preferences", prefsObj)
@@ -1148,6 +1155,7 @@ class PreferencesManager(context: Context) {
             if (p.has("startupChimeEnabled")) setStartupChimeEnabled(p.optBoolean("startupChimeEnabled", true))
             if (p.has("uiSoundsEnabled")) setUiSoundsEnabled(p.optBoolean("uiSoundsEnabled", true))
             if (p.has("skipOfflineZapping")) setSkipOfflineZappingEnabled(p.optBoolean("skipOfflineZapping", true))
+            if (p.has("miniRemoteDpadZap")) setMiniRemoteDpadZapEnabled(p.optBoolean("miniRemoteDpadZap", false))
             if (p.has("startupChannelUrl")) {
                 val u = p.optString("startupChannelUrl", "").trim()
                 if (u.isEmpty()) {
@@ -1292,6 +1300,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_STARTUP_CHIME_ENABLED = "startup_chime_enabled"
         private const val KEY_UI_SOUNDS_ENABLED = "ui_sounds_enabled"
         private const val KEY_SKIP_OFFLINE_ZAPPING = "skip_offline_zapping"
+        private const val KEY_MINI_REMOTE_DPAD_ZAP = "mini_remote_dpad_zap"
         private const val KEY_STARTUP_CHANNEL_URL = "startup_channel_url"
         private const val KEY_IDLE_SCREENSAVER_MIN = "idle_screensaver_minutes"
         private const val KEY_CUSTOM_M3U_URLS = "custom_m3u_urls"

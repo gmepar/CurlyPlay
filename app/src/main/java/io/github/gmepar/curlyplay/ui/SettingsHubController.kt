@@ -106,6 +106,7 @@ class SettingsHubController(
         lastFocusedOptionIndex = 0
 
         val dialog = Dialog(activity, R.style.Theme_CurlyPlay_Dialog)
+        dialog.setCanceledOnTouchOutside(true)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_settings_hub, null) as LinearLayout
         val leftRail: LinearLayout = root.findViewById(R.id.settingsLeftRail)
         val tvActiveCat: TextView = root.findViewById(R.id.tvSettingsActiveCategory)

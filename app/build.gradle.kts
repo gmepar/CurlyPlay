@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.gmepar.curlyplay"
         minSdk = 24
         targetSdk = 34
-        versionCode = 21
-        versionName = "3.3.0"
+        versionCode = 22
+        versionName = "4.0.0"
     }
 
     val releaseKeystorePath = System.getenv("KEYSTORE_FILE")
@@ -61,6 +61,10 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -73,4 +77,7 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.4.1")
 
     implementation("com.google.zxing:core:3.5.3")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

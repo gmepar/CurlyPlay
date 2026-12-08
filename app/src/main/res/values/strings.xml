@@ -416,4 +416,40 @@
     <string name="device_tier_low_ram">Low-RAM ოპტიმიზაცია</string>
     <string name="device_tier_standard">სტანდარტული რეჟიმი</string>
     <string name="device_tier_high_ram">მაღალი წარმადობა</string>
+
+    <!-- v4.0.0 Universal 5-Button Remote, Touchscreen & Remote Guide -->
+    <string name="settings_mini_remote_dpad_zap">ისრებით არხების გადართვა (მინი პულტი)</string>
+    <string name="settings_remote_guide">პულტის გზამკვლევი</string>
+    <string name="quick_touch_menu">მენიუ</string>
+    <string name="touch_brightness_label">სიკაშკაშე %1$d%%</string>
+    <string name="touch_volume_label">ხმა %1$d%%</string>
+    <string name="touch_seek_back_10">-10 წმ</string>
+    <string name="touch_seek_fwd_10">+10 წმ</string>
+    <string name="remote_guide_title">პულტის გზამკვლევი</string>
+    <string name="remote_guide_subtitle">ყველა ღილაკი და მალსახმობი ერთ სივრცეში</string>
+    <string name="remote_guide_sec_basic">ძირითადი ღილაკები (ყველა პულტზე)</string>
+    <string name="remote_guide_basic_ok_key">OK</string>
+    <string name="remote_guide_basic_ok_desc">არხების მენიუ და არჩევა</string>
+    <string name="remote_guide_basic_up_key">↑</string>
+    <string name="remote_guide_basic_up_desc">ბოლო ნანახი არხების ზოლი</string>
+    <string name="remote_guide_basic_down_key">↓</string>
+    <string name="remote_guide_basic_down_desc">სწრაფი მართვის ზოლი</string>
+    <string name="remote_guide_basic_right_key">→</string>
+    <string name="remote_guide_basic_right_desc">სიაში / EPG-ში — 48 სთ განრიგი</string>
+    <string name="remote_guide_basic_left_key">←</string>
+    <string name="remote_guide_basic_left_desc">უკან კატეგორიებში ან დახურვა</string>
+    <string name="remote_guide_basic_long_ok_key">დიდხანს OK</string>
+    <string name="remote_guide_basic_long_ok_desc">არხის მენიუ (რჩეული, აუდიო, დამალვა)</string>
+    <string name="remote_guide_mini_zap_active">მინი პულტის რეჟიმი ჩართულია: ← / → ცოცხალ არხზე რთავს წინა / შემდეგ არხს</string>
+    <string name="remote_guide_sec_full">სრული TV პულტი</string>
+    <string name="remote_guide_full_zero_key">0</string>
+    <string name="remote_guide_full_zero_desc">წინა არხზე სწრაფი დაბრუნება</string>
+    <string name="remote_guide_full_num_key">1–999</string>
+    <string name="remote_guide_full_num_desc">პირდაპირი გადართვა არხის ნომრით</string>
+    <string name="remote_guide_full_ch_key">CH+ / CH-</string>
+    <string name="remote_guide_full_ch_desc">ჭკვიანი ზაპინგი გათიშული არხების გამოტოვებით</string>
+    <string name="remote_guide_color_keys_title">ფერადი ღილაკები (მიმდინარე პარამეტრები)</string>
+    <string name="remote_guide_sec_phone">ტელეფონის პულტი</string>
+    <string name="remote_guide_phone_desc">გახსენით ტელეფონის ბრაუზერში იგივე Wi-Fi ქსელში:</string>
+    <string name="remote_guide_phone_off">ტელეფონის პულტი გამორთულია — ჩართეთ პარამეტრებიდან</string>
 </resources>

@@ -2,10 +2,13 @@ package io.github.gmepar.curlyplay.player
 
 import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Build
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
@@ -26,9 +29,79 @@ import java.util.Locale
 class PlayerConfigHelper {
 
     private var appliedAudioOverrideChannelUrl: String? = null
+    var sessionStereoFallbackActive: Boolean = false
+        private set
 
     fun resetChannelTrackState() {
         appliedAudioOverrideChannelUrl = null
+        sessionStereoFallbackActive = false
+    }
+
+    fun enableSessionStereoFallback() {
+        sessionStereoFallbackActive = true
+    }
+
+    /**
+     * Standard movie/media AudioAttributes for consistent OEM audio focus and routing across
+     * Android TV, Google TV, Fire TV, and AOSP boxes.
+     */
+    fun buildMediaAudioAttributes(): AudioAttributes {
+        return AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
+    }
+
+    /**
+     * OEM Android 7-9 and Low-RAM boxes often exhibit AudioTrack crackling or silence when
+     * hardware PlaybackParams speed scaling is enabled; fall back to software Sonic on those tiers.
+     */
+    fun shouldEnableAudioTrackPlaybackParams(
+        deviceProfile: DeviceProfile,
+        sdkInt: Int = Build.VERSION.SDK_INT
+    ): Boolean {
+        return !deviceProfile.isLowRamTier && sdkInt >= Build.VERSION_CODES.Q
+    }
+
+    /**
+     * Detects audio-sink / audio-codec playback errors (e.g. broken OEM EAC3/AC3 5.1 passthrough)
+     * eligible for automatic single-shot stereo downmix fallback (`maxAudioChannelCount = 2`).
+     */
+    fun isAudioCodecOrSinkError(error: PlaybackException, currentTracks: Tracks?): Boolean {
+        when (error.errorCode) {
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED -> return true
+            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> {
+                val msg = buildString {
+                    append(error.message.orEmpty())
+                    append(' ')
+                    append(error.cause?.message.orEmpty())
+                }.lowercase(Locale.ROOT)
+                val mentionsAudio = msg.contains("audio") ||
+                    msg.contains("ac3") ||
+                    msg.contains("eac3") ||
+                    msg.contains("ec-3") ||
+                    msg.contains("dts") ||
+                    msg.contains("opus")
+                if (mentionsAudio) return true
+
+                if (currentTracks != null) {
+                    for (group in currentTracks.groups) {
+                        if (group.type != C.TRACK_TYPE_AUDIO) continue
+                        for (i in 0 until group.length) {
+                            if (group.isTrackSelected(i)) {
+                                val fmt = group.getTrackFormat(i)
+                                if (fmt.channelCount > 2) return true
+                            }
+                        }
+                    }
+                }
+                return false
+            }
+            else -> return false
+        }
     }
 
     /**
@@ -121,7 +194,8 @@ class PlayerConfigHelper {
         lowInternet: Boolean,
         preferredLangPreset: Int,
         clearAudioOverride: Boolean = false,
-        sessionStallCap720p: Boolean = false
+        sessionStallCap720p: Boolean = false,
+        forceStereoFallback: Boolean = sessionStereoFallbackActive
     ) {
         if (selector == null) return
         val builder = selector.buildUponParameters()
@@ -142,6 +216,13 @@ class PlayerConfigHelper {
             } else {
                 builder.clearVideoSizeConstraints()
             }
+        }
+
+        if (forceStereoFallback) {
+            builder.setMaxAudioChannelCount(2)
+            builder.setExceedAudioConstraintsIfNecessary(true)
+        } else {
+            builder.setMaxAudioChannelCount(Int.MAX_VALUE)
         }
 
         val langs = preferredLanguagesForPreset(preferredLangPreset)

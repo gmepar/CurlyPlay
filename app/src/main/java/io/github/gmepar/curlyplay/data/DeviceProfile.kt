@@ -23,6 +23,7 @@ data class DeviceProfile(
     val isLowRamDeviceFlag: Boolean,
     val totalRamMb: Int,
     val isTelevision: Boolean,
+    val hasTouchscreen: Boolean,
     val density: Float,
     val densityDpi: Int
 ) {
@@ -34,6 +35,9 @@ data class DeviceProfile(
 
     val isLowRamTier: Boolean
         get() = tier == Tier.LOW_RAM
+
+    val supportsTouchBrightnessVolumeGestures: Boolean
+        get() = hasTouchscreen && !isTelevision
 
     val logoCacheBytes: Int
         get() = when (tier) {
@@ -114,6 +118,7 @@ data class DeviceProfile(
             }
 
             val isTv = detectTelevisionMode(appCtx)
+            val hasTouch = detectTouchscreen(appCtx)
             val dm = appCtx.resources.displayMetrics
             val tier = when {
                 isLowRamFlag -> Tier.LOW_RAM
@@ -128,9 +133,18 @@ data class DeviceProfile(
                 isLowRamDeviceFlag = isLowRamFlag,
                 totalRamMb = totalRamMb,
                 isTelevision = isTv,
+                hasTouchscreen = hasTouch,
                 density = dm.density,
                 densityDpi = dm.densityDpi
             )
+        }
+
+        private fun detectTouchscreen(context: Context): Boolean {
+            return try {
+                context.packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
+            } catch (_: Throwable) {
+                false
+            }
         }
 
         private fun detectTelevisionMode(context: Context): Boolean {
