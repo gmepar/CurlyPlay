@@ -94,6 +94,41 @@
       "logo": "https://i.imgur.com/ogMqmth.png"
     },
     {
+      "name": "მაესტრო",
+      "category": "ქართული",
+      "url": "http://nue01-edge01.itdc.ge/maestro/mpegts",
+      "epgId": "MaestroTV.ge",
+      "logo": "https://i.imgur.com/nUz1VRv.png"
+    },
+    {
+      "name": "მარაო",
+      "category": "ქართული",
+      "url": "http://nue01-edge01.itdc.ge/marao/mpegts",
+      "epgId": "MaraoTV.ge",
+      "logo": "https://i.imgur.com/Nurmw1G.png"
+    },
+    {
+      "name": "POS TV",
+      "category": "ქართული",
+      "url": "http://nue01-edge01.itdc.ge/postv/mpegts",
+      "epgId": "PosTV.ge",
+      "logo": "https://i.imgur.com/UOiXFEW.png"
+    },
+    {
+      "name": "TV 25",
+      "category": "ქართული",
+      "url": "http://nue01-edge01.itdc.ge/tv25/mpegts",
+      "epgId": "TV25.ge",
+      "logo": "https://www.magticom.ge/images/channels/MjAxOC8wOS8xMC9lNWU0YmY2OC1iNjgzLTQ1NWMtYTQzZi00YmZmYWFiYTcyYTguanBn.jpg"
+    },
+    {
+      "name": "Comedy TV",
+      "category": "ქართული",
+      "url": "http://nue01-edge01.itdc.ge/comedy/mpegts",
+      "epgId": "ComedyTV.ge",
+      "logo": "https://i.imgur.com/i1TANKv.png"
+    },
+    {
       "name": "BBC Earth",
       "category": "დოკუმენტური",
       "url": "https://amg00793-amg00793c6-vizio-us-2670.playouts.now.amagi.tv/playlist/amg00793-bbcstudios-bbcearthaall-vizious/playlist.m3u8",
@@ -218,6 +253,34 @@
       "url": "https://d3s3a5c7f101eb.cloudfront.net/playlist.m3u8",
       "epgId": "Journy.us@SD",
       "logo": "https://i.imgur.com/1JNrLxq.png"
+    },
+    {
+      "name": "True Crime",
+      "category": "დოკუმენტური",
+      "url": "https://b6cca454.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/U2Ftc3VuZy1nYl9UcnVlQ3JpbWVVS2Zyb21DQlNSZWFsaXR5X0hMUw/playlist.m3u8",
+      "epgId": "TrueCrime.uk",
+      "logo": "https://raw.githubusercontent.com/dp247/mediaportal-uk-logos/master/TV/True-Crime-UK.png"
+    },
+    {
+      "name": "Unsolved Mysteries",
+      "category": "დოკუმენტური",
+      "url": "https://d31z96rdrmwfsp.cloudfront.net/master.m3u8",
+      "epgId": "UnsolvedMysteries.us@US",
+      "logo": "https://i.imgur.com/De3khrX.png"
+    },
+    {
+      "name": "Outdoor Channel HD",
+      "category": "დოკუმენტური",
+      "url": "http://23.237.104.106:8080/USA_OUTDOOR/index.m3u8",
+      "epgId": "OutdoorChannel.us@HD",
+      "logo": "https://i.imgur.com/Kh4MWaY.png"
+    },
+    {
+      "name": "CGTN Documentary",
+      "category": "დოკუმენტური",
+      "url": "https://amg00405-rakutentv-cgtndocumentary-rakuten-0ql8j.amagi.tv/master.m3u8",
+      "epgId": "CGTNDocumentary.cn@SD",
+      "logo": "https://i.imgur.com/JHv0WxM.png"
     },
     {
       "name": "MovieSphere",
@@ -349,6 +412,48 @@
       "logo": "https://watchnost.com/wp-content/uploads/2023/02/nost-twitter-300x300.png"
     },
     {
+      "name": "Dark Matter TV",
+      "category": "კინო და სერიალები",
+      "url": "https://wurltricoast.global.transmit.live/hls/67f032bce3ed1615e41629bf/playlist.m3u8",
+      "epgId": "DarkMatterTV.us@SD",
+      "logo": "https://i.imgur.com/9K8T3ND.png"
+    },
+    {
+      "name": "Doctor Who Classic",
+      "category": "კინო და სერიალები",
+      "url": "https://bbc-classicdrwho-1-us.roku.wurl.tv/playlist.m3u8",
+      "epgId": "DoctorWhoClassic.us@US",
+      "logo": "https://i.imgur.com/JIqJQQM.png"
+    },
+    {
+      "name": "Midnight Pulp",
+      "category": "კინო და სერიალები",
+      "url": "https://linear-897.frequency.stream/dist/cineverse/897/hls/master/playlist.m3u8",
+      "epgId": "MidnightPulp.us@SD",
+      "logo": "https://provider-static.plex.tv/a/epg/channels/logos/gracenote/a1a2cdc3d6f0714c586e9959732580c7.png"
+    },
+    {
+      "name": "RetroCrush",
+      "category": "კინო და სერიალები",
+      "url": "https://linear-899.frequency.stream/dist/cineverse/899/hls/master/playlist.m3u8",
+      "epgId": "RetroCrush.us@SD",
+      "logo": "https://i.imgur.com/M40b4YI.png"
+    },
+    {
+      "name": "AsianCrush",
+      "category": "კინო და სერიალები",
+      "url": "https://linear-900.frequency.stream/dist/cineverse/900/hls/master/playlist.m3u8",
+      "epgId": "AsianCrush.us@SD",
+      "logo": "https://i.imgur.com/hW6z1RG.png"
+    },
+    {
+      "name": "My Cinema Europe",
+      "category": "კინო და სერიალები",
+      "url": "https://op-group1-densxvisionhd-1.dens.tv/h/h18/index.m3u8",
+      "epgId": "MyCinemaEurope.ch@SD",
+      "logo": "https://i.imgur.com/jz0d8tH.png"
+    },
+    {
       "name": "Euronews English",
       "category": "სიახლეები",
       "url": "https://cdn-euronews.akamaized.net/live/eds/euronews-en/25002/index.m3u8",
@@ -427,6 +532,54 @@
       "url": "https://cdn-euronews.akamaized.net/live/eds/africanews-en/25049/index.m3u8",
       "epgId": "AfricanewsEnglish.fr@SD",
       "logo": "https://i.imgur.com/5UxU4zc.png"
+    },
+    {
+      "name": "BBC News",
+      "category": "სიახლეები",
+      "url": "https://vs-hls-push-ww-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_news_channel_hd/t=3840/v=pv14/b=5070016/main.m3u8",
+      "backupUrls": [
+        "http://23.237.104.106:8080/USA_BBC_NEWS/index.m3u8"
+      ],
+      "epgId": "BBCNews.uk",
+      "logo": "https://dtil.tmsimg.com/assets/s158142_ld_h15_aa.png?lock=720x540"
+    },
+    {
+      "name": "Bloomberg TV",
+      "category": "სიახლეები",
+      "url": "https://bloomberg.com/media-manifest/streams/eu.m3u8",
+      "backupUrls": [
+        "http://23.237.104.106:8080/USA_BLOOMBERG/index.m3u8"
+      ],
+      "epgId": "BloombergTV.us@US",
+      "logo": "https://d2n0069hmnqmmx.cloudfront.net/epgdata/1.0/newchanlogos/512/512/skychb1074.png"
+    },
+    {
+      "name": "GB News",
+      "category": "სიახლეები",
+      "url": "https://live-gbnews.simplestreamcdn.com/live5/gbnews/bitrate1.isml/manifest.m3u8",
+      "epgId": "GBNews.uk",
+      "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/main/countries/united-kingdom/gb-news-uk.png"
+    },
+    {
+      "name": "TRT World",
+      "category": "სიახლეები",
+      "url": "https://dash2.antik.sk/live/test_trt_world_atktv/playlist.m3u8",
+      "epgId": "TRTWorld.tr",
+      "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/main/countries/turkey/trt-world-tr.png"
+    },
+    {
+      "name": "Arirang TV",
+      "category": "სიახლეები",
+      "url": "http://amdlive-ch01.ctnd.com.edgesuite.net/arirang_1ch/smil:arirang_1ch.smil/playlist.m3u8",
+      "epgId": "ArirangTV.kr@SD",
+      "logo": "https://i.imgur.com/Asu5pE9.png"
+    },
+    {
+      "name": "Setanta Sports 2 Georgia",
+      "category": "სპორტი",
+      "url": "http://85.117.61.84/setanta2/index.m3u8",
+      "epgId": "SetantaSports2.ge",
+      "logo": "https://i.imgur.com/ZtoZQUV.png"
     },
     {
       "name": "Setanta Sports 3",
@@ -516,6 +669,62 @@
       "logo": "https://i.imgur.com/FabFP5A.png"
     },
     {
+      "name": "NHL Network",
+      "category": "სპორტი",
+      "url": "https://nhl-firetv.amagi.tv/playlist.m3u8",
+      "epgId": "NHLNetwork.us@SD",
+      "logo": "https://i.imgur.com/UNZ8bef.png"
+    },
+    {
+      "name": "NBA TV",
+      "category": "სპორტი",
+      "url": "http://23.237.104.106:8080/USA_NBA/index.m3u8",
+      "epgId": "NBATV.us@SD",
+      "logo": "https://i.imgur.com/LxpqOU1.png"
+    },
+    {
+      "name": "PGA Tour",
+      "category": "სპორტი",
+      "url": "https://d11k1mnrgfposz.cloudfront.net/playlist.m3u8",
+      "epgId": "PGATour.us@SD",
+      "logo": "https://i.imgur.com/J0TY9dG.png"
+    },
+    {
+      "name": "Motorvision",
+      "category": "სპორტი",
+      "url": "https://mvg-mv.otteravision.com/mvg/mv/mv_1080p.m3u8",
+      "epgId": "Motorvision.de@SD",
+      "logo": "https://i.imgur.com/v4kj8pI.png"
+    },
+    {
+      "name": "Stadium",
+      "category": "სპორტი",
+      "url": "https://wurl120sports.global.transmit.live/hls/6865b0ce3b41686108809e5a/v1/stadium_gracenote/vizio_us/latest/main/hls/playlist.m3u8",
+      "epgId": "Stadium.us@SD",
+      "logo": "https://i.imgur.com/SnZOiER.png"
+    },
+    {
+      "name": "SportsGrid",
+      "category": "სპორტი",
+      "url": "https://sportsgrid-tribal.amagi.tv/playlist.m3u8",
+      "epgId": "SportsGrid.us@SD",
+      "logo": "https://i.imgur.com/ulGKX30.png"
+    },
+    {
+      "name": "Outdoor America",
+      "category": "სპორტი",
+      "url": "https://d1e354daam8g5r.cloudfront.net/playlist.m3u8",
+      "epgId": "OutdoorAmerica.us@SD",
+      "logo": "https://i.imgur.com/UKfimFD.png"
+    },
+    {
+      "name": "Матч! Премьер",
+      "category": "სპორტი",
+      "url": "http://185.23.80.23:8080/MATCH_PREMIER/index.m3u8",
+      "epgId": "MatchPremier.ru@SD",
+      "logo": "https://i.imgur.com/GQPyHYK.png"
+    },
+    {
       "name": "Always Funny Videos",
       "category": "გასართობი",
       "url": "https://d24l3uppudokci.cloudfront.net/playlist.m3u8",
@@ -570,6 +779,54 @@
       "url": "https://a-cdn.klowdtv.com/live2/petstv_720p/playlist.m3u8",
       "epgId": "PetsTV.us@SD",
       "logo": "https://i.imgur.com/qPqQmYo.png"
+    },
+    {
+      "name": "FailArmy",
+      "category": "გასართობი",
+      "url": "https://failarmy-international-gb.samsung.wurl.tv/playlist.m3u8",
+      "backupUrls": [
+        "https://failarmy-international-au.samsung.wurl.tv/playlist.m3u8"
+      ],
+      "epgId": "FailArmy.us@UK",
+      "logo": "https://i.imgur.com/VIpQJxL.png"
+    },
+    {
+      "name": "Dry Bar Comedy",
+      "category": "გასართობი",
+      "url": "https://drybar-drybarcomedy-1-us.samsung.wurl.tv/playlist.m3u8",
+      "backupUrls": [
+        "https://drybar-drybarcomedy-1-au.samsung.wurl.tv/playlist.m3u8"
+      ],
+      "epgId": "DryBarComedy.us",
+      "logo": "https://i.imgur.com/EldlmTp.png"
+    },
+    {
+      "name": "Deal or No Deal",
+      "category": "გასართობი",
+      "url": "https://amg00627-banijaygroup-dealornodeal-samsungau-si7xg.amagi.tv/playlist/amg00627-banijaygroup-dealornodeal-samsungau/playlist.m3u8",
+      "epgId": "DealorNoDeal.us@SD",
+      "logo": "https://i.imgur.com/lZvNXA1.png"
+    },
+    {
+      "name": "Fear Factor",
+      "category": "გასართობი",
+      "url": "https://amg00627-banijaygroup-fearfactor-samsungau-9vdod.amagi.tv/playlist/amg00627-banijaygroup-fearfactor-samsungau/playlist.m3u8",
+      "epgId": "FearFactor.us@US",
+      "logo": "https://i.imgur.com/CIYnLWz.png"
+    },
+    {
+      "name": "Just for Laughs Gags",
+      "category": "გასართობი",
+      "url": "https://streams2.sofast.tv/ptnr-yupptv/title-JUST_FOR_LAUGHS_GAGS_YUPPTV/v1/master/611d79b11b77e2f571934fd80ca1413453772ac7/2790d143-5874-4146-bf91-9063c52b2f15/manifest.m3u8",
+      "epgId": "JustforLaughsGags.us@SD",
+      "logo": "https://i.imgur.com/HjVEVMJ.png"
+    },
+    {
+      "name": "SNL Vault",
+      "category": "გასართობი",
+      "url": "https://d4whmvwm0rdvi.cloudfront.net/10007/99993017/hls/master.m3u8?ads.xumo_channelId=99993017",
+      "epgId": "SNLVault.us@SD",
+      "logo": "https://provider-static.plex.tv/epg/cms/production/712dae9e-9111-4bbc-8ea4-242e891ab5b3/snl-vault-fclogo-72-dpi-1500-x-1000-3-2-channel-logo-dark-plex-1.png"
     },
     {
       "name": "Trace Urban",
@@ -635,6 +892,62 @@
       "logo": "https://i.imgur.com/FBgu8yB.png"
     },
     {
+      "name": "Now 70s",
+      "category": "მუსიკა",
+      "url": "https://lightning-now70s-samsungnz.amagi.tv/playlist.m3u8",
+      "epgId": "Now70s.uk",
+      "logo": "https://i.imgur.com/qiCCX5X.png"
+    },
+    {
+      "name": "Now 80s",
+      "category": "მუსიკა",
+      "url": "https://lightning-now80s-samsunguk.amagi.tv/playlist.m3u8",
+      "epgId": "Now80s.uk",
+      "logo": "https://i.imgur.com/8paz37m.png"
+    },
+    {
+      "name": "Now Rock",
+      "category": "მუსიკა",
+      "url": "https://lightning-now90s-samsungnz.amagi.tv/playlist.m3u8",
+      "epgId": "NowRock.uk",
+      "logo": "https://i.imgur.com/GuM4GnX.png"
+    },
+    {
+      "name": "Stingray Classica",
+      "category": "მუსიკა",
+      "url": "https://lotus.stingray.com/manifest/classica-cla008-montreal/samsungtvplus/master.m3u8",
+      "epgId": "StingrayClassica.ca@SD",
+      "logo": "https://i.imgur.com/nh1k5RC.png"
+    },
+    {
+      "name": "Movie Music by Stingray",
+      "category": "მუსიკა",
+      "url": "https://lotus.stingray.com/manifest/cmusic-cme004-montreal/samsungtvplus/master.m3u8",
+      "epgId": "MovieMusicbyStingray.ca@HD",
+      "logo": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ2CSpCdAxnLpqebMLZh6h7vMPk6LYpdqkVHA&s"
+    },
+    {
+      "name": "BRIDGE TV",
+      "category": "მუსიკა",
+      "url": "http://178.134.1.158:8081/BRIDGE/index.m3u8",
+      "epgId": "BRIDGE.ru@SD",
+      "logo": "https://i.imgur.com/qYObfrG.png"
+    },
+    {
+      "name": "BRIDGE Rock",
+      "category": "მუსიკა",
+      "url": "http://178.134.1.158:8081/BRIDGEROCK/index.m3u8",
+      "epgId": "BRIDGERock.ru@SD",
+      "logo": "https://i.imgur.com/MHuwct2.png"
+    },
+    {
+      "name": "Hit FM",
+      "category": "მუსიკა",
+      "url": "https://hitfm.nfthost.net/hls/hitfm/live_all/playlist.m3u8",
+      "epgId": "HitFM.md@SD",
+      "logo": "https://i.imgur.com/QwqM5j6.png"
+    },
+    {
       "name": "ZooMoo",
       "category": "ანიმაცია",
       "url": "https://zoomoo-samsungau.amagi.tv/playlist.m3u8",
@@ -689,6 +1002,71 @@
       "url": "https://amg01796-amg01796c19-rakuten-gb-7486.playouts.now.amagi.tv/playlist/amg01796-fastmediafast-yugioh2en-rakutengb/playlist.m3u8",
       "epgId": "YuGiOh.us@SD",
       "logo": "https://i.imgur.com/Tl6aW2u.png"
+    },
+    {
+      "name": "PBS Kids",
+      "category": "ანიმაცია",
+      "url": "https://livestream.pbskids.org/out/v1/14507d931bbe48a69287e4850e53443c/est.m3u8",
+      "epgId": "PBSKids.us@SD",
+      "logo": "https://i.imgur.com/fg8c9WK.png"
+    },
+    {
+      "name": "Kartoon Channel!",
+      "category": "ანიმაცია",
+      "url": "https://lightning-fnf-samsungaus.amagi.tv/playlist.m3u8",
+      "epgId": "KartoonChannel.us@SD",
+      "logo": "https://i.imgur.com/1luzP3T.png"
+    },
+    {
+      "name": "Baby Shark TV",
+      "category": "ანიმაცია",
+      "url": "https://newidco-babysharktv-1-us.roku.wurl.tv/playlist.m3u8",
+      "epgId": "BabySharkTV.us@SD",
+      "logo": "https://i.imgur.com/SbBKr8L.png"
+    },
+    {
+      "name": "Super Simple Songs",
+      "category": "ანიმაცია",
+      "url": "https://janson-supersimplesongs-1-us.roku.wurl.tv/playlist.m3u8",
+      "epgId": "SuperSimpleSongs.us@SD",
+      "logo": "https://i.imgur.com/3k4F7O9.png"
+    },
+    {
+      "name": "ToonGoggles",
+      "category": "ანიმაცია",
+      "url": "https://amg01329-otterainc-toongoggles-samsungau-ad-4c.amagi.tv/playlist/amg01329-otterainc-toongoggles-samsungau/playlist.m3u8",
+      "epgId": "ToonGoggles.us@SD",
+      "logo": "https://i.imgur.com/JMnxswq.png"
+    },
+    {
+      "name": "Teletubbies",
+      "category": "ანიმაცია",
+      "url": "https://dv8lsrd8fecw9.cloudfront.net/master.m3u8",
+      "epgId": "Teletubbies.uk@SD",
+      "logo": "https://i.imgur.com/J9iWjWL.png"
+    },
+    {
+      "name": "Карусель",
+      "category": "ანიმაცია",
+      "url": "https://stream.russian-tv.com/stream?channel=karusel",
+      "backupUrls": [
+        "http://185.37.150.46/Karusel/index.m3u8"
+      ],
+      "epgId": "Carousel.ru@SD",
+      "logo": "https://i.imgur.com/4wmnx1W.png"
+    },
+    {
+      "name": "Смотрим 100% Мультики",
+      "category": "ანიმაცია",
+      "url": "https://stream.smotrim.ru/hls2/fasttv08/playlist_3.m3u8",
+      "logo": "https://i.imgur.com/aASNpKq.png"
+    },
+    {
+      "name": "Baby Time",
+      "category": "ანიმაცია",
+      "url": "http://178.134.1.158:8081/babytime/index.m3u8",
+      "epgId": "BabyTime.ru@SD",
+      "logo": "https://i.imgur.com/lW3WIBD.png"
     },
     {
       "name": "რადიო ფორტუნა",
@@ -839,6 +1217,39 @@
       "logo": "https://i.imgur.com/FfKBvz5.png"
     },
     {
+      "name": "Хорошее Кино",
+      "category": "რუსული კინო",
+      "url": "https://live-rian.cdnvideo.ru/rian/rus-radio/playlist.m3u8",
+      "epgId": "HorosheeKino.ru@SD",
+      "logo": "https://i.imgur.com/ZbOqfy4.png"
+    },
+    {
+      "name": "Смотрим 100% Комедия",
+      "category": "რუსული კინო",
+      "url": "https://stream.smotrim.ru/hls2/fasttv04/playlist_3.m3u8",
+      "logo": "https://i.imgur.com/aASNpKq.png"
+    },
+    {
+      "name": "Смотрим 100% Детектив",
+      "category": "რუსული კინო",
+      "url": "https://stream.smotrim.ru/hls2/fasttv05/playlist_3.m3u8",
+      "logo": "https://i.imgur.com/aASNpKq.png"
+    },
+    {
+      "name": "НТВ Сериал",
+      "category": "რუსული კინო",
+      "url": "https://cdn.ntv.ru/th_serial/playlist.m3u8",
+      "epgId": "NTVSeries.ru@SD",
+      "logo": "https://i.imgur.com/QdVa8tl.png"
+    },
+    {
+      "name": "A2",
+      "category": "რუსული კინო",
+      "url": "http://58.147.140.106:8000/play/a0jj/index.m3u8",
+      "epgId": "A2.ru@SD",
+      "logo": "https://i.imgur.com/NqHla2V.png"
+    },
+    {
       "name": "Nano HD",
       "category": "რუსული დოკუმენტური",
       "url": "http://185.23.80.23:8080/NANO_HD/index.m3u8",
@@ -880,6 +1291,34 @@
       "url": "http://cdn-01.bonus-tv.ru/prosveschenie_edge/index.m3u8",
       "epgId": "Prosveshchenie.ru@SD",
       "logo": "https://i.imgur.com/uppFhhq.png"
+    },
+    {
+      "name": "Министерство идей",
+      "category": "რუსული დოკუმენტური",
+      "url": "https://live-minidey.cdnvideo.ru/minidey-srt/minidey/playlist.m3u8",
+      "epgId": "Ministerstvoidey.ru@SD",
+      "logo": "https://minidey.ru/media/images/minidey_banner.png"
+    },
+    {
+      "name": "Home 4K",
+      "category": "რუსული დოკუმენტური",
+      "url": "http://88.212.7.14/live/test_home_uhd_tizen/playlist.m3u8",
+      "epgId": "Home4K.ru@SD",
+      "logo": "https://i.imgur.com/3UXk7JR.png"
+    },
+    {
+      "name": "НТВ Стиль",
+      "category": "რუსული დოკუმენტური",
+      "url": "https://cdn.ntv.ru/th_style/playlist.m3u8",
+      "epgId": "NTVStyle.ru@SD",
+      "logo": "https://i.imgur.com/rX6K6qT.png"
+    },
+    {
+      "name": "Кулинар ТВ",
+      "category": "რუსული დოკუმენტური",
+      "url": "https://api.alpaca.t62a.com/hls/9110/stream0.m3u8",
+      "epgId": "KulinarTV.ru@SD",
+      "logo": "https://smotret.tv/images/kulinar-tv.webp"
     },
     {
       "name": "СТС",
@@ -940,6 +1379,30 @@
       "url": "https://amg17233-amg17233c1-wisptv-us-6409.playouts.now.amagi.tv/playlist.m3u8",
       "epgId": "RTViUS.us@SD",
       "logo": "https://www.einpresswire.com/image/large/960869/logo-rtvi-us.png"
+    },
+    {
+      "name": "НТВ",
+      "category": "რუსული",
+      "url": "https://cdn.ntv.ru/ntv1/playlist.m3u8",
+      "backupUrls": [
+        "https://cdn.ntv.ru/ntv4/playlist.m3u8"
+      ],
+      "epgId": "NTV.ru@SD",
+      "logo": "https://i.imgur.com/9r1BKzK.png"
+    },
+    {
+      "name": "Москва. Доверие",
+      "category": "რუსული",
+      "url": "https://stream.smotrim.ru/hls2/doverie/playlist_3.m3u8",
+      "epgId": "MoskvaDoveriye.ru@SD",
+      "logo": "https://i.imgur.com/QDqDQzt.png"
+    },
+    {
+      "name": "Мир 24",
+      "category": "რუსული",
+      "url": "http://hls.mirtv.cdnvideo.ru/mirtv-parampublish/mir24_2500/playlist.m3u8",
+      "epgId": "Mir24.ru@SD",
+      "logo": "https://i.imgur.com/dj9c8Yd.png"
     }
   ]
 }

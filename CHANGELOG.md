@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [4.0.1] — 2026-12-08
+
+### Added
+- **Expanded Curated Live Channel Catalog (`131 → 195` Channels, `+64` Six-Gate Live-Verified Additions)**:
+  - **Georgian (`+6` live channels):** `მაესტრო`, `მარაო`, `POS TV`, `TV 25`, `Comedy TV` (in `ქართული`, expanding Georgian TV from 11 → 16) and `Setanta Sports 2 Georgia` (`1080p`, in `სპორტი`).
+  - **English (`+39` live channels):** Movies & Series (`Dark Matter TV`, `Doctor Who Classic`, `Midnight Pulp`, `RetroCrush`, `AsianCrush`, `My Cinema Europe`), Documentaries (`True Crime`, `Unsolved Mysteries`, `Outdoor Channel HD`, `CGTN Documentary`), Sports (`NHL Network`, `NBA TV`, `PGA Tour`, `Motorvision`, `Stadium`, `SportsGrid`, `Outdoor America`), World News (`BBC News`, `Bloomberg TV`, `GB News`, `TRT World`, `Arirang TV`), Entertainment (`FailArmy`, `Dry Bar Comedy`, `Deal or No Deal`, `Fear Factor`, `Just for Laughs Gags`, `SNL Vault`), Music (`Now 70s`, `Now 80s`, `Now Rock`, `Stingray Classica`, `Movie Music by Stingray`), and Kids & Animation (`PBS Kids`, `Kartoon Channel!`, `Baby Shark TV`, `Super Simple Songs`, `ToonGoggles`, `Teletubbies`).
+  - **Russian (`+19` live channels):** Movies & Series (`Хорошее Кино`, `Смотрим 100% Комедия`, `Смотрим 100% Детектив`, `НТВ Сериал`, `A2`), Documentaries & Culture (`Министерство идей`, `Home 4K`, `НТВ Стиль`, `Кулинар ТВ`), Kids (`Карусель`, `Смотрим 100% Мультики`, `Baby Time`), Music (`BRIDGE TV`, `BRIDGE Rock`, `Hit FM`), Sports (`Матч! Премьер`), and General/News (`НТВ`, `Москва. Доверие`, `Мир 24`).
+  - Every single addition passed an ultra-strict 6-gate two-pass live verification pipeline (zero duplicates, HTTP 200 non-DRM live HLS/MPEG-TS, anti-stub/anti-promo filter, 7-second two-pass live sequence + distinct segment SHA-256 motion check, real `>= 250 kbps` bitrate + Video/Audio PMT verification, and zero short-TTL expiring tokens) and confirmed `64/64` online in `scripts/health_check.py`.
+- **100% Verified Raster Logo Coverage (`195 / 195`) & Bundled Offline Georgian Icons (`24` PNGs)**: Verified every channel logo (`HTTP 200`, `<= 512 KB`, PNG/JPEG/WebP magic bytes, zero `.svg`, zero Wikimedia 429) and bundled 6 new `128×128` (`<= 9 KB`) offline Georgian PNG logos under `app/src/main/assets/logos/` (`maestro.png`, `marao.png`, `postv.png`, `tv25.png`, `comedy_tv.png`, `setanta_sports_2.png`) registered in `LogoLoader.kt`.
+
+### Changed
+- **Expanded EPG Coverage (`159 / 195` Channels, `8,492` Programmes)**: Added Georgian, English, and Russian aliases in `scripts/build_personal_epg.py` and rebuilt `epg.xml.gz` (`442.2 KB` gzipped, `26/26` feeds OK, `7,799` programme descriptions), updated `health-status.json`, and regenerated the GitHub Pages Live Status Dashboard (`docs/index.html`).
+
+---
+
 ## [4.0.0] — 2026-12-08
 
 ### Added
