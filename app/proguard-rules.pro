@@ -9,6 +9,7 @@
 -keep class io.github.gmepar.curlyplay.ui.EqualizerIndicatorView { *; }
 -keep class io.github.gmepar.curlyplay.ui.TopSlimLoaderView { *; }
 -keep class io.github.gmepar.curlyplay.ui.SignalPulseView { *; }
+-keep class io.github.gmepar.curlyplay.ui.SmoothToggleSwitch { *; }
 -keep class io.github.gmepar.curlyplay.ui.TvFocusAnimator { *; }
 -keep class io.github.gmepar.curlyplay.ui.AccentTheme { *; }
 -keep class io.github.gmepar.curlyplay.ui.SurfaceTheme { *; }

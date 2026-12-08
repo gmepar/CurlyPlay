@@ -116,6 +116,7 @@ class OnNowAdapter(
                 val pos = bindingAdapterPosition
                 if (pos == RecyclerView.NO_POSITION || pos !in entries.indices) return@setOnClickListener
                 val e = entries[pos]
+                TvFocusAnimator.onSelectSound?.invoke()
                 onItemClick(e.channel, e.program)
             }
             itemView.setOnLongClickListener {

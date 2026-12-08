@@ -231,7 +231,10 @@ class KeyInputHandler(
             if (event.action == KeyEvent.ACTION_DOWN &&
                 (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_INFO)
             ) {
-                if (event.repeatCount == 0) callbacks.hideAvSyncOverlay()
+                if (event.repeatCount == 0) {
+                    TvFocusAnimator.onBackSound?.invoke()
+                    callbacks.hideAvSyncOverlay()
+                }
                 return true
             }
             return false
@@ -245,7 +248,10 @@ class KeyInputHandler(
                     KeyEvent.KEYCODE_DPAD_DOWN,
                     KeyEvent.KEYCODE_MENU,
                     KeyEvent.KEYCODE_INFO -> {
-                        if (event.repeatCount == 0) callbacks.hideRecentStrip()
+                        if (event.repeatCount == 0) {
+                            TvFocusAnimator.onBackSound?.invoke()
+                            callbacks.hideRecentStrip()
+                        }
                         return true
                     }
                     else -> callbacks.scheduleRecentStripAutoHide()
@@ -261,7 +267,10 @@ class KeyInputHandler(
                     KeyEvent.KEYCODE_DPAD_DOWN,
                     KeyEvent.KEYCODE_MENU,
                     KeyEvent.KEYCODE_INFO -> {
-                        if (event.repeatCount == 0) callbacks.hideTimeshiftOverlay()
+                        if (event.repeatCount == 0) {
+                            TvFocusAnimator.onBackSound?.invoke()
+                            callbacks.hideTimeshiftOverlay()
+                        }
                         return true
                     }
                     KeyEvent.KEYCODE_DPAD_UP -> {
@@ -318,12 +327,18 @@ class KeyInputHandler(
                 when (keyCode) {
                     KeyEvent.KEYCODE_MENU,
                     KeyEvent.KEYCODE_INFO -> {
-                        if (event.repeatCount == 0) callbacks.hideDvrOverlay()
+                        if (event.repeatCount == 0) {
+                            TvFocusAnimator.onBackSound?.invoke()
+                            callbacks.hideDvrOverlay()
+                        }
                         return true
                     }
                     KeyEvent.KEYCODE_DPAD_DOWN -> {
                         if (callbacks.isDvrBottomRowFocused()) {
-                            if (event.repeatCount == 0) callbacks.hideDvrOverlay()
+                            if (event.repeatCount == 0) {
+                                TvFocusAnimator.onBackSound?.invoke()
+                                callbacks.hideDvrOverlay()
+                            }
                             return true
                         }
                     }
@@ -392,6 +407,7 @@ class KeyInputHandler(
                     KeyEvent.KEYCODE_MENU,
                     KeyEvent.KEYCODE_INFO -> {
                         if (event.repeatCount == 0) {
+                            TvFocusAnimator.onBackSound?.invoke()
                             callbacks.closeDrawer()
                         }
                         return true

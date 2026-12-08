@@ -147,6 +147,7 @@ class CategoryAdapter(
             rowCard.setOnClickListener {
                 val pos = bindingAdapterPosition
                 if (pos == RecyclerView.NO_POSITION || pos !in items.indices) return@setOnClickListener
+                TvFocusAnimator.onSelectSound?.invoke()
                 onCategoryClicked(items[pos])
             }
             TvFocusAnimator.attach(rowCard, scale = 1.0f) { hasFocus ->

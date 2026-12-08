@@ -1,6 +1,6 @@
 {
-  "versionCode": 24,
-  "versionName": "4.1.0",
+  "versionCode": 25,
+  "versionName": "4.1.1",
   "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
-  "notes": "CurlyPlay 4.1.0: 1-კლიკიანი განახლება, კინო-სპლეში ჩართვის ხმით, ანიმირებული ოფლაინ ეკრანი, ჩარჩოების/ციმციმის გასწორება და უსაფრთხოება"
+  "notes": "CurlyPlay 4.1.1: გამართული ჩართვისა და მენიუს ხმები Android TV-ზე + რბილი ანიმირებული გადამრთველები პარამეტრებში"
 }

@@ -120,6 +120,7 @@ class EpgGridAdapter(
             itemView.setOnClickListener {
                 val pos = bindingAdapterPosition
                 if (pos == RecyclerView.NO_POSITION || pos !in channels.indices) return@setOnClickListener
+                TvFocusAnimator.onSelectSound?.invoke()
                 onChannelClick(channels[pos])
             }
             itemView.setOnLongClickListener {

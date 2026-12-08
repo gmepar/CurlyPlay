@@ -340,6 +340,7 @@ object MenuDialogs {
                 itemView.setOnClickListener {
                     val pos = bindingAdapterPosition
                     if (pos == RecyclerView.NO_POSITION || pos !in options.indices) return@setOnClickListener
+                    TvFocusAnimator.onSelectSound?.invoke()
                     onOptionActivated(options[pos])
                 }
             }

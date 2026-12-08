@@ -10,7 +10,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
-import android.widget.FrameLayout
+import android.view.animation.PathInterpolator
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -53,6 +53,8 @@ class SettingsHubController(
         val iconRes: Int,
         val value: String? = null,
         val toggleState: Boolean? = null,
+        val isToggle: Boolean = toggleState != null,
+        val isChecked: Boolean = toggleState == true,
         val swatchColor: Int? = null,
         val dismissHubOnClick: Boolean = false,
         val onClick: () -> Unit
@@ -446,6 +448,7 @@ class SettingsHubController(
                 itemView.setOnClickListener {
                     val pos = bindingAdapterPosition
                     if (pos != RecyclerView.NO_POSITION && pos in items.indices) {
+                        TvFocusAnimator.onSelectSound?.invoke()
                         onClicked(pos)
                     }
                 }
@@ -563,7 +566,8 @@ class SettingsHubController(
                 val a = oldItems[i]
                 val b = next[i]
                 if (a.value != b.value ||
-                    a.toggleState != b.toggleState ||
+                    a.isToggle != b.isToggle ||
+                    a.isChecked != b.isChecked ||
                     a.swatchColor != b.swatchColor
                 ) {
                     changedIndices.add(i)
@@ -584,7 +588,9 @@ class SettingsHubController(
             accentColor = accent
             largeText = large
             safeNotify {
-                if (items.isNotEmpty()) notifyItemRangeChanged(0, items.size)
+                if (items.isNotEmpty()) {
+                    notifyItemRangeChanged(0, items.size, PAYLOAD_THEME_UPDATE)
+                }
             }
         }
 
@@ -600,8 +606,11 @@ class SettingsHubController(
 
         override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: MutableList<Any>) {
             if (position !in items.indices) return
-            if (payloads.contains(PAYLOAD_VALUE_UPDATE)) {
-                holder.bindValueOnly(items[position])
+            val hasTheme = payloads.contains(PAYLOAD_THEME_UPDATE)
+            val hasValue = payloads.contains(PAYLOAD_VALUE_UPDATE)
+            if (hasTheme || hasValue) {
+                if (hasTheme) holder.bindThemeOnly(items[position])
+                if (hasValue) holder.bindValueOnly(items[position], animate = true)
             } else {
                 holder.bind(items[position])
             }
@@ -609,6 +618,7 @@ class SettingsHubController(
 
         override fun onViewRecycled(holder: ViewHolder) {
             super.onViewRecycled(holder)
+            holder.onRecycled()
             TvFocusAnimator.resetImmediate(holder.itemView)
         }
 
@@ -619,14 +629,14 @@ class SettingsHubController(
             private val tvTitle: TextView = itemView.findViewById(R.id.tvSettingsOptTitle)
             private val vSwatch: View = itemView.findViewById(R.id.vSettingsOptSwatch)
             private val tvValue: TextView = itemView.findViewById(R.id.tvSettingsOptValue)
-            private val toggleTrack: FrameLayout = itemView.findViewById(R.id.settingsOptToggleTrack)
-            private val toggleThumb: View = itemView.findViewById(R.id.settingsOptToggleThumb)
+            private val toggleSwitch: SmoothToggleSwitch = itemView.findViewById(R.id.settingsOptToggleSwitch)
             private var appliedAccent: Int = 0
 
             init {
                 itemView.setOnClickListener {
                     val pos = bindingAdapterPosition
                     if (pos != RecyclerView.NO_POSITION && pos in items.indices) {
+                        TvFocusAnimator.onSelectSound?.invoke()
                         onClicked(items[pos], pos)
                     }
                 }
@@ -643,8 +653,17 @@ class SettingsHubController(
                 }
             }
 
+            fun onRecycled() {
+                tvValue.animate().cancel()
+                tvValue.alpha = 1f
+                tvValue.translationX = 0f
+            }
+
             fun bind(opt: SettingsOption) {
                 if (!itemView.hasFocus()) TvFocusAnimator.resetImmediate(itemView)
+                tvValue.animate().cancel()
+                tvValue.alpha = 1f
+                tvValue.translationX = 0f
                 val ctx = itemView.context
                 if (appliedAccent != accentColor) {
                     appliedAccent = accentColor
@@ -656,10 +675,22 @@ class SettingsHubController(
                 tvTitle.textSize = if (largeText) 16.5f else 15f
                 tvTitle.setTypeface(null, if (itemView.hasFocus()) Typeface.BOLD else Typeface.NORMAL)
 
-                bindValueOnly(opt)
+                bindValueOnly(opt, animate = false)
             }
 
-            fun bindValueOnly(opt: SettingsOption) {
+            fun bindThemeOnly(opt: SettingsOption) {
+                val ctx = itemView.context
+                if (appliedAccent != accentColor) {
+                    appliedAccent = accentColor
+                    itemView.background = AccentTheme.createFocusItemDrawable(ctx, accentColor, 14f, isChip = false)
+                }
+                tvTitle.textSize = if (largeText) 16.5f else 15f
+                if (opt.isToggle) {
+                    toggleSwitch.setAccentColor(accentColor)
+                }
+            }
+
+            fun bindValueOnly(opt: SettingsOption, animate: Boolean) {
                 val ctx = itemView.context
                 if (opt.swatchColor != null) {
                     vSwatch.visibility = View.VISIBLE
@@ -669,28 +700,43 @@ class SettingsHubController(
                 }
 
                 when {
-                    opt.toggleState != null -> {
+                    opt.isToggle -> {
+                        tvValue.animate().cancel()
                         tvValue.visibility = View.GONE
-                        toggleTrack.visibility = View.VISIBLE
-                        toggleTrack.background = AccentTheme.createToggleTrackDrawable(ctx, accentColor, opt.toggleState)
-                        toggleThumb.setBackgroundResource(
-                            if (opt.toggleState) R.drawable.bg_toggle_thumb_on else R.drawable.bg_toggle_thumb_off
-                        )
-                        val lp = toggleThumb.layoutParams as FrameLayout.LayoutParams
-                        lp.gravity = if (opt.toggleState) Gravity.END or Gravity.CENTER_VERTICAL else Gravity.START or Gravity.CENTER_VERTICAL
-                        toggleThumb.layoutParams = lp
+                        toggleSwitch.visibility = View.VISIBLE
+                        toggleSwitch.setAccentColor(accentColor)
+                        toggleSwitch.setChecked(opt.isChecked, animate = animate)
                     }
                     !opt.value.isNullOrBlank() -> {
-                        toggleTrack.visibility = View.GONE
+                        toggleSwitch.visibility = View.GONE
+                        val changed = tvValue.visibility != View.VISIBLE || tvValue.text?.toString() != opt.value
                         tvValue.visibility = View.VISIBLE
                         tvValue.text = opt.value
                         tvValue.setTextColor(
                             if (itemView.hasFocus()) ContextCompat.getColor(ctx, R.color.text_primary)
                             else ContextCompat.getColor(ctx, R.color.text_secondary)
                         )
+                        if (animate && changed) {
+                            val density = ctx.resources.displayMetrics.density
+                            tvValue.animate().cancel()
+                            tvValue.alpha = 0.35f
+                            tvValue.translationX = 6f * density
+                            tvValue.animate()
+                                .alpha(1f)
+                                .translationX(0f)
+                                .setDuration(VALUE_CHANGE_ANIM_MS)
+                                .setInterpolator(VALUE_EASE)
+                                .setListener(null)
+                                .start()
+                        } else {
+                            tvValue.animate().cancel()
+                            tvValue.alpha = 1f
+                            tvValue.translationX = 0f
+                        }
                     }
                     else -> {
-                        toggleTrack.visibility = View.GONE
+                        toggleSwitch.visibility = View.GONE
+                        tvValue.animate().cancel()
                         tvValue.visibility = View.GONE
                     }
                 }
@@ -700,7 +746,10 @@ class SettingsHubController(
 
     companion object {
         const val PAYLOAD_VALUE_UPDATE = "value_only"
+        private const val PAYLOAD_THEME_UPDATE = "theme_only"
         private const val PAYLOAD_SELECTION_ONLY = "selection_only"
+        private const val VALUE_CHANGE_ANIM_MS = 140L
+        private val VALUE_EASE = PathInterpolator(0.22f, 1f, 0.36f, 1f)
 
         const val CAT_DISPLAY = 0
         const val CAT_AUDIO = 1

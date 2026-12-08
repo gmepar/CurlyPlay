@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [4.1.1] — 2026-12-09
+
+### Fixed
+- **Audible Startup Chime & Menu Navigation Sounds on Android TV / AOSP 9 (`UiSoundEngine.kt`)**: Replaced silent `AudioTrack.MODE_STATIC` + `CONTENT_TYPE_SONIFICATION` playback with native **48 kHz stereo 16-bit PCM `.wav`** assets synthesized once into `cacheDir/ui_sounds/v2/` (protected in `MemoryHygieneManager`) and routed strictly through `AudioAttributes.USAGE_MEDIA` + `AudioAttributes.CONTENT_TYPE_MUSIC` (identical mixer path to ExoPlayer). Plays the 900 ms cinema startup chime (with 110 ms HDMI wake lead-in and `0.78f` peak) via auto-releasing **`MediaPlayer`** (without audio-focus listeners so ExoPlayer never silences it) and preloaded menu cues (`focus`, `select`, `back`, zero-padded to `110–140 ms` so TV HAL buffers never drop short bursts) via **`SoundPool`** (`maxStreams = 4`), both backed by an `AudioTrack.MODE_STREAM` fallback.
+- **Complete Navigation Sound Coverage**: Wired debounced `playFocusTick()`, `playSelect()`, and `playBack()` consistently across D-Pad, touch/mouse selections, and same-key toggle dismissals in `MainActivity`, `KeyInputHandler`, `SettingsHubController`, `CategoryAdapter`, `ChannelAdapter`, `EpgGridAdapter`, `ChannelScheduleAdapter`, `OnNowAdapter`, `RecentStripAdapter`, and `MenuDialogs`, with instant live audio preview when toggling `"ჩართვის ხმა"` or `"მენიუს ხმები"` ON in Settings.
+
+### Added
+- **Silky-Smooth Animated Toggle Switches in Settings Hub (`SmoothToggleSwitch.kt`, `item_settings_option.xml`, `SettingsHubController.kt`)**: Built a lightweight zero-dependency pure-Canvas `48dp × 26dp` sliding switch (`220 ms` `PathInterpolator(0.22f, 1f, 0.36f, 1f)`, `ArgbEvaluator` track color blending `#2B3040` ↔ active `AccentTheme` with pearl-platinum high-contrast fallback for Classic White, `20dp` white thumb with drop shadow, ambient glow, and subtle `+3dp` mid-slide capsule stretch). Animates smoothly ONLY on `PAYLOAD_VALUE_UPDATE` (snapping instantly during scroll/bind with zero flicker on neighboring rows), syncs live on Accent changes (`PAYLOAD_THEME_UPDATE`), and pairs with a crisp `140 ms` micro-transition on multi-choice cycling value badges.
+
+---
+
 ## [4.1.0] — 2026-12-09
 
 ### Fixed

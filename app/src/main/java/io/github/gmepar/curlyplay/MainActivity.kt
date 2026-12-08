@@ -1512,6 +1512,7 @@ class MainActivity : AppCompatActivity() {
         MenuDialogs.setDeviceProfile(deviceProfile)
         preferencesManager = PreferencesManager(this)
         uiSoundEngine = UiSoundEngine(
+            context = this,
             isStartupChimeEnabled = { preferencesManager.isStartupChimeEnabled() },
             isUiSoundsEnabled = { preferencesManager.isUiSoundsEnabled() }
         )
@@ -6542,7 +6543,9 @@ class MainActivity : AppCompatActivity() {
                 val alreadyOpen = surface == targetSurface || MenuDialogs.hasOpenSurface(targetSurface)
                 MenuDialogs.dismissAllDialogs()
                 closeDrawer()
-                if (!alreadyOpen) {
+                if (alreadyOpen) {
+                    uiSoundEngine.playBack()
+                } else {
                     executeColorKeyAction(action)
                 }
                 return true
@@ -6552,6 +6555,7 @@ class MainActivity : AppCompatActivity() {
                     drawerController.browsingCategoryKey == DrawerController.KEY_FAVORITES
                 MenuDialogs.dismissAllDialogs()
                 if (wasDrawerFav) {
+                    uiSoundEngine.playBack()
                     closeDrawer()
                 } else {
                     openDrawer(preferredCategoryKey = DrawerController.KEY_FAVORITES)
@@ -6581,7 +6585,7 @@ class MainActivity : AppCompatActivity() {
                     MenuDialogs.hasOpenSurface(MenuDialogs.ActiveToggleSurface.EPG_GRID)
                 MenuDialogs.dismissAllDialogs()
                 closeDrawer()
-                if (!alreadyOpen) openEpgGridDialog()
+                if (alreadyOpen) uiSoundEngine.playBack() else openEpgGridDialog()
                 true
             }
             KeyEvent.KEYCODE_SETTINGS -> {
@@ -6589,7 +6593,7 @@ class MainActivity : AppCompatActivity() {
                     MenuDialogs.hasOpenSurface(MenuDialogs.ActiveToggleSurface.SETTINGS_HUB)
                 MenuDialogs.dismissAllDialogs()
                 closeDrawer()
-                if (!alreadyOpen) openSettingsDialog()
+                if (alreadyOpen) uiSoundEngine.playBack() else openSettingsDialog()
                 true
             }
             KeyEvent.KEYCODE_SEARCH -> {
@@ -6597,7 +6601,7 @@ class MainActivity : AppCompatActivity() {
                     MenuDialogs.hasOpenSurface(MenuDialogs.ActiveToggleSurface.SEARCH)
                 MenuDialogs.dismissAllDialogs()
                 closeDrawer()
-                if (!alreadyOpen) openSearchDialog()
+                if (alreadyOpen) uiSoundEngine.playBack() else openSearchDialog()
                 true
             }
             KeyEvent.KEYCODE_BOOKMARK -> {
@@ -6605,6 +6609,7 @@ class MainActivity : AppCompatActivity() {
                     drawerController.browsingCategoryKey == DrawerController.KEY_FAVORITES
                 MenuDialogs.dismissAllDialogs()
                 if (wasDrawerFav) {
+                    uiSoundEngine.playBack()
                     closeDrawer()
                 } else {
                     openDrawer(preferredCategoryKey = DrawerController.KEY_FAVORITES)
@@ -6616,7 +6621,7 @@ class MainActivity : AppCompatActivity() {
                     MenuDialogs.hasOpenSurface(MenuDialogs.ActiveToggleSurface.ON_NOW)
                 MenuDialogs.dismissAllDialogs()
                 closeDrawer()
-                if (!alreadyOpen) openOnNowDialog()
+                if (alreadyOpen) uiSoundEngine.playBack() else openOnNowDialog()
                 true
             }
             KeyEvent.KEYCODE_LAST_CHANNEL,
@@ -6633,6 +6638,7 @@ class MainActivity : AppCompatActivity() {
                     MenuDialogs.ActiveToggleSurface.LIST_MENU,
                     MenuDialogs.ActiveToggleSurface.PROGRAM_DETAIL,
                     MenuDialogs.ActiveToggleSurface.OTHER_DIALOG -> {
+                        uiSoundEngine.playBack()
                         dialog.dismiss()
                         true
                     }
@@ -8108,7 +8114,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PLAYLIST_URL =
             "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/channels.json"
-        private const val DEFAULT_USER_AGENT = "CurlyPlay/4.1.0 (Android TV; ExoPlayer)"
+        private const val DEFAULT_USER_AGENT = "CurlyPlay/4.1.1 (Android TV; ExoPlayer)"
         private const val REQ_WRITE_EXTERNAL_STORAGE = 2001
 
         private const val MAX_RETRIES = 3

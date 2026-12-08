@@ -72,19 +72,10 @@
         android:textSize="12.5sp"
         android:visibility="gone" />
 
-    <FrameLayout
-        android:id="@+id/settingsOptToggleTrack"
-        android:layout_width="46dp"
-        android:layout_height="24dp"
+    <io.github.gmepar.curlyplay.ui.SmoothToggleSwitch
+        android:id="@+id/settingsOptToggleSwitch"
+        android:layout_width="48dp"
+        android:layout_height="26dp"
         android:focusable="false"
-        android:padding="3dp"
-        android:visibility="gone">
-
-        <View
-            android:id="@+id/settingsOptToggleThumb"
-            android:layout_width="18dp"
-            android:layout_height="18dp"
-            android:background="@drawable/bg_toggle_thumb_off"
-            android:focusable="false" />
-    </FrameLayout>
+        android:visibility="gone" />
 </LinearLayout>

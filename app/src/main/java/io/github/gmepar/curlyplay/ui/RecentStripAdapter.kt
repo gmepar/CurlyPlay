@@ -92,6 +92,7 @@ class RecentStripAdapter(
             itemView.setOnClickListener {
                 val pos = bindingAdapterPosition
                 if (pos != RecyclerView.NO_POSITION && pos in items.indices) {
+                    TvFocusAnimator.onSelectSound?.invoke()
                     onChannelClick(items[pos].channel)
                 }
             }

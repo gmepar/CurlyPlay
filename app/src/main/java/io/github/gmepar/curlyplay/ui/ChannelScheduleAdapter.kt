@@ -149,6 +149,7 @@ class ChannelScheduleAdapter(
                 if (pos == RecyclerView.NO_POSITION || pos !in items.indices) return@setOnClickListener
                 val entry = items[pos]
                 val prog = entry.program ?: return@setOnClickListener
+                TvFocusAnimator.onSelectSound?.invoke()
                 onProgramClick(prog, entry.isLive)
             }
             TvFocusAnimator.attach(itemView, scale = 1.0f) { hasFocus ->

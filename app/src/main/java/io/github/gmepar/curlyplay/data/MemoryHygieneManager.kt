@@ -83,7 +83,8 @@ class MemoryHygieneManager(
             nameLower.contains("channels") ||
             nameLower.contains("epg") ||
             nameLower.contains("shared_prefs") ||
-            nameLower.contains("backup")
+            nameLower.contains("backup") ||
+            nameLower.contains("ui_sounds")
     }
 
     private fun computeCleanableBytes(dir: File?): Long {
