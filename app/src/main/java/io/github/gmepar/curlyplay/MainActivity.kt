@@ -8114,7 +8114,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PLAYLIST_URL =
             "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/channels.json"
-        private const val DEFAULT_USER_AGENT = "CurlyPlay/4.1.1 (Android TV; ExoPlayer)"
+        private const val DEFAULT_USER_AGENT = "CurlyPlay/4.1.2 (Android TV; ExoPlayer)"
         private const val REQ_WRITE_EXTERNAL_STORAGE = 2001
 
         private const val MAX_RETRIES = 3

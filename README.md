@@ -6,7 +6,7 @@
 
 **A 60fps native Android TV IPTV & Media Hub engineered for 1 GB RAM AOSP hardware, paired with an installable PWA Phone Remote (mDNS) and self-healing GitHub CI/CD pipeline.**
 
-[![Latest Release](https://img.shields.io/badge/release-v4.1.1-111827?style=for-the-badge&logo=github)](https://github.com/gmepar/CurlyPlay/releases/latest)
+[![Latest Release](https://img.shields.io/badge/release-v4.1.2-111827?style=for-the-badge&logo=github)](https://github.com/gmepar/CurlyPlay/releases/latest)
 [![Release APK Build](https://img.shields.io/github/actions/workflow/status/gmepar/CurlyPlay/build.yml?branch=main&style=for-the-badge&label=signed%20apk&logo=githubactions)](https://github.com/gmepar/CurlyPlay/actions/workflows/build.yml)
 [![CI Validator](https://img.shields.io/github/actions/workflow/status/gmepar/CurlyPlay/ci-validate.yml?branch=main&style=for-the-badge&label=ci%20validate&logo=githubactions)](https://github.com/gmepar/CurlyPlay/actions/workflows/ci-validate.yml)
 [![Live Status Dashboard](https://img.shields.io/badge/status_dashboard-live-10b981?style=for-the-badge&logo=githubpages)](https://gmepar.github.io/CurlyPlay/)
@@ -16,7 +16,7 @@
 [![Media3 ExoPlayer](https://img.shields.io/badge/Media3-1.4.1-2563eb?style=flat-square)](#system-architecture)
 [![MIT License](https://img.shields.io/badge/License-MIT-64748b?style=flat-square)](LICENSE)
 
-[**Download Signed APK (v4.1.1)**](https://gmepar.github.io/CurlyPlay/dl.html) · [**Quick TV Install & Status Dashboard**](https://gmepar.github.io/CurlyPlay/) · [**Security Model**](SECURITY.md) · [**Changelog**](CHANGELOG.md)
+[**Download Signed APK (v4.1.2)**](https://gmepar.github.io/CurlyPlay/dl.html) · [**Quick TV Install & Status Dashboard**](https://gmepar.github.io/CurlyPlay/) · [**Security Model**](SECURITY.md) · [**Changelog**](CHANGELOG.md)
 
 </div>
 

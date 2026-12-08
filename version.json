@@ -1,6 +1,6 @@
 {
-  "versionCode": 25,
-  "versionName": "4.1.1",
+  "versionCode": 26,
+  "versionName": "4.1.2",
   "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
-  "notes": "CurlyPlay 4.1.1: გამართული ჩართვისა და მენიუს ხმები Android TV-ზე + რბილი ანიმირებული გადამრთველები პარამეტრებში"
+  "notes": "CurlyPlay 4.1.2: გასწორდა Android 9 TV-ზე APK ხელმოწერის შემოწმება აპშიდა განახლებისას"
 }

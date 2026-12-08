@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [4.1.2] — 2026-12-09
+
+### Fixed
+- **AOSP Android 9.0 (API 28) In-App Update `SIGNATURE_MISMATCH` False Positive (`UpdateManager.kt`)**: Fixed a known AOSP 9.0 `PackageManager.getPackageArchiveInfo(..., GET_SIGNING_CERTIFICATES)` bug where `signingInfo` returns `null` for APKs on disk. `UpdateManager` now requests `GET_SIGNING_CERTIFICATES or GET_SIGNATURES` on API 28+, aggregates SHA-256 certificate fingerprints across `apkContentsSigners`, `signingCertificateHistory`, and legacy `signatures`, falls back to direct `JarFile(apkFile, true)` X.509 certificate extraction, still strictly blocks wrong-package or disjoint-certificate APKs as `SIGNATURE_MISMATCH`, and delegates cleanly to Android's native `PackageInstaller` if a stripped OEM `PackageManager` still cannot expose archive digests (after mandatory HTTPS GitHub host allow-list + constant-time SHA-256 verification).
+
+### Added
+- **Signing Certificate Verification Unit Tests (`SecurityValidationTest.kt`)**: Added pure-JVM JUnit4 tests covering exact cert matching + case normalization, mismatched cert rejection (`SIGNATURE_MISMATCH`), multi-signer / key-rotation history matching, and stripped-OEM empty-digest fallback behavior.
+
+---
+
 ## [4.1.1] — 2026-12-09
 
 ### Fixed

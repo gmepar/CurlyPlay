@@ -7,9 +7,11 @@ import io.github.gmepar.curlyplay.player.PlayerConfigHelper
 import io.github.gmepar.curlyplay.remote.WebRemoteServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class SecurityValidationTest {
 
@@ -173,5 +175,99 @@ class SecurityValidationTest {
         assertEquals(C.TIME_UNSET, PlayerConfigHelper.computeTransientRetryDelayMs(5, 503))
         assertEquals(C.TIME_UNSET, PlayerConfigHelper.computeTransientRetryDelayMs(1, 404))
         assertEquals(C.TIME_UNSET, PlayerConfigHelper.computeTransientRetryDelayMs(1, 403))
+    }
+
+    @Test
+    fun signingCertVerification_matchesIdenticalCertAndNormalizesCase() {
+        val certA = UpdateManager.sha256Hex("curlyplay-release-key-v1".toByteArray(Charsets.UTF_8))
+        assertEquals(64, certA.length)
+        assertTrue(certA.all { it in '0'..'9' || it in 'a'..'f' })
+
+        assertEquals(
+            UpdateManager.SignatureCheckOutcome.MATCH,
+            UpdateManager.evaluateSigningCertDigests(
+                installedDigests = setOf(certA),
+                archiveDigests = setOf(certA)
+            )
+        )
+        assertEquals(
+            UpdateManager.SignatureCheckOutcome.MATCH,
+            UpdateManager.evaluateSigningCertDigests(
+                installedDigests = setOf(certA.uppercase()),
+                archiveDigests = setOf("  $certA  ")
+            )
+        )
+    }
+
+    @Test
+    fun signingCertVerification_rejectsMismatchedCertificates() {
+        val trustedCert = UpdateManager.sha256Hex("curlyplay-release-key".toByteArray(Charsets.UTF_8))
+        val attackerCert = UpdateManager.sha256Hex("attacker-tampered-key".toByteArray(Charsets.UTF_8))
+        val otherCert = UpdateManager.sha256Hex("another-untrusted-key".toByteArray(Charsets.UTF_8))
+
+        assertEquals(
+            UpdateManager.SignatureCheckOutcome.MISMATCH,
+            UpdateManager.evaluateSigningCertDigests(
+                installedDigests = setOf(trustedCert),
+                archiveDigests = setOf(attackerCert)
+            )
+        )
+        assertEquals(
+            UpdateManager.SignatureCheckOutcome.MISMATCH,
+            UpdateManager.evaluateSigningCertDigests(
+                installedDigests = setOf(trustedCert),
+                archiveDigests = setOf(attackerCert, otherCert)
+            )
+        )
+    }
+
+    @Test
+    fun signingCertVerification_supportsMultiSignerAndRotationHistory() {
+        val legacyCert = UpdateManager.sha256Hex("curlyplay-legacy-key".toByteArray(Charsets.UTF_8))
+        val rotatedCert = UpdateManager.sha256Hex("curlyplay-rotated-key".toByteArray(Charsets.UTF_8))
+        val coSignerCert = UpdateManager.sha256Hex("curlyplay-cosigner-key".toByteArray(Charsets.UTF_8))
+
+        assertEquals(
+            UpdateManager.SignatureCheckOutcome.MATCH,
+            UpdateManager.evaluateSigningCertDigests(
+                installedDigests = setOf(legacyCert, rotatedCert),
+                archiveDigests = setOf(rotatedCert)
+            )
+        )
+        assertEquals(
+            UpdateManager.SignatureCheckOutcome.MATCH,
+            UpdateManager.evaluateSigningCertDigests(
+                installedDigests = setOf(legacyCert),
+                archiveDigests = setOf(coSignerCert, legacyCert)
+            )
+        )
+    }
+
+    @Test
+    fun signingCertVerification_emptyOemFallbackDoesNotFalseReject() {
+        val trustedCert = UpdateManager.sha256Hex("curlyplay-release-key".toByteArray(Charsets.UTF_8))
+
+        val archiveUnavailable = UpdateManager.evaluateSigningCertDigests(
+            installedDigests = setOf(trustedCert),
+            archiveDigests = emptySet()
+        )
+        assertEquals(UpdateManager.SignatureCheckOutcome.UNAVAILABLE_FALLBACK_TO_OS, archiveUnavailable)
+        assertNotEquals(UpdateManager.SignatureCheckOutcome.MISMATCH, archiveUnavailable)
+
+        assertEquals(
+            UpdateManager.SignatureCheckOutcome.UNAVAILABLE_FALLBACK_TO_OS,
+            UpdateManager.evaluateSigningCertDigests(
+                installedDigests = emptySet(),
+                archiveDigests = setOf(trustedCert)
+            )
+        )
+        assertEquals(
+            UpdateManager.SignatureCheckOutcome.UNAVAILABLE_FALLBACK_TO_OS,
+            UpdateManager.evaluateSigningCertDigests(
+                installedDigests = setOf(trustedCert),
+                archiveDigests = setOf("", "   ")
+            )
+        )
+        assertTrue(UpdateManager.extractJarCertDigests(File("nonexistent-curlyplay-update.apk")).isEmpty())
     }
 }

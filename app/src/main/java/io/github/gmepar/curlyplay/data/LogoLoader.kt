@@ -455,7 +455,7 @@ class LogoLoader(
 
     companion object {
         private const val ASSET_URL_PREFIX = "asset://"
-        private const val LOGO_USER_AGENT = "CurlyPlay/4.1.1 (Android TV)"
+        private const val LOGO_USER_AGENT = "CurlyPlay/4.1.2 (Android TV)"
         private const val MAX_MEMORY_BYTES = 3 * 1024 * 1024
         private const val MAX_QUEUED_REQUESTS = 24
         private const val MAX_DEFERRED_REQUESTS = 8
