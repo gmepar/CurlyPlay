@@ -1,8 +1,20 @@
 # Changelog
 
-All notable changes to **CurlyPlay** (`com.mytv.hyundai`) are documented in this file.
+All notable changes to **CurlyPlay** (`io.github.gmepar.curlyplay`, formerly `com.mytv.hyundai` prior to v3.3.0) are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [3.3.0] — 2026-12-08
+
+### Changed
+- **Branded Universal Package & Namespace (`io.github.gmepar.curlyplay`)**: Migrated `namespace`, `applicationId`, all 57 Kotlin source files, XML custom view declarations, ProGuard rules, CI release notes, and repository validation from `com.mytv.hyundai` to `io.github.gmepar.curlyplay` (dynamic `${applicationId}.fileprovider` preserved).
+- **Universal Android TV / Google TV / Fire TV Launcher Assets**: Upgraded `drawable-xhdpi/tv_banner.png` to a cinema-grade `640×360 px` (`320×180 dp`) `#101218` Leanback banner, refined `mipmap-anydpi-v26` adaptive icons with `#101218` background, safe-zone inset foreground, Android 13–14 `<monochrome>` layer, and matching legacy `mipmap-*` PNGs, and added `<uses-feature android:name="android.hardware.wifi" android:required="false" />` for Ethernet-only TV boxes.
+
+### Added
+- **Dynamic Device-Tier Optimization (`DeviceProfile.kt`)**: Automatically detects `ActivityManager.isLowRamDevice`, total device RAM, `UiModeManager` TV mode, and screen density to tune `LogoLoader` `LruCache` (`3 MB` Low-RAM / `8 MB` Standard / `12 MB` High-RAM), `RecyclerView` view caches (`8` / `14` / `16`), and `PlayerConfigHelper` ExoPlayer buffer headroom (`prioritizeTimeOverSizeThresholds = true`), surfacing the active tier (`Low-RAM ოპტიმიზაცია` / `სტანდარტული რეჟიმი` / `მაღალი წარმადობა`) in Settings → `სისტემა`.
+- **Full Android 7–14 (`API 24–34`) & Ethernet Compatibility Hardening**: Upgraded `UpdateManager.exportVerifiedApkToDownloads()` on Android 10–14 (`API 29+`) to atomic `MediaStore.Downloads` with `IS_PENDING` (zero `WRITE_EXTERNAL_STORAGE` required), enhanced `WebRemoteServer` and `MdnsAdvertiser` to detect wired Ethernet (`eth*`, `en*`, `usb*`, `rndis*`) alongside Wi-Fi and join mDNS multicast across all active LAN interfaces, guarded `MainActivity.hideSystemBars()` across API 30–34 `WindowInsetsController` and API 24–29 immersive sticky flags, and hardened `BootReceiver`, `NightAudioController`, and `UiSoundEngine` across diverse OEM ROMs.
 
 ---
 

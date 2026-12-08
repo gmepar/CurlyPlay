@@ -5,10 +5,10 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Dark charcoal rounded-square background with subtle gray border -->
+    <!-- Deep cinema-slate rounded-square background with subtle border -->
     <path
-        android:fillColor="#1E1E1E"
-        android:strokeColor="#4A4A4A"
+        android:fillColor="#101218"
+        android:strokeColor="#3A4152"
         android:strokeWidth="2.2"
         android:pathData="M24,6 L84,6 Q102,6 102,24 L102,84 Q102,102 84,102 L24,102 Q6,102 6,84 L6,24 Q6,6 24,6 Z" />
 

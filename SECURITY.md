@@ -1,13 +1,13 @@
 # Security Policy
 
-CurlyPlay (`com.mytv.hyundai`) is engineered with a defense-in-depth security model tailored for local-network Android TV hardware (API 24–34, including stripped AOSP Android 9 devices).
+CurlyPlay (`io.github.gmepar.curlyplay`) is engineered with a defense-in-depth security model tailored for local-network Android TV, Google TV, Fire TV, and AOSP hardware (API 24–34).
 
 ## Supported Versions
 
 | Version | Supported |
 | :--- | :---: |
-| `3.2.x` (Latest) | Yes |
-| `< 3.2.0` | No — please update via the verified in-app updater or GitHub Releases |
+| `3.3.x` (Latest) | Yes |
+| `< 3.3.0` | No — please update via the verified in-app updater or GitHub Releases |
 
 ---
 

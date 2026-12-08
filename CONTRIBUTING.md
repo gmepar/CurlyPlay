@@ -1,6 +1,6 @@
 # Contributing to CurlyPlay
 
-Thank you for contributing to **CurlyPlay** (`com.mytv.hyundai`). Because CurlyPlay targets **1 GB RAM AOSP Android 9 TVs** (such as the Hyundai 50HY8800SMUHD), all changes must respect strict memory, frame-rate, and security standards.
+Thank you for contributing to **CurlyPlay** (`io.github.gmepar.curlyplay`). Because CurlyPlay supports universal Android TV, Google TV, Fire TV, and AOSP devices down to **1 GB RAM Android 7–9 TVs** (API 24–34), all changes must respect strict memory, frame-rate, and security standards.
 
 ---
 

@@ -1,6 +1,6 @@
 {
-  "versionCode": 20,
-  "versionName": "3.2.1",
+  "versionCode": 21,
+  "versionName": "3.3.0",
   "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
-  "notes": "CurlyPlay 3.2.1: არხების უნიკალური ნუმერაცია, ქართული არხების ლოგოები და EPG ცხრილის უწყვეტი სქროლვა"
+  "notes": "CurlyPlay 3.3.0: უნივერსალური ბრენდული პაკეტი, Android TV ბანერი, Android 7–14 და Ethernet მხარდაჭერა"
 }

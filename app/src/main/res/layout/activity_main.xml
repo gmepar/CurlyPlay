@@ -78,7 +78,7 @@
         android:visibility="gone" />
 
     <!-- Ultra-Slim 2.5dp Accent-Tinted Top Progress Loader (connecting/buffering only) -->
-    <com.mytv.hyundai.ui.TopSlimLoaderView
+    <io.github.gmepar.curlyplay.ui.TopSlimLoaderView
         android:id="@+id/topSlimLoader"
         android:layout_width="match_parent"
         android:layout_height="3dp"
@@ -166,7 +166,7 @@
                 android:paddingEnd="12dp"
                 android:paddingBottom="5dp">
 
-                <com.mytv.hyundai.ui.EqualizerIndicatorView
+                <io.github.gmepar.curlyplay.ui.EqualizerIndicatorView
                     android:id="@+id/eqAmbientWave"
                     android:layout_width="18dp"
                     android:layout_height="14dp"
@@ -2485,7 +2485,7 @@
     </FrameLayout>
 
     <!-- Full-screen 60fps Hardware-Accelerated Motion Design Splash Overlay -->
-    <com.mytv.hyundai.ui.CurlyPlayIntroView
+    <io.github.gmepar.curlyplay.ui.CurlyPlayIntroView
         android:id="@+id/introOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"

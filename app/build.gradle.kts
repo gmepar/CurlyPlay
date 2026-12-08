@@ -4,15 +4,15 @@ plugins {
 }
 
 android {
-    namespace = "com.mytv.hyundai"
+    namespace = "io.github.gmepar.curlyplay"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.mytv.hyundai"
+        applicationId = "io.github.gmepar.curlyplay"
         minSdk = 24
         targetSdk = 34
-        versionCode = 20
-        versionName = "3.2.1"
+        versionCode = 21
+        versionName = "3.3.0"
     }
 
     val releaseKeystorePath = System.getenv("KEYSTORE_FILE")

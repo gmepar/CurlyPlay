@@ -319,7 +319,7 @@ def validate_no_secrets_or_keystores(report: ValidationReport) -> None:
             f"Compiled Python bytecode tracked in repository: {rel}",
         )
 
-        # Scan small text files for accidental private keys
+        # Scan small text files for accidental private keys & legacy package leaks
         if fpath.is_file() and fpath.stat().st_size <= 1_048_576:
             if lower.endswith((".gz", ".png", ".jpg", ".jpeg", ".webp", ".ogg", ".mp3", ".wav", ".ico")):
                 continue
@@ -330,6 +330,11 @@ def validate_no_secrets_or_keystores(report: ValidationReport) -> None:
             if rel != "scripts/validate_project.py":
                 for marker in PRIVATE_KEY_MARKERS:
                     report.check(marker not in content, f"Private key material found in {rel}")
+                if rel.startswith("app/"):
+                    report.check(
+                        "com.mytv.hyundai" not in content,
+                        f"Legacy package reference 'com.mytv.hyundai' found in {rel}",
+                    )
 
     print(f"[OK] Secret & keystore scan: {len(tracked)} tracked files clean")
 

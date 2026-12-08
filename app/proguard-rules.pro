@@ -3,43 +3,44 @@
 -dontwarn androidx.media3.**
 
 # Keep Android entry points, custom Views, UI helpers, and receivers
--keep class com.mytv.hyundai.MainActivity { *; }
--keep class com.mytv.hyundai.BootReceiver { *; }
--keep class com.mytv.hyundai.ui.CurlyPlayIntroView { *; }
--keep class com.mytv.hyundai.ui.EqualizerIndicatorView { *; }
--keep class com.mytv.hyundai.ui.TopSlimLoaderView { *; }
--keep class com.mytv.hyundai.ui.TvFocusAnimator { *; }
--keep class com.mytv.hyundai.ui.AccentTheme { *; }
--keep class com.mytv.hyundai.ui.SurfaceTheme { *; }
--keep class com.mytv.hyundai.ui.SettingsHubController { *; }
--keep class com.mytv.hyundai.ui.RecentStripAdapter { *; }
--keep class com.mytv.hyundai.ui.EpgGridAdapter { *; }
--keep class com.mytv.hyundai.ui.ChannelScheduleAdapter { *; }
--keep class com.mytv.hyundai.ui.OnNowAdapter { *; }
--keep class com.mytv.hyundai.ui.GlobalSearchAdapter { *; }
--keep class com.mytv.hyundai.ui.SafeLinearLayoutManager { *; }
--keep class com.mytv.hyundai.ui.VerticalFocusStepper { *; }
--keep class com.mytv.hyundai.ui.DrawerController { *; }
--keep class com.mytv.hyundai.ui.KeyInputHandler { *; }
--keep class com.mytv.hyundai.ui.UiSoundEngine { *; }
--keep class com.mytv.hyundai.ui.MonogramDrawable { *; }
--keep class com.mytv.hyundai.data.CrashGuard { *; }
--keep class com.mytv.hyundai.data.SecureCredentialStore { *; }
--keep class com.mytv.hyundai.data.MemoryHygieneManager { *; }
--keep class com.mytv.hyundai.data.HealthStatusManager { *; }
--keep class com.mytv.hyundai.data.RecentChannelsManager { *; }
--keep class com.mytv.hyundai.data.WatchStatsManager { *; }
--keep class com.mytv.hyundai.data.PlaylistProfileManager { *; }
--keep class com.mytv.hyundai.data.XtreamClient { *; }
+-keep class io.github.gmepar.curlyplay.MainActivity { *; }
+-keep class io.github.gmepar.curlyplay.BootReceiver { *; }
+-keep class io.github.gmepar.curlyplay.ui.CurlyPlayIntroView { *; }
+-keep class io.github.gmepar.curlyplay.ui.EqualizerIndicatorView { *; }
+-keep class io.github.gmepar.curlyplay.ui.TopSlimLoaderView { *; }
+-keep class io.github.gmepar.curlyplay.ui.TvFocusAnimator { *; }
+-keep class io.github.gmepar.curlyplay.ui.AccentTheme { *; }
+-keep class io.github.gmepar.curlyplay.ui.SurfaceTheme { *; }
+-keep class io.github.gmepar.curlyplay.ui.SettingsHubController { *; }
+-keep class io.github.gmepar.curlyplay.ui.RecentStripAdapter { *; }
+-keep class io.github.gmepar.curlyplay.ui.EpgGridAdapter { *; }
+-keep class io.github.gmepar.curlyplay.ui.ChannelScheduleAdapter { *; }
+-keep class io.github.gmepar.curlyplay.ui.OnNowAdapter { *; }
+-keep class io.github.gmepar.curlyplay.ui.GlobalSearchAdapter { *; }
+-keep class io.github.gmepar.curlyplay.ui.SafeLinearLayoutManager { *; }
+-keep class io.github.gmepar.curlyplay.ui.VerticalFocusStepper { *; }
+-keep class io.github.gmepar.curlyplay.ui.DrawerController { *; }
+-keep class io.github.gmepar.curlyplay.ui.KeyInputHandler { *; }
+-keep class io.github.gmepar.curlyplay.ui.UiSoundEngine { *; }
+-keep class io.github.gmepar.curlyplay.ui.MonogramDrawable { *; }
+-keep class io.github.gmepar.curlyplay.data.CrashGuard { *; }
+-keep class io.github.gmepar.curlyplay.data.DeviceProfile { *; }
+-keep class io.github.gmepar.curlyplay.data.SecureCredentialStore { *; }
+-keep class io.github.gmepar.curlyplay.data.MemoryHygieneManager { *; }
+-keep class io.github.gmepar.curlyplay.data.HealthStatusManager { *; }
+-keep class io.github.gmepar.curlyplay.data.RecentChannelsManager { *; }
+-keep class io.github.gmepar.curlyplay.data.WatchStatsManager { *; }
+-keep class io.github.gmepar.curlyplay.data.PlaylistProfileManager { *; }
+-keep class io.github.gmepar.curlyplay.data.XtreamClient { *; }
 
 # Keep Wi-Fi Web Remote & mDNS discovery helpers
--keep class com.mytv.hyundai.remote.** { *; }
+-keep class io.github.gmepar.curlyplay.remote.** { *; }
 
 # Keep modular player/audio/network helpers
--keep class com.mytv.hyundai.player.** { *; }
+-keep class io.github.gmepar.curlyplay.player.** { *; }
 
 # Keep data models intact
--keep class com.mytv.hyundai.model.** { *; }
+-keep class io.github.gmepar.curlyplay.model.** { *; }
 
 # Keep ZXing QR encoder
 -keep class com.google.zxing.** { *; }
@@ -52,7 +53,7 @@
 -dontwarn android.media.audiofx.DynamicsProcessing**
 
 # Keep raw startup sound resource
--keepclassmembers class com.mytv.hyundai.R$raw {
+-keepclassmembers class io.github.gmepar.curlyplay.R$raw {
     public static <fields>;
 }
 

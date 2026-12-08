@@ -413,4 +413,7 @@
     <string name="health_remote_off">პულტი: გამორთული</string>
     <string name="health_crash_ok">CrashGuard: სუფთა</string>
     <string name="health_crash_logged">CrashGuard: ბოლო ჩანაწერი</string>
+    <string name="device_tier_low_ram">Low-RAM ოპტიმიზაცია</string>
+    <string name="device_tier_standard">სტანდარტული რეჟიმი</string>
+    <string name="device_tier_high_ram">მაღალი წარმადობა</string>
 </resources>

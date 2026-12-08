@@ -88,7 +88,7 @@ jobs:
           tag_name: latest
           name: CurlyPlay Latest Release
           body: |
-            Automated signed release build of **CurlyPlay** (`com.mytv.hyundai`) for Android TV (Android 7.0+ / Hyundai 50HY8800SMUHD Android 9.0).
+            Automated signed release build of **CurlyPlay** (`io.github.gmepar.curlyplay`) for Android TV, Google TV, Fire TV, and AOSP devices (Android 7.0–14 / API 24–34).
 
             - Direct APK: https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk
             - Verified Update Manifest (SHA-256): https://github.com/gmepar/CurlyPlay/releases/download/latest/update-manifest.json

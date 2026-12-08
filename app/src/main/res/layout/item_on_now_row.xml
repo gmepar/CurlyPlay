@@ -84,7 +84,7 @@
                 android:textSize="11sp" />
         </LinearLayout>
 
-        <com.mytv.hyundai.ui.EqualizerIndicatorView
+        <io.github.gmepar.curlyplay.ui.EqualizerIndicatorView
             android:id="@+id/eqOnNowPlaying"
             android:layout_width="15dp"
             android:layout_height="13dp"

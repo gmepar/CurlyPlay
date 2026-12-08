@@ -6,7 +6,7 @@
 
 **A 60fps native Android TV IPTV & Media Hub engineered for 1 GB RAM AOSP hardware, paired with an installable PWA Phone Remote (mDNS) and self-healing GitHub CI/CD pipeline.**
 
-[![Latest Release](https://img.shields.io/badge/release-v3.2.1-111827?style=for-the-badge&logo=github)](https://github.com/gmepar/CurlyPlay/releases/latest)
+[![Latest Release](https://img.shields.io/badge/release-v3.3.0-111827?style=for-the-badge&logo=github)](https://github.com/gmepar/CurlyPlay/releases/latest)
 [![Release APK Build](https://img.shields.io/github/actions/workflow/status/gmepar/CurlyPlay/build.yml?branch=main&style=for-the-badge&label=signed%20apk&logo=githubactions)](https://github.com/gmepar/CurlyPlay/actions/workflows/build.yml)
 [![CI Validator](https://img.shields.io/github/actions/workflow/status/gmepar/CurlyPlay/ci-validate.yml?branch=main&style=for-the-badge&label=ci%20validate&logo=githubactions)](https://github.com/gmepar/CurlyPlay/actions/workflows/ci-validate.yml)
 [![Live Status Dashboard](https://img.shields.io/badge/status_dashboard-live-10b981?style=for-the-badge&logo=githubpages)](https://gmepar.github.io/CurlyPlay/)
@@ -16,7 +16,7 @@
 [![Media3 ExoPlayer](https://img.shields.io/badge/Media3-1.4.1-2563eb?style=flat-square)](#system-architecture)
 [![MIT License](https://img.shields.io/badge/License-MIT-64748b?style=flat-square)](LICENSE)
 
-[**Download Signed APK (v3.2.1)**](https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk) · [**Live Channel Status Dashboard**](https://gmepar.github.io/CurlyPlay/) · [**Security Model**](SECURITY.md) · [**Changelog**](CHANGELOG.md)
+[**Download Signed APK (v3.3.0)**](https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk) · [**Live Channel Status Dashboard**](https://gmepar.github.io/CurlyPlay/) · [**Security Model**](SECURITY.md) · [**Changelog**](CHANGELOG.md)
 
 </div>
 
@@ -24,7 +24,7 @@
 
 ## Engineering Highlights & 1 GB RAM Architecture
 
-CurlyPlay (`com.mytv.hyundai`) is purpose-built for resource-constrained 4K AOSP Android TV hardware (tested directly on **Hyundai 50HY8800SMUHD**, AOSP Android 9.0, 1 GB RAM). Rather than shipping heavy cross-platform or UI frameworks, the entire application is written in **56 modular Kotlin files + native XML Views** with only **7 runtime dependencies** (no Jetpack Compose, Glide, Coil, Retrofit, or Lottie) and R8 resource shrinking enabled in Release builds.
+CurlyPlay (`io.github.gmepar.curlyplay`) is a universal Android TV, Google TV, Fire TV, and AOSP IPTV & media hub (`API 24–34`), dynamically scaling from resource-constrained **1 GB RAM AOSP Android 9 TVs** up to 4K flagship boxes via `DeviceProfile`. Rather than shipping heavy cross-platform or UI frameworks, the entire application is written in **57 modular Kotlin files + native XML Views** with only **7 runtime dependencies** (no Jetpack Compose, Glide, Coil, Retrofit, or Lottie) and R8 resource shrinking enabled in Release builds.
 
 - **Zero-Stutter IPTV Playback Engine (`player/`)**: Locks HLS `MediaItem.LiveConfiguration` playback speed at `1.0f` (`6s–8s` target offset) to eliminate live-edge buffer starvation; uses 3 time-prioritized `DefaultLoadControl` profiles (`prioritizeTimeOverSizeThresholds = true`), `HlsMediaSource` with `allowChunklessPreparation = false` and `DefaultLoadErrorHandlingPolicy(4)`, resilient HTTP timeouts (`10s` connect / `15s` read, cross-protocol & 302 redirects), and a single reused `ExoPlayer` instance across channel switches.
 - **Zero-Overhead Audio Bypass & Hardware-Safe DSP (`AvSyncAudioProcessor`, `NightAudioController`)**: At default `0 ms` A/V sync offset, `AvSyncAudioProcessor.onConfigure()` returns `AudioFormat.NOT_SET` for pure passthrough with zero per-frame PCM copying; `NightAudioController` (`DynamicsProcessing` on API 28+ with `LoudnessEnhancer` fallback) is never instantiated when OFF.
@@ -39,7 +39,7 @@ CurlyPlay (`com.mytv.hyundai`) is purpose-built for resource-constrained 4K AOSP
 
 ```mermaid
 flowchart TB
-    subgraph TV["Android TV Client — com.mytv.hyundai (56 Kotlin Files, XML Views, 1 GB RAM)"]
+    subgraph TV["Android TV Client — io.github.gmepar.curlyplay (57 Kotlin Files, XML Views, API 24–34)"]
         UI["ui/ — 2-Pane Settings Hub, Drawer, EPG Grid, Quick Bar, UiSoundEngine, MonogramDrawable"]
         PLAYER["player/ — Media3 ExoPlayer, PlayerConfigHelper, FreezeWatchdog, AutoStallGuard, FailoverManager, AvSync, SubtitleSync"]
         DATA["data/ — PlaylistRepository, EpgManager, SecureCredentialStore (AES-GCM), LogoLoader, UpdateManager (SHA-256), CrashGuard"]
@@ -96,12 +96,12 @@ CurlyPlay/
 │   ├── proguard-rules.pro                # Keep rules + release android.util.Log.v/d/i stripping
 │   └── src/main/
 │       ├── AndroidManifest.xml           # Theme.CurlyPlay.Splash, allowBackup=false, FileProvider, BootReceiver
-│       ├── java/com/mytv/hyundai/
+│       ├── java/io/github/gmepar/curlyplay/
 │       │   ├── MainActivity.kt           # 3-stage async lifecycle & TV playback coordinator
 │       │   ├── BootReceiver.kt           # Opt-in auto-start on TV boot
-│       │   ├── data/                     # PlaylistRepository, EpgManager, SecureCredentialStore, UpdateManager,
-│       │   │                             # PreferencesManager, PlaylistProfileManager, XtreamClient, LogoLoader,
-│       │   │                             # HealthStatusManager, MemoryHygieneManager, CrashGuard, Recent/WatchStats
+│       │   ├── data/                     # DeviceProfile, PlaylistRepository, EpgManager, SecureCredentialStore,
+│       │   │                             # UpdateManager, PreferencesManager, PlaylistProfileManager, XtreamClient,
+│       │   │                             # LogoLoader, HealthStatusManager, MemoryHygieneManager, CrashGuard, Stats
 │       │   ├── model/                    # Channel, CategoryItem, EpgProgram, AppUpdateInfo, VodProgressItem
 │       │   ├── player/                   # PlayerConfigHelper, AvSyncAudioProcessor, NightAudioController,
 │       │   │                             # FailoverManager, AutoStallGuard, FreezeWatchdog, NetworkWatchdog,

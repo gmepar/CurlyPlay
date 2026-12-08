@@ -138,7 +138,7 @@
         android:visibility="gone" />
 
     <!-- Minimalist Animated 3-Bar Equalizer (Currently Playing Only) -->
-    <com.mytv.hyundai.ui.EqualizerIndicatorView
+    <io.github.gmepar.curlyplay.ui.EqualizerIndicatorView
         android:id="@+id/eqChannelPlaying"
         android:layout_width="16dp"
         android:layout_height="14dp"
