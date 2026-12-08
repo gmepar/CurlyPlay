@@ -7,6 +7,8 @@ import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
@@ -82,29 +84,64 @@ class WebRemoteServer(
         ): JSONObject
         fun onAdjustSubtitleOffset(deltaMs: Int?, offsetMs: Int?, reset: Boolean): JSONObject
         fun getLastCrashReport(): String?
+        fun buildUpdateStatusJson(): JSONObject
+        fun onTriggerAppUpdateInstall(): JSONObject
     }
 
-    val sessionToken: String
-    val sessionPin: String
-
-    init {
-        val rng = SecureRandom()
-        val tokenBytes = ByteArray(16)
-        rng.nextBytes(tokenBytes)
-        val sb = StringBuilder(32)
-        for (b in tokenBytes) {
-            sb.append(String.format(Locale.US, "%02x", b))
-        }
-        sessionToken = sb.toString()
-        sessionPin = String.format(Locale.US, "%04d", rng.nextInt(10_000))
-    }
+    private val secureRandom = SecureRandom()
+    @Volatile
+    var sessionToken: String = generateToken256()
+        private set
+    @Volatile
+    var sessionPin: String = generatePin4()
+        private set
 
     private data class RateWindow(var windowStartMs: Long, var count: Int)
     private data class PinFailWindow(var windowStartMs: Long, var failedAttempts: Int, var lockedUntilMs: Long)
 
+    private val activeSessions = ConcurrentHashMap<String, Long>()
     private val rateLimits = ConcurrentHashMap<String, RateWindow>()
     private val pinFailures = ConcurrentHashMap<String, PinFailWindow>()
     private val running = AtomicBoolean(false)
+
+    private fun generateToken256(): String {
+        val tokenBytes = ByteArray(32)
+        secureRandom.nextBytes(tokenBytes)
+        val sb = StringBuilder(64)
+        for (b in tokenBytes) {
+            sb.append(String.format(Locale.US, "%02x", b))
+        }
+        return sb.toString()
+    }
+
+    private fun generatePin4(): String = String.format(Locale.US, "%04d", secureRandom.nextInt(10_000))
+
+    private fun issueSessionToken(): String {
+        val now = System.currentTimeMillis()
+        val iter = activeSessions.entries.iterator()
+        while (iter.hasNext()) {
+            if (iter.next().value <= now) iter.remove()
+        }
+        while (activeSessions.size >= MAX_ACTIVE_SESSIONS) {
+            val oldest = activeSessions.entries.minByOrNull { it.value } ?: break
+            activeSessions.remove(oldest.key)
+        }
+        val token = generateToken256()
+        activeSessions[token] = now + SESSION_TTL_MS
+        return token
+    }
+
+    /**
+     * Immediately invalidates all issued phone remote sessions and rotates the QR token + 4-digit PIN.
+     * Returns the newly generated 4-digit PIN.
+     */
+    fun revokeAllSessionsAndRotatePin(): String {
+        activeSessions.clear()
+        pinFailures.clear()
+        sessionToken = generateToken256()
+        sessionPin = generatePin4()
+        return sessionPin
+    }
 
     @Volatile
     private var serverSocket: ServerSocket? = null
@@ -171,6 +208,7 @@ class WebRemoteServer(
         workerPool?.shutdownNow()
         workerPool = null
         acceptThread = null
+        activeSessions.clear()
         rateLimits.clear()
         pinFailures.clear()
     }
@@ -234,11 +272,27 @@ class WebRemoteServer(
 
     private fun isValidSessionToken(providedToken: String?): Boolean {
         val clean = providedToken?.trim() ?: return false
-        if (clean.isEmpty()) return false
-        return MessageDigest.isEqual(
-            clean.toByteArray(Charsets.UTF_8),
-            sessionToken.toByteArray(Charsets.UTF_8)
-        )
+        if (clean.length != 64) return false
+        val providedBytes = clean.toByteArray(Charsets.UTF_8)
+        // Check QR bootstrap token in constant time
+        if (MessageDigest.isEqual(providedBytes, sessionToken.toByteArray(Charsets.UTF_8))) {
+            return true
+        }
+        // Check active PIN-issued 24h sessions (capped at 10 entries)
+        val now = System.currentTimeMillis()
+        var matched = false
+        val iter = activeSessions.entries.iterator()
+        while (iter.hasNext()) {
+            val entry = iter.next()
+            if (entry.value <= now) {
+                iter.remove()
+                continue
+            }
+            if (MessageDigest.isEqual(providedBytes, entry.key.toByteArray(Charsets.UTF_8))) {
+                matched = true
+            }
+        }
+        return matched
     }
 
     private fun isValidPin(providedPin: String?): Boolean {
@@ -270,9 +324,20 @@ class WebRemoteServer(
     private fun handleClient(socket: Socket) {
         try {
             socket.soTimeout = SOCKET_TIMEOUT_MS
-            val input = BufferedInputStream(socket.getInputStream())
+            val remoteAddr = socket.inetAddress
+            val clientIp = remoteAddr?.hostAddress ?: "unknown"
             val output = BufferedOutputStream(socket.getOutputStream())
-            val clientIp = socket.inetAddress?.hostAddress ?: "unknown"
+            if (!isPrivateLanInetAddress(remoteAddr)) {
+                writeResponse(
+                    output,
+                    403,
+                    "application/json; charset=utf-8",
+                    """{"ok":false,"error":"lan_only"}""".toByteArray(Charsets.UTF_8)
+                )
+                output.flush()
+                return
+            }
+            val input = BufferedInputStream(socket.getInputStream())
 
             val generalRetrySecs = checkRateLimitRetryAfterSeconds(clientIp)
             if (generalRetrySecs > 0) {
@@ -298,6 +363,8 @@ class WebRemoteServer(
 
             var contentLength = 0
             var contentTypeHeader = ""
+            var hostHeader: String? = null
+            var originHeader: String? = null
             var authTokenHeader: String? = null
             var subtitleFilenameHeader: String? = null
             var headerCount = 0
@@ -326,6 +393,8 @@ class WebRemoteServer(
                             contentLength = parsedLen
                         }
                         "content-type" -> contentTypeHeader = value
+                        "host" -> hostHeader = value
+                        "origin" -> originHeader = value
                         "x-auth-token" -> authTokenHeader = value
                         "x-subtitle-filename" -> subtitleFilenameHeader = value
                         "authorization" -> {
@@ -365,6 +434,20 @@ class WebRemoteServer(
                 writeResponse(output, 204, "text/plain", ByteArray(0))
                 output.flush()
                 return
+            }
+
+            // DNS Rebinding & CSRF guard on all state-changing API requests
+            if ((method == "POST" || method == "DELETE") && rawPath.startsWith("/api/")) {
+                if (!isAllowedHostHeader(hostHeader) || !isAllowedOriginHeader(originHeader)) {
+                    writeResponse(
+                        output,
+                        403,
+                        "application/json; charset=utf-8",
+                        """{"ok":false,"error":"forbidden_origin"}""".toByteArray(Charsets.UTF_8)
+                    )
+                    output.flush()
+                    return
+                }
             }
 
             if (method == "GET" && (rawPath == "/" || rawPath == "/index.html")) {
@@ -414,9 +497,10 @@ class WebRemoteServer(
                 val submittedPin = extractPinFromRequest(bodyString, contentTypeHeader, queryString, authTokenHeader)
                 if (isValidPin(submittedPin)) {
                     resetPinFailures(clientIp)
+                    val issuedToken = issueSessionToken()
                     val okResp = JSONObject()
                         .put("ok", true)
-                        .put("token", sessionToken)
+                        .put("token", issuedToken)
                         .toString()
                     writeResponse(output, 200, "application/json; charset=utf-8", okResp.toByteArray(Charsets.UTF_8))
                 } else {
@@ -743,6 +827,15 @@ class WebRemoteServer(
                         val status = if (result.optBoolean("ok", false)) 200 else 400
                         writeResponse(output, status, "application/json; charset=utf-8", result.toString().toByteArray(Charsets.UTF_8))
                     }
+                    method == "GET" && rawPath == "/api/update/status" -> {
+                        val json = controller.buildUpdateStatusJson().toString()
+                        writeResponse(output, 200, "application/json; charset=utf-8", json.toByteArray(Charsets.UTF_8))
+                    }
+                    method == "POST" && rawPath == "/api/update/install" -> {
+                        val result = controller.onTriggerAppUpdateInstall()
+                        val status = if (result.optBoolean("ok", false)) 200 else 400
+                        writeResponse(output, status, "application/json; charset=utf-8", result.toString().toByteArray(Charsets.UTF_8))
+                    }
                     else -> {
                         writeResponse(output, 404, "text/plain; charset=utf-8", "Not Found".toByteArray(Charsets.UTF_8))
                     }
@@ -857,6 +950,7 @@ class WebRemoteServer(
             204 -> "No Content"
             400 -> "Bad Request"
             401 -> "Unauthorized"
+            403 -> "Forbidden"
             413 -> "Payload Too Large"
             429 -> "Too Many Requests"
             500 -> "Internal Server Error"
@@ -932,7 +1026,86 @@ class WebRemoteServer(
         private const val RATE_MAX_REQUESTS = 60
         private const val PIN_FAIL_WINDOW_MS = 60_000L
         private const val PIN_MAX_FAILED_ATTEMPTS = 5
-        private const val PIN_COOLDOWN_MS = 30_000L
+        private const val PIN_COOLDOWN_MS = 60_000L
+        private const val SESSION_TTL_MS = 24L * 60L * 60L * 1000L
+        private const val MAX_ACTIVE_SESSIONS = 10
+
+        private fun isPrivateLanInetAddress(addr: InetAddress?): Boolean {
+            if (addr == null) return false
+            if (addr.isLoopbackAddress || addr.isSiteLocalAddress || addr.isLinkLocalAddress) return true
+            if (addr is Inet6Address) {
+                val b0 = addr.address.firstOrNull()?.toInt()?.and(0xFF) ?: return false
+                if ((b0 and 0xFE) == 0xFC) return true // IPv6 Unique Local (fc00::/7)
+            }
+            return isPrivateLanAddress(addr.hostAddress)
+        }
+
+        internal fun isPrivateLanAddress(rawIp: String?): Boolean {
+            val clean = rawIp?.trim()?.lowercase(Locale.ROOT)?.substringBefore('%')?.trim('[', ']')
+                ?: return false
+            if (clean.isEmpty()) return false
+            if (clean == "::1" || clean == "localhost") return true
+            if (clean.startsWith("fe80:") || clean.startsWith("fc") || clean.startsWith("fd")) {
+                return clean.contains(':')
+            }
+            val ipv4 = if (clean.startsWith("::ffff:")) clean.removePrefix("::ffff:") else clean
+            val octets = ipv4.split('.')
+            if (octets.size != 4) return false
+            val a = octets[0].toIntOrNull() ?: return false
+            val b = octets[1].toIntOrNull() ?: return false
+            val c = octets[2].toIntOrNull() ?: return false
+            val d = octets[3].toIntOrNull() ?: return false
+            if (a !in 0..255 || b !in 0..255 || c !in 0..255 || d !in 0..255) return false
+            return a == 10 ||
+                a == 127 ||
+                (a == 192 && b == 168) ||
+                (a == 172 && b in 16..31) ||
+                (a == 169 && b == 254)
+        }
+
+        internal fun isAllowedHostHeader(rawHost: String?): Boolean {
+            val trimmed = rawHost?.trim()?.lowercase(Locale.ROOT) ?: return false
+            if (trimmed.isEmpty() || trimmed.length > 255 || trimmed.contains('/') || trimmed.contains('@')) {
+                return false
+            }
+            val hostOnly = if (trimmed.startsWith("[")) {
+                val close = trimmed.indexOf(']')
+                if (close <= 1) return false
+                val rest = trimmed.substring(close + 1)
+                if (rest.isNotEmpty()) {
+                    if (!rest.startsWith(":")) return false
+                    val port = rest.substring(1).toIntOrNull() ?: return false
+                    if (port !in 1..65535) return false
+                }
+                trimmed.substring(1, close)
+            } else {
+                val colon = trimmed.lastIndexOf(':')
+                if (colon >= 0) {
+                    val port = trimmed.substring(colon + 1).toIntOrNull() ?: return false
+                    if (port !in 1..65535) return false
+                    trimmed.substring(0, colon)
+                } else {
+                    trimmed
+                }
+            }
+            if (hostOnly == "localhost" || hostOnly == MdnsAdvertiser.LOCAL_HOSTNAME) return true
+            return isPrivateLanAddress(hostOnly)
+        }
+
+        internal fun isAllowedOriginHeader(rawOrigin: String?): Boolean {
+            if (rawOrigin.isNullOrBlank()) return true
+            val trimmed = rawOrigin.trim()
+            if (trimmed.equals("null", ignoreCase = true) || trimmed.length > 512) return false
+            return try {
+                val uri = URI(trimmed)
+                val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
+                if (scheme != "http" && scheme != "https") return false
+                val host = uri.host?.lowercase(Locale.ROOT)?.trim('[', ']') ?: return false
+                host == "localhost" || host == MdnsAdvertiser.LOCAL_HOSTNAME || isPrivateLanAddress(host)
+            } catch (_: Exception) {
+                false
+            }
+        }
 
         private val ALLOWED_COMMANDS = setOf(
             "ch_up", "ch_down", "play_pause", "live", "recall",
@@ -1300,6 +1473,17 @@ svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-l
 <div id="appBox" style="display:none">
   <!-- TAB 1: REMOTE (NOW PLAYING + D-PAD / TRACKPAD + LIVE KEYBOARD + VOICE + QUICK) -->
   <div id="pageRemote" class="page active">
+    <div class="card" id="updateCard" style="display:none;border-color:rgba(52,211,153,.38);background:linear-gradient(145deg,rgba(24,36,34,.95),rgba(18,22,30,.96))">
+      <div class="card-hdr" style="margin-bottom:6px">
+        <span class="micro-pill ok">განახლება ხელმისაწვდომია</span>
+        <span class="micro-pill" id="updVerPill">v—</span>
+      </div>
+      <div style="font-size:13px;color:var(--text);font-weight:600;margin-bottom:4px" id="updNotes"></div>
+      <div class="epg-track" id="updProgressWrap" style="display:none;margin-bottom:10px"><div class="epg-fill" id="updProgressBar" style="background:var(--green)"></div></div>
+      <div style="font-size:12px;color:var(--sub);margin-bottom:10px" id="updStatusTxt"></div>
+      <button class="full-btn primary" id="btnTriggerUpdate" onclick="triggerTvUpdate()">განახლება TV-ზე (1 კლიკი)</button>
+    </div>
+
     <div class="card">
       <div class="now-top">
         <div style="display:flex;align-items:center;gap:8px">
@@ -2086,8 +2270,8 @@ function renderPlaylists(data){
   el.textContent='';
   const activeId=(data&&data.activeProfileId)||'all';
   const baseRows=[
-    {id:'all',name:'ყველა ჩართული წყარო',sub:'ძირითადი 155 არხი + ჩართული პროფილები'},
-    {id:'primary',name:'მხოლოდ ძირითადი (155 არხი)',sub:'ჩაშენებული channels.json'}
+    {id:'all',name:'ყველა ჩართული წყარო',sub:'ძირითადი კატალოგი + ჩართული პროფილები'},
+    {id:'primary',name:'მხოლოდ ძირითადი სია',sub:'ჩაშენებული channels.json'}
   ];
   baseRows.forEach(b=>{
     const card=document.createElement('div');
@@ -2553,6 +2737,59 @@ async function pollNowPlaying(){
     }
   }catch(e){}
 }
+let updatePollTimer=null;
+async function checkUpdateStatus(){
+  if(!authToken)return;
+  try{
+    const u=await api('/api/update/status');
+    const card=document.getElementById('updateCard');
+    if(!card)return;
+    if(!u||!u.updateAvailable){
+      card.style.display='none';
+      clearTimeout(updatePollTimer);
+      return;
+    }
+    card.style.display='block';
+    const verEl=document.getElementById('updVerPill');
+    const notesEl=document.getElementById('updNotes');
+    const stEl=document.getElementById('updStatusTxt');
+    const barWrap=document.getElementById('updProgressWrap');
+    const bar=document.getElementById('updProgressBar');
+    const btn=document.getElementById('btnTriggerUpdate');
+    if(verEl)verEl.textContent='v'+(u.latestVersion||'');
+    if(notesEl)notesEl.textContent=u.notes||('CurlyPlay v'+(u.latestVersion||''));
+    const st=u.downloadState||'idle';
+    const pct=Math.max(0,Math.min(100,Number(u.progress)||0));
+    if(st==='downloading'){
+      if(barWrap)barWrap.style.display='block';
+      if(bar)bar.style.width=pct+'%';
+      if(stEl)stEl.textContent='იტვირთება TV-ზე... '+pct+'%';
+      if(btn){btn.disabled=true;btn.textContent='იტვირთება... '+pct+'%';}
+      clearTimeout(updatePollTimer);
+      updatePollTimer=setTimeout(checkUpdateStatus,1200);
+    }else if(st==='launched'){
+      if(barWrap)barWrap.style.display='block';
+      if(bar)bar.style.width='100%';
+      if(stEl)stEl.textContent='ინსტალერი გაეშვა TV-ზე — დაადასტურეთ პულტით';
+      if(btn){btn.disabled=false;btn.textContent='ხელახლა გაშვება TV-ზე';}
+    }else{
+      if(barWrap)barWrap.style.display='none';
+      if(stEl)stEl.textContent='მიმდინარე: v'+(u.currentVersion||'')+' → ახალი: v'+(u.latestVersion||'');
+      if(btn){btn.disabled=false;btn.textContent='განახლება TV-ზე (1 კლიკი)';}
+    }
+  }catch(e){}
+}
+async function triggerTvUpdate(){
+  const btn=document.getElementById('btnTriggerUpdate');
+  if(btn)btn.disabled=true;
+  try{
+    const r=await api('/api/update/install',{});
+    showToast(r.message||(r.ok?'განახლება დაიწყო TV-ზე':'განახლება მიუწვდომელია'));
+    setTimeout(checkUpdateStatus,600);
+  }catch(e){
+    if(btn)btn.disabled=false;
+  }
+}
 async function loadState(){
   const s=await api('/api/state');
   state=s;
@@ -2564,6 +2801,7 @@ async function loadState(){
   document.getElementById('hdrStatus').textContent=(s.channels?s.channels.length:0)+' არხი';
   renderTabs();if(manageMode)renderCatVis();renderChannels();
   pollNowPlaying();
+  checkUpdateStatus();
 }
 setNavMode(navMode);
 initTrackpad();

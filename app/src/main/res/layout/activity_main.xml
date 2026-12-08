@@ -222,9 +222,13 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_banner"
+            android:clipChildren="true"
+            android:clipToOutline="true"
+            android:clipToPadding="true"
             android:focusable="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
+            android:outlineProvider="background"
             android:paddingStart="14dp"
             android:paddingTop="6dp"
             android:paddingEnd="14dp"
@@ -251,38 +255,93 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
+        <!-- Non-Intrusive Top-Center 1-Click Update Banner (shown at most once per versionCode) -->
         <LinearLayout
-            android:id="@+id/pillNetworkOffline"
+            android:id="@+id/layoutUpdateBanner"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:background="@drawable/bg_banner"
+            android:clipChildren="true"
+            android:clipToOutline="true"
+            android:clipToPadding="true"
             android:focusable="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
+            android:outlineProvider="background"
             android:paddingStart="16dp"
-            android:paddingTop="8dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="8dp"
+            android:paddingTop="9dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="9dp"
             android:visibility="gone">
 
             <ImageView
-                android:layout_width="9dp"
-                android:layout_height="9dp"
+                android:layout_width="17dp"
+                android:layout_height="17dp"
                 android:contentDescription="@null"
                 android:focusable="false"
-                android:src="@drawable/ic_live_dot" />
+                android:src="@drawable/ic_update" />
 
             <TextView
+                android:id="@+id/tvUpdateBannerText"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="10dp"
+                android:layout_marginEnd="14dp"
+                android:ellipsize="end"
                 android:focusable="false"
                 android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="true"
-                android:text="@string/msg_network_lost"
+                android:maxLines="1"
+                android:maxWidth="400dp"
+                android:singleLine="true"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/btnUpdateBannerNow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_quick_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:includeFontPadding="true"
+                android:minHeight="36dp"
+                android:nextFocusLeft="@+id/btnUpdateBannerNow"
+                android:nextFocusRight="@+id/btnUpdateBannerLater"
+                android:paddingStart="14dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="6dp"
+                android:singleLine="true"
+                android:text="@string/update_banner_btn_now"
+                android:textColor="@color/text_primary"
+                android:textSize="12.5sp" />
+
+            <TextView
+                android:id="@+id/btnUpdateBannerLater"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_quick_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:includeFontPadding="true"
+                android:minHeight="36dp"
+                android:nextFocusLeft="@+id/btnUpdateBannerNow"
+                android:nextFocusRight="@+id/btnUpdateBannerLater"
+                android:paddingStart="12dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="6dp"
+                android:singleLine="true"
+                android:text="@string/update_button_later"
+                android:textColor="@color/text_secondary"
+                android:textSize="12.5sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -291,9 +350,13 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:background="@drawable/bg_banner"
+            android:clipChildren="true"
+            android:clipToOutline="true"
+            android:clipToPadding="true"
             android:focusable="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
+            android:outlineProvider="background"
             android:paddingStart="15dp"
             android:paddingTop="7dp"
             android:paddingEnd="15dp"
@@ -709,9 +772,13 @@
         android:layout_marginBottom="20dp"
         android:background="@drawable/bg_banner"
         android:clickable="false"
+        android:clipChildren="true"
+        android:clipToOutline="true"
+        android:clipToPadding="true"
         android:focusable="false"
         android:focusableInTouchMode="false"
         android:orientation="vertical"
+        android:outlineProvider="background"
         android:paddingStart="16dp"
         android:paddingTop="14dp"
         android:paddingEnd="16dp"
@@ -811,44 +878,53 @@
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- Floating Cinema Bottom Info Pill (OSD) -->
+    <!-- Floating Cinema Bottom Info Pill (OSD, strictly bounded & outline-clipped) -->
     <LinearLayout
         android:id="@+id/channelBanner"
-        android:layout_width="wrap_content"
+        android:layout_width="560dp"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|start"
         android:layout_marginStart="32dp"
         android:layout_marginEnd="32dp"
         android:layout_marginBottom="28dp"
         android:background="@drawable/bg_banner"
+        android:clipChildren="true"
+        android:clipToOutline="true"
+        android:clipToPadding="true"
         android:focusable="false"
-        android:minWidth="400dp"
         android:orientation="vertical"
-        android:paddingStart="18dp"
-        android:paddingTop="15dp"
-        android:paddingEnd="20dp"
-        android:paddingBottom="15dp"
+        android:outlineProvider="background"
+        android:paddingStart="16dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="14dp"
         android:visibility="gone">
 
         <LinearLayout
             android:id="@+id/bannerChannelHeader"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipChildren="true"
+            android:clipToPadding="true"
             android:focusable="false"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <!-- Left Logo / Number Rounded Box -->
             <FrameLayout
-                android:layout_width="50dp"
-                android:layout_height="50dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="@drawable/bg_logo_container"
-                android:focusable="false">
+                android:clipChildren="true"
+                android:clipToOutline="true"
+                android:clipToPadding="true"
+                android:focusable="false"
+                android:outlineProvider="background">
 
                 <ImageView
                     android:id="@+id/ivBannerLogo"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
                     android:layout_gravity="center"
                     android:contentDescription="@null"
                     android:focusable="false"
@@ -862,8 +938,9 @@
                     android:focusable="false"
                     android:fontFamily="sans-serif-medium"
                     android:gravity="center"
+                    android:singleLine="true"
                     android:textColor="@color/text_primary"
-                    android:textSize="17sp" />
+                    android:textSize="16sp" />
             </FrameLayout>
 
             <LinearLayout
@@ -871,13 +948,17 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="14dp"
                 android:layout_weight="1"
+                android:clipChildren="true"
+                android:clipToPadding="true"
                 android:focusable="false"
                 android:orientation="vertical">
 
-                <!-- Title + Favorite + Clock Pill -->
+                <!-- Row 1: Channel Number + Bounded Title + Favorite + Right-Aligned Clock -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:clipChildren="true"
+                    android:clipToPadding="true"
                     android:focusable="false"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
@@ -889,24 +970,27 @@
                         android:layout_marginEnd="8dp"
                         android:background="@drawable/bg_channel_number_badge"
                         android:focusable="false"
+                        android:maxLines="1"
                         android:paddingStart="7dp"
                         android:paddingTop="1dp"
                         android:paddingEnd="7dp"
                         android:paddingBottom="1dp"
+                        android:singleLine="true"
                         android:textColor="@color/text_secondary"
                         android:textSize="12sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tvBannerName"
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_weight="1"
                         android:ellipsize="end"
                         android:focusable="false"
                         android:fontFamily="sans-serif-medium"
                         android:includeFontPadding="true"
                         android:maxLines="1"
-                        android:maxWidth="360dp"
+                        android:singleLine="true"
                         android:textColor="@color/text_primary"
                         android:textSize="@dimen/text_banner_title_std" />
 
@@ -920,34 +1004,33 @@
                         android:src="@drawable/ic_star_filled"
                         android:visibility="gone" />
 
-                    <View
-                        android:layout_width="0dp"
-                        android:layout_height="1dp"
-                        android:layout_weight="1"
-                        android:minWidth="16dp" />
-
                     <TextView
                         android:id="@+id/tvBannerClock"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
                         android:background="@drawable/bg_meta_badge"
                         android:focusable="false"
+                        android:maxLines="1"
                         android:paddingStart="9dp"
                         android:paddingTop="3dp"
                         android:paddingEnd="9dp"
                         android:paddingBottom="3dp"
+                        android:singleLine="true"
                         android:textColor="@color/text_primary"
                         android:textSize="12sp"
                         android:textStyle="bold"
                         android:typeface="monospace" />
                 </LinearLayout>
 
-                <!-- Category + Metadata Pills Row -->
+                <!-- Row 2: LIVE Badge + Bounded Category + Metadata Pills -->
                 <LinearLayout
                     android:id="@+id/bannerMetaRow"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
+                    android:clipChildren="true"
+                    android:clipToPadding="true"
                     android:focusable="false"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
@@ -980,6 +1063,8 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="4dp"
                             android:focusable="false"
+                            android:maxLines="1"
+                            android:singleLine="true"
                             android:text="@string/epg_tag_live"
                             android:textColor="@color/live_red"
                             android:textSize="10sp"
@@ -988,13 +1073,14 @@
 
                     <TextView
                         android:id="@+id/tvBannerCategory"
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_weight="1"
                         android:ellipsize="end"
                         android:focusable="false"
                         android:includeFontPadding="true"
                         android:maxLines="1"
-                        android:maxWidth="220dp"
+                        android:singleLine="true"
                         android:textColor="@color/text_secondary"
                         android:textSize="@dimen/text_banner_sub_std" />
 
@@ -1004,11 +1090,15 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
                         android:background="@drawable/bg_meta_badge"
+                        android:ellipsize="end"
                         android:focusable="false"
+                        android:maxLines="1"
+                        android:maxWidth="84dp"
                         android:paddingStart="8dp"
                         android:paddingTop="2dp"
                         android:paddingEnd="8dp"
                         android:paddingBottom="2dp"
+                        android:singleLine="true"
                         android:textColor="@color/text_primary"
                         android:textSize="11sp"
                         android:textStyle="bold"
@@ -1020,11 +1110,15 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"
                         android:background="@drawable/bg_meta_badge"
+                        android:ellipsize="end"
                         android:focusable="false"
+                        android:maxLines="1"
+                        android:maxWidth="68dp"
                         android:paddingStart="8dp"
                         android:paddingTop="2dp"
                         android:paddingEnd="8dp"
                         android:paddingBottom="2dp"
+                        android:singleLine="true"
                         android:textColor="@color/text_secondary"
                         android:textSize="11sp"
                         android:visibility="gone" />
@@ -1035,11 +1129,15 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"
                         android:background="@drawable/bg_meta_badge"
+                        android:ellipsize="end"
                         android:focusable="false"
+                        android:maxLines="1"
+                        android:maxWidth="64dp"
                         android:paddingStart="8dp"
                         android:paddingTop="2dp"
                         android:paddingEnd="8dp"
                         android:paddingBottom="2dp"
+                        android:singleLine="true"
                         android:textColor="@color/text_primary"
                         android:textSize="11sp"
                         android:visibility="gone" />
@@ -1053,19 +1151,21 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
+            android:clipChildren="true"
+            android:clipToPadding="true"
             android:focusable="false"
             android:orientation="vertical"
             android:visibility="gone">
 
             <TextView
                 android:id="@+id/tvEpgNow"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:focusable="false"
                 android:includeFontPadding="true"
                 android:maxLines="1"
-                android:maxWidth="520dp"
+                android:singleLine="true"
                 android:textColor="@color/text_primary"
                 android:textSize="@dimen/text_banner_sub_std" />
 
@@ -1083,13 +1183,13 @@
 
             <TextView
                 android:id="@+id/tvEpgNext"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:focusable="false"
                 android:includeFontPadding="true"
                 android:maxLines="1"
-                android:maxWidth="520dp"
+                android:singleLine="true"
                 android:textColor="@color/text_muted"
                 android:textSize="12sp"
                 android:visibility="gone" />
@@ -1097,13 +1197,13 @@
 
         <TextView
             android:id="@+id/tvBannerMessage"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
+            android:ellipsize="end"
             android:focusable="false"
             android:includeFontPadding="true"
             android:maxLines="2"
-            android:maxWidth="520dp"
             android:textColor="@color/error_red"
             android:textSize="@dimen/text_banner_sub_std"
             android:visibility="gone" />
@@ -1120,9 +1220,11 @@
         android:layout_marginBottom="24dp"
         android:background="@drawable/bg_banner"
         android:clipChildren="true"
+        android:clipToOutline="true"
         android:clipToPadding="true"
         android:focusable="false"
         android:orientation="vertical"
+        android:outlineProvider="background"
         android:paddingStart="18dp"
         android:paddingTop="14dp"
         android:paddingEnd="18dp"
@@ -1923,9 +2025,11 @@
         android:layout_marginBottom="26dp"
         android:background="@drawable/bg_banner"
         android:clipChildren="true"
+        android:clipToOutline="true"
         android:clipToPadding="true"
         android:focusable="false"
         android:orientation="vertical"
+        android:outlineProvider="background"
         android:paddingStart="16dp"
         android:paddingTop="12dp"
         android:paddingEnd="16dp"
@@ -1996,9 +2100,11 @@
         android:layout_marginBottom="26dp"
         android:background="@drawable/bg_banner"
         android:clipChildren="true"
+        android:clipToOutline="true"
         android:clipToPadding="true"
         android:focusable="false"
         android:orientation="vertical"
+        android:outlineProvider="background"
         android:paddingStart="20dp"
         android:paddingTop="14dp"
         android:paddingEnd="20dp"
@@ -2306,10 +2412,12 @@
         android:layout_marginBottom="28dp"
         android:background="@drawable/bg_banner"
         android:clipChildren="true"
+        android:clipToOutline="true"
         android:clipToPadding="true"
         android:focusable="false"
         android:gravity="center_horizontal"
         android:orientation="vertical"
+        android:outlineProvider="background"
         android:paddingStart="22dp"
         android:paddingTop="14dp"
         android:paddingEnd="22dp"
@@ -2454,6 +2562,103 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Floating Animated Offline / Reconnecting Glass Card (0% CPU when online) -->
+    <LinearLayout
+        android:id="@+id/layoutOfflineOverlay"
+        android:layout_width="376dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:background="@drawable/bg_banner"
+        android:clipChildren="true"
+        android:clipToOutline="true"
+        android:clipToPadding="true"
+        android:focusable="false"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:outlineProvider="background"
+        android:paddingStart="26dp"
+        android:paddingTop="24dp"
+        android:paddingEnd="26dp"
+        android:paddingBottom="24dp"
+        android:visibility="gone">
+
+        <io.github.gmepar.curlyplay.ui.SignalPulseView
+            android:id="@+id/signalPulseView"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:focusable="false" />
+
+        <TextView
+            android:id="@+id/tvOfflineTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:ellipsize="end"
+            android:focusable="false"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:includeFontPadding="true"
+            android:maxLines="2"
+            android:text="@string/offline_title"
+            android:textColor="@color/text_primary"
+            android:textSize="17sp" />
+
+        <TextView
+            android:id="@+id/tvOfflineSubtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:ellipsize="end"
+            android:focusable="false"
+            android:gravity="center"
+            android:includeFontPadding="true"
+            android:maxLines="2"
+            android:text="@string/offline_subtitle_reconnecting"
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp" />
+
+        <FrameLayout
+            android:id="@+id/offlineShimmerTrack"
+            android:layout_width="168dp"
+            android:layout_height="2.5dp"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_splash_track"
+            android:clipChildren="true"
+            android:clipToOutline="true"
+            android:focusable="false"
+            android:outlineProvider="background">
+
+            <View
+                android:id="@+id/vOfflineShimmerBeam"
+                android:layout_width="52dp"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_splash_beam"
+                android:focusable="false" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/btnOfflineRetry"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:background="@drawable/bg_quick_chip"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:includeFontPadding="true"
+            android:minHeight="42dp"
+            android:minWidth="148dp"
+            android:paddingStart="22dp"
+            android:paddingTop="9dp"
+            android:paddingEnd="22dp"
+            android:paddingBottom="9dp"
+            android:singleLine="true"
+            android:text="@string/offline_retry_btn"
+            android:textColor="@color/text_primary"
+            android:textSize="13.5sp" />
+    </LinearLayout>
+
     <!-- Top-right Floating Glass Direct Channel Number Entry Pill -->
     <TextView
         android:id="@+id/tvNumberEntry"
@@ -2463,14 +2668,20 @@
         android:layout_marginTop="28dp"
         android:layout_marginEnd="32dp"
         android:background="@drawable/bg_number_entry"
+        android:clipToOutline="true"
+        android:ellipsize="end"
         android:focusable="false"
         android:fontFamily="sans-serif-medium"
         android:gravity="center"
+        android:maxLines="1"
+        android:maxWidth="180dp"
         android:minWidth="96dp"
+        android:outlineProvider="background"
         android:paddingStart="22dp"
         android:paddingTop="12dp"
         android:paddingEnd="22dp"
         android:paddingBottom="12dp"
+        android:singleLine="true"
         android:textColor="@color/text_primary"
         android:textSize="30sp"
         android:typeface="monospace"
@@ -2478,12 +2689,12 @@
 
     </FrameLayout>
 
-    <!-- Instant Zero-Black-Screen Animated Splash Overlay (pixel-aligned with bg_launch_splash.xml) -->
+    <!-- Cinema-Grade Minimalist Startup Splash (unobstructed 104dp logo + wordmark + gliding beam) -->
     <FrameLayout
         android:id="@+id/fastSplashOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#FF101218"
+        android:background="@drawable/bg_splash_backdrop"
         android:clickable="false"
         android:focusable="false"
         android:visibility="gone">
@@ -2494,19 +2705,10 @@
             android:layout_height="match_parent"
             android:focusable="false">
 
-            <View
-                android:id="@+id/vSplashGlowRing"
-                android:layout_width="148dp"
-                android:layout_height="148dp"
-                android:layout_gravity="center"
-                android:alpha="0.35"
-                android:background="@drawable/bg_splash_ring"
-                android:focusable="false" />
-
             <ImageView
                 android:id="@+id/ivSplashLogo"
-                android:layout_width="112dp"
-                android:layout_height="112dp"
+                android:layout_width="104dp"
+                android:layout_height="104dp"
                 android:layout_gravity="center"
                 android:contentDescription="@string/app_name"
                 android:focusable="false"
@@ -2517,31 +2719,41 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
-                android:layout_marginTop="106dp"
+                android:layout_marginTop="110dp"
                 android:focusable="false"
                 android:gravity="center_horizontal"
                 android:orientation="vertical">
 
                 <TextView
+                    android:id="@+id/tvSplashWordmark"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:focusable="false"
                     android:fontFamily="sans-serif-medium"
                     android:includeFontPadding="true"
-                    android:letterSpacing="0.08"
+                    android:letterSpacing="0.14"
                     android:text="@string/app_name"
-                    android:textColor="@color/text_primary"
-                    android:textSize="22sp" />
+                    android:textColor="#F4F6FA"
+                    android:textSize="26sp" />
 
-                <ProgressBar
-                    android:id="@+id/pbSplashLoader"
-                    style="?android:attr/progressBarStyleHorizontal"
-                    android:layout_width="144dp"
-                    android:layout_height="3dp"
-                    android:layout_marginTop="12dp"
+                <FrameLayout
+                    android:id="@+id/splashBeamTrack"
+                    android:layout_width="136dp"
+                    android:layout_height="2.5dp"
+                    android:layout_marginTop="36dp"
+                    android:background="@drawable/bg_splash_track"
+                    android:clipChildren="true"
+                    android:clipToOutline="true"
                     android:focusable="false"
-                    android:indeterminate="true"
-                    android:indeterminateTint="#FFFFFFFF" />
+                    android:outlineProvider="background">
+
+                    <View
+                        android:id="@+id/vSplashBeam"
+                        android:layout_width="44dp"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/bg_splash_beam"
+                        android:focusable="false" />
+                </FrameLayout>
             </LinearLayout>
         </FrameLayout>
     </FrameLayout>

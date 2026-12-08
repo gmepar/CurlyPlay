@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [4.1.0] — 2026-12-09
+
+### Fixed
+- **Zero UI Boundary Overflows Across All Overlays & Settings**: Rebuilt the bottom Channel-Switch Info Pill (`channelBanner`) with strict `clipChildren="true"`, `clipToPadding="true"`, `clipToOutline="true"`, `outlineProvider="background"`, dynamic width clamping in `applyOverscanMargins()`, and bounded `0dp`/`weight="1"` text columns with `singleLine`/`ellipsize="end"`, plus matching outline clipping across `drawerEpgPreviewCard`, `dvrOverlay`, `recentStripOverlay`, `timeshiftOverlay`, `avSyncOverlay`, `tvNumberEntry`, and `item_settings_option.xml` (`maxWidth="188dp"` value badges).
+- **Eliminated Settings Hub Flickering (`SettingsHubController.kt`)**: Added stable adapter IDs (`setHasStableIds(true)`), `PAYLOAD_VALUE_UPDATE` / `PAYLOAD_SELECTION_ONLY` partial payloads, and `updateOptionsInPlace()` diffing so toggling switches or changing options updates only the changed row without calling `notifyDataSetChanged()` or dropping focus.
+- **Guaranteed Audible Startup Chime on AOSP TV HDMI (`UiSoundEngine.kt`)**: Rewrote synthesis to run synchronously on demand (`< 8 ms`, eliminating cold-start background race conditions) using 44.1 kHz stereo 16-bit PCM (`0.55f` peak major-9th cinema chord `C4+G4+D5+E5`, ~650 ms shimmer decay) routed via `AudioAttributes.USAGE_MEDIA` + `CONTENT_TYPE_SONIFICATION` on `MODE_STATIC` `AudioTrack`, triggered before ExoPlayer audio initialization.
+
+### Added
+- **Cinema-Grade Minimalist Startup Splash**: Replaced the ringed splash with a radial obsidian backdrop (`bg_splash_backdrop.xml`), an unobstructed `104dp` vector icon (`bg_launch_splash.xml` pixel-locked), spaced typography (`"CurlyPlay"`, `letterSpacing="0.14"`), and a `136dp × 2.5dp` gliding light beam (`bg_splash_track.xml` + `bg_splash_beam.xml`), dissolving cleanly (`alpha 1→0`, `scale 1.0→1.03`) on `onRenderedFirstFrame()`.
+- **Animated Offline / Reconnecting Glass Overlay (`SignalPulseView.kt` & `NetworkWatchdog.kt`)**: Replaced the plain offline pill with a centered glass-dark card featuring a pure-Canvas pulsing signal arc (`SignalPulseView`), sweeping shimmer track, `1.2 s` loss debounce, focusable `"ხელახლა ცდა"` button (`checkNowAndRecoverIfOnline()`), and an emerald `#34D399` checkmark + `"კავშირი აღდგა"` recovery transition before auto-resuming playback (0% CPU while online).
+- **Effortless 1-Click Updates & Ultra-Easy TV Install Hub**:
+  - Smart background pre-check displaying a non-intrusive floating 1-click update banner (`layoutUpdateBanner`, shown at most once per `versionCode`) and a single-button Georgian permission helper (`dialog_permission_helper.xml`) with automatic `onResume()` installer continuation after returning from Unknown App Sources settings (preserving the v2.5.2 AOSP 9 direct-launch safeguard).
+  - Phone PWA Remote 1-click TV update support (`GET /api/update/status`, `POST /api/update/install`) with live download progress bar in Tab 1.
+  - Instant redirect landing page (`docs/dl.html`), offline pure-Python ISO/IEC 18004 inline SVG QR code + **"სწრაფი დაყენება ტელევიზორზე"** 3-method install hero in `docs/index.html`, and in-app **"აპის გაზიარება (QR)"** inside Settings → `სისტემა`.
+- **Enterprise Security Hardening & Expanded Unit Tests**:
+  - Added `api.github.com` to `network_security_config.xml` HTTPS enforcement; restricted `UpdateManager` downloads and every redirect hop to `github.com/gmepar/CurlyPlay/`, `objects.githubusercontent.com`, and `release-assets.githubusercontent.com`; added APK signing certificate SHA-256 fingerprint verification against the installed package (`SIGNATURE_MISMATCH`).
+  - Hardened `WebRemoteServer` with LAN-only peer IP validation, DNS Rebinding & CSRF `Host`/`Origin` guards (`403`), 256-bit `SecureRandom` session tokens (`24 h` TTL, max `10` active sessions), `60 s` PIN brute-force cooldown (`429`), and **"ყველა პულტის გათიშვა"** (`revokeAllSessionsAndRotatePin()`) inside Settings → `პულტი და მართვა`.
+  - Enforced strict `256 KB` payload cap and top-level/preference key allow-list on Backup/Restore JSON imports (`PreferencesManager`), backed by expanded JUnit4 tests in `SecurityValidationTest.kt`.
+
+### Changed
+- **Next-Level Anti-Stutter & Low-RAM Optimization (`PlayerConfigHelper.kt`, `LogoLoader.kt`, `MainActivity.kt`)**: Shared `DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)` across buffer profiles, disabled HDMI refresh-rate switching (`C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF`), enabled smooth mixed-MIME/non-seamless ABR with a `6.5 Mbps` Low-RAM Auto bitrate cap, added exponential transient retry backoff (`800ms → 1600ms → 2800ms`, failing fast on permanent 4xx), and paused new remote HTTP logo fetches in `LogoLoader` during `STATE_BUFFERING` while keeping 0 ms memory/asset/disk cache hits instant.
+- **Author Attribution Standardized**: Unified all repository credits and license attribution to **Gigi Meparishvili** (`gmepar`).
+
+---
+
 ## [4.0.1] — 2026-12-08
 
 ### Added

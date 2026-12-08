@@ -30,6 +30,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -61,7 +62,6 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
-import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.RecyclerView
 import io.github.gmepar.curlyplay.data.CrashGuard
@@ -76,6 +76,7 @@ import io.github.gmepar.curlyplay.data.PreferencesManager
 import io.github.gmepar.curlyplay.data.RecentChannelsManager
 import io.github.gmepar.curlyplay.data.UpdateManager
 import io.github.gmepar.curlyplay.data.WatchStatsManager
+import io.github.gmepar.curlyplay.model.AppUpdateInfo
 import io.github.gmepar.curlyplay.model.CategoryType
 import io.github.gmepar.curlyplay.model.Channel
 import io.github.gmepar.curlyplay.model.EpgProgram
@@ -104,6 +105,7 @@ import io.github.gmepar.curlyplay.ui.MenuDialogs
 import io.github.gmepar.curlyplay.ui.RecentStripAdapter
 import io.github.gmepar.curlyplay.ui.SafeLinearLayoutManager
 import io.github.gmepar.curlyplay.ui.SettingsHubController
+import io.github.gmepar.curlyplay.ui.SignalPulseView
 import io.github.gmepar.curlyplay.ui.SurfaceTheme
 import io.github.gmepar.curlyplay.ui.TopSlimLoaderView
 import io.github.gmepar.curlyplay.ui.TouchGestureHelper
@@ -138,7 +140,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var eqAmbientWave: EqualizerIndicatorView
     private lateinit var tvStatsOverlay: TextView
     private lateinit var pillBackupSource: LinearLayout
-    private lateinit var pillNetworkOffline: LinearLayout
+    private lateinit var layoutUpdateBanner: LinearLayout
+    private lateinit var tvUpdateBannerText: TextView
+    private lateinit var btnUpdateBannerNow: TextView
+    private lateinit var btnUpdateBannerLater: TextView
+    private lateinit var layoutOfflineOverlay: LinearLayout
+    private lateinit var signalPulseView: SignalPulseView
+    private lateinit var tvOfflineTitle: TextView
+    private lateinit var tvOfflineSubtitle: TextView
+    private lateinit var offlineShimmerTrack: FrameLayout
+    private lateinit var vOfflineShimmerBeam: View
+    private lateinit var btnOfflineRetry: TextView
     private lateinit var pillVodResume: LinearLayout
     private lateinit var tvVodResumePill: TextView
     private lateinit var pillTouchAdjust: TextView
@@ -249,10 +261,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvNumberEntry: TextView
     private lateinit var fastSplashOverlay: FrameLayout
     private lateinit var fastSplashContent: FrameLayout
-    private lateinit var vSplashGlowRing: View
     private lateinit var ivSplashLogo: ImageView
     private lateinit var splashWordmarkGroup: LinearLayout
-    private lateinit var pbSplashLoader: ProgressBar
+    private lateinit var tvSplashWordmark: TextView
+    private lateinit var splashBeamTrack: FrameLayout
+    private lateinit var vSplashBeam: View
     private lateinit var introOverlay: CurlyPlayIntroView
 
     private lateinit var deviceProfile: DeviceProfile
@@ -342,7 +355,36 @@ class MainActivity : AppCompatActivity() {
     private var hasRenderedFrameForCurrentTune: Boolean = false
     private var stage3Initialized: Boolean = false
     private var pendingDeferredEpgUrls: List<String> = emptyList()
-    private var splashRingAnimator: ObjectAnimator? = null
+    private var splashBeamAnimator: ObjectAnimator? = null
+    private var offlineShimmerAnimator: ObjectAnimator? = null
+    private var isOfflineOverlayShown: Boolean = false
+    @Volatile
+    private var latestAvailableUpdate: AppUpdateInfo? = null
+    @Volatile
+    private var updateDownloadState: String = "idle"
+    @Volatile
+    private var updateDownloadProgress: Int = 0
+    private var pendingUpdateApkFile: File? = null
+    private var pendingInstallLaunchedAtMs: Long = 0L
+    private var awaitingInstallPermissionReturn: Boolean = false
+
+    private val hideOfflineRecoveredRunnable = Runnable {
+        if (!isFinishing && !isDestroyed) {
+            hideOfflineOverlay(immediate = false)
+        }
+    }
+
+    private val resetOfflineSubtitleRunnable = Runnable {
+        if (!isFinishing && !isDestroyed && isOfflineOverlayShown && networkWatchdog.isOffline()) {
+            tvOfflineSubtitle.text = getString(R.string.offline_subtitle_reconnecting)
+        }
+    }
+
+    private val hideUpdateBannerRunnable = Runnable {
+        if (!isFinishing && !isDestroyed) {
+            hideUpdateBanner()
+        }
+    }
 
     private var currentResolutionBadge: String? = null
     private var currentAudioBadge: String? = null
@@ -535,6 +577,7 @@ class MainActivity : AppCompatActivity() {
             when (playbackState) {
                 Player.STATE_BUFFERING -> {
                     playbackStateSnapshot = "buffering"
+                    if (::logoLoader.isInitialized) logoLoader.setVideoBuffering(true)
                     cancelIdleScreensaverTimer()
                     setTopLoaderActive(true)
                     updateKeepScreenOn(true)
@@ -562,6 +605,7 @@ class MainActivity : AppCompatActivity() {
                     scheduleStallWatchdog()
                 }
                 Player.STATE_READY -> {
+                    if (::logoLoader.isInitialized) logoLoader.setVideoBuffering(false)
                     mainHandler.removeCallbacks(sustainedStallCheckRunnable)
                     if (!isCastMode && !isArchiveMode &&
                         autoStallGuard.onPlaybackReady(preferencesManager.isAutoStallGuardEnabled())
@@ -643,6 +687,7 @@ class MainActivity : AppCompatActivity() {
                     if (isTimeshiftVisible) updateTimeshiftUi()
                 }
                 Player.STATE_ENDED -> {
+                    if (::logoLoader.isInitialized) logoLoader.setVideoBuffering(false)
                     mainHandler.removeCallbacks(sustainedStallCheckRunnable)
                     autoStallGuard.cancelActiveBuffering()
                     isPlayerPlayingSnapshot = false
@@ -670,6 +715,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 Player.STATE_IDLE -> {
+                    if (::logoLoader.isInitialized) logoLoader.setVideoBuffering(false)
                     mainHandler.removeCallbacks(sustainedStallCheckRunnable)
                     autoStallGuard.cancelActiveBuffering()
                     isPlayerPlayingSnapshot = false
@@ -1424,6 +1470,35 @@ class MainActivity : AppCompatActivity() {
         override fun getLastCrashReport(): String? {
             return CrashGuard.getLastCrash(this@MainActivity)
         }
+
+        override fun buildUpdateStatusJson(): JSONObject {
+            val latest = latestAvailableUpdate
+            return JSONObject()
+                .put("ok", true)
+                .put("currentVersion", BuildConfig.VERSION_NAME)
+                .put("currentVersionCode", BuildConfig.VERSION_CODE)
+                .put("updateAvailable", latest != null)
+                .put("latestVersion", latest?.versionName ?: BuildConfig.VERSION_NAME)
+                .put("latestVersionCode", latest?.versionCode ?: BuildConfig.VERSION_CODE)
+                .put("notes", latest?.notes.orEmpty())
+                .put("downloadState", updateDownloadState)
+                .put("progress", updateDownloadProgress)
+        }
+
+        override fun onTriggerAppUpdateInstall(): JSONObject {
+            val latest = latestAvailableUpdate ?: return JSONObject()
+                .put("ok", false)
+                .put("message", getString(R.string.update_up_to_date, "v${BuildConfig.VERSION_NAME}"))
+            if (updateDownloadState == "downloading") {
+                return JSONObject()
+                    .put("ok", true)
+                    .put("message", getString(R.string.update_downloading, updateDownloadProgress))
+            }
+            startDirectUpdateDownloadAndInstall(latest)
+            return JSONObject()
+                .put("ok", true)
+                .put("message", getString(R.string.update_downloading, 0))
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1496,15 +1571,19 @@ class MainActivity : AppCompatActivity() {
                     mainHandler.removeCallbacks(retryPlaybackRunnable)
                     isRetryPending = false
                     if (!isIntroVisible && !isFastSplashVisible) {
-                        pillNetworkOffline.visibility = View.VISIBLE
+                        showOfflineOverlay()
                     }
                 }
             },
             onNetworkRecovered = {
                 if (isFinishing || isDestroyed) return@NetworkWatchdog
-                pillNetworkOffline.visibility = View.GONE
+                if (isOfflineOverlayShown) {
+                    showOfflineRecoveredAndHide()
+                } else {
+                    hideOfflineOverlay(immediate = true)
+                }
                 if (wasPausedByLifecycle) return@NetworkWatchdog
-                if (!isIntroVisible && !isFastSplashVisible && !isAmbientMode) {
+                if (!isIntroVisible && !isFastSplashVisible && !isAmbientMode && !isOfflineOverlayShown) {
                     showBannerMessage(
                         message = getString(R.string.msg_network_restored),
                         isError = false,
@@ -1528,15 +1607,19 @@ class MainActivity : AppCompatActivity() {
         listOf(
             drawerLeftPane,
             drawerRightPane,
+            drawerEpgPreviewCard,
             recentStripOverlay,
             dvrOverlay,
             timeshiftOverlay,
             avSyncOverlay,
-            channelBanner
+            channelBanner,
+            layoutOfflineOverlay,
+            layoutUpdateBanner
         ).forEach { panel ->
             panel.outlineProvider = ViewOutlineProvider.BACKGROUND
             panel.clipToOutline = true
         }
+        setupOfflineAndUpdateOverlays()
         MenuDialogs.onDialogShortcutKey = { surface, dialog, keyCode, event ->
             handleDialogShortcutKey(surface, dialog, keyCode, event)
         }
@@ -1596,6 +1679,7 @@ class MainActivity : AppCompatActivity() {
             mainHandler.removeCallbacks(ambientShiftRunnable)
             mainHandler.postDelayed(ambientShiftRunnable, AMBIENT_SHIFT_INTERVAL_MS)
         }
+        handlePendingUpdateResumeIfNeeded()
     }
 
     override fun onPause() {
@@ -1623,11 +1707,19 @@ class MainActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(ambientShiftRunnable)
         mainHandler.removeCallbacks(fastSplashDismissRunnable)
         mainHandler.removeCallbacks(hideTouchAdjustPillRunnable)
+        mainHandler.removeCallbacks(hideOfflineRecoveredRunnable)
+        mainHandler.removeCallbacks(resetOfflineSubtitleRunnable)
+        mainHandler.removeCallbacks(hideUpdateBannerRunnable)
         if (::pillTouchAdjust.isInitialized) pillTouchAdjust.visibility = View.GONE
-        splashRingAnimator?.cancel()
-        splashRingAnimator = null
+        splashBeamAnimator?.cancel()
+        splashBeamAnimator = null
+        offlineShimmerAnimator?.cancel()
+        offlineShimmerAnimator = null
+        if (::signalPulseView.isInitialized) signalPulseView.stopPulse()
         fastSplashOverlay.animate().cancel()
         fastSplashOverlay.visibility = View.GONE
+        fastSplashOverlay.scaleX = 1f
+        fastSplashOverlay.scaleY = 1f
         isFastSplashVisible = false
         ambientContent.animate().cancel()
         eqAmbientWave.stop()
@@ -1651,8 +1743,11 @@ class MainActivity : AppCompatActivity() {
         TvFocusAnimator.onSelectSound = null
         TvFocusAnimator.onBackSound = null
         if (::uiSoundEngine.isInitialized) uiSoundEngine.release()
-        splashRingAnimator?.cancel()
-        splashRingAnimator = null
+        splashBeamAnimator?.cancel()
+        splashBeamAnimator = null
+        offlineShimmerAnimator?.cancel()
+        offlineShimmerAnimator = null
+        if (::signalPulseView.isInitialized) signalPulseView.stopPulse()
         MenuDialogs.onDialogShortcutKey = null
         MenuDialogs.dismissAllDialogs()
         settingsHubController?.dismiss()
@@ -1718,7 +1813,17 @@ class MainActivity : AppCompatActivity() {
         eqAmbientWave = findViewById(R.id.eqAmbientWave)
         tvStatsOverlay = findViewById(R.id.tvStatsOverlay)
         pillBackupSource = findViewById(R.id.pillBackupSource)
-        pillNetworkOffline = findViewById(R.id.pillNetworkOffline)
+        layoutUpdateBanner = findViewById(R.id.layoutUpdateBanner)
+        tvUpdateBannerText = findViewById(R.id.tvUpdateBannerText)
+        btnUpdateBannerNow = findViewById(R.id.btnUpdateBannerNow)
+        btnUpdateBannerLater = findViewById(R.id.btnUpdateBannerLater)
+        layoutOfflineOverlay = findViewById(R.id.layoutOfflineOverlay)
+        signalPulseView = findViewById(R.id.signalPulseView)
+        tvOfflineTitle = findViewById(R.id.tvOfflineTitle)
+        tvOfflineSubtitle = findViewById(R.id.tvOfflineSubtitle)
+        offlineShimmerTrack = findViewById(R.id.offlineShimmerTrack)
+        vOfflineShimmerBeam = findViewById(R.id.vOfflineShimmerBeam)
+        btnOfflineRetry = findViewById(R.id.btnOfflineRetry)
         pillVodResume = findViewById(R.id.pillVodResume)
         tvVodResumePill = findViewById(R.id.tvVodResumePill)
         pillTouchAdjust = findViewById(R.id.pillTouchAdjust)
@@ -1829,10 +1934,11 @@ class MainActivity : AppCompatActivity() {
         tvNumberEntry = findViewById(R.id.tvNumberEntry)
         fastSplashOverlay = findViewById(R.id.fastSplashOverlay)
         fastSplashContent = findViewById(R.id.fastSplashContent)
-        vSplashGlowRing = findViewById(R.id.vSplashGlowRing)
         ivSplashLogo = findViewById(R.id.ivSplashLogo)
         splashWordmarkGroup = findViewById(R.id.splashWordmarkGroup)
-        pbSplashLoader = findViewById(R.id.pbSplashLoader)
+        tvSplashWordmark = findViewById(R.id.tvSplashWordmark)
+        splashBeamTrack = findViewById(R.id.splashBeamTrack)
+        vSplashBeam = findViewById(R.id.vSplashBeam)
         introOverlay = findViewById(R.id.introOverlay)
     }
 
@@ -2442,7 +2548,8 @@ class MainActivity : AppCompatActivity() {
         timeshiftOverlay.background = SurfaceTheme.createPanelDrawable(this, themeId, cornerRadiusDp = 20f, elevated = false)
         tvNumberEntry.background = SurfaceTheme.createPanelDrawable(this, themeId, cornerRadiusDp = 16f, elevated = true)
         pillBackupSource.background = SurfaceTheme.createPanelDrawable(this, themeId, cornerRadiusDp = 16f, elevated = true)
-        pillNetworkOffline.background = SurfaceTheme.createPanelDrawable(this, themeId, cornerRadiusDp = 16f, elevated = true)
+        layoutUpdateBanner.background = SurfaceTheme.createPanelDrawable(this, themeId, cornerRadiusDp = 18f, elevated = true)
+        layoutOfflineOverlay.background = SurfaceTheme.createPanelDrawable(this, themeId, cornerRadiusDp = 22f, elevated = true)
         pillVodResume.background = SurfaceTheme.createPanelDrawable(this, themeId, cornerRadiusDp = 16f, elevated = true)
     }
 
@@ -2457,6 +2564,7 @@ class MainActivity : AppCompatActivity() {
         }
         eqAmbientWave.setBarColor(accent)
         topSlimLoader.setAccentColor(accent)
+        signalPulseView.setAccentColor(accent)
         if (::drawerController.isInitialized) {
             drawerController.setAccentColor(accent)
         }
@@ -2477,13 +2585,12 @@ class MainActivity : AppCompatActivity() {
             btnQuickAvSync, btnQuickSubSync, btnQuickAudioOnly, btnQuickSettings,
             btnSeekBack5m, btnSeekBack1m, btnSeekBack10s, btnSeekPlayPause,
             btnSeekFwd10s, btnSeekFwd1m, btnSeekFwd5m, btnSeekReturnLive,
-            btnAvSyncMinus, btnAvSyncPlus, btnAvSyncReset
+            btnAvSyncMinus, btnAvSyncPlus, btnAvSyncReset,
+            btnOfflineRetry, btnUpdateBannerNow, btnUpdateBannerLater
         )
         for (btn in chipButtons) {
             btn.background = AccentTheme.createFocusItemDrawable(this, accent, 14f, isChip = true)
         }
-        pbSplashLoader.indeterminateTintList = ColorStateList.valueOf(accent)
-        vSplashGlowRing.backgroundTintList = ColorStateList.valueOf(accent)
     }
 
     private fun applyTextSizeScale(large: Boolean) {
@@ -2568,6 +2675,7 @@ class MainActivity : AppCompatActivity() {
             .setAudioAttributes(playerConfigHelper.buildMediaAudioAttributes(), true)
             .setHandleAudioBecomingNoisy(true)
             .build()
+        player.setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
 
         player.addListener(playerListener)
         playerView.player = player
@@ -2603,36 +2711,53 @@ class MainActivity : AppCompatActivity() {
         }
         isFastSplashVisible = true
         fastSplashOverlay.alpha = 1f
+        fastSplashOverlay.scaleX = 1f
+        fastSplashOverlay.scaleY = 1f
         fastSplashOverlay.visibility = View.VISIBLE
         setTopLoaderActive(false)
 
-        // Subtle logo/wordmark entrance without shifting pixel-aligned 112dp logo center
-        ivSplashLogo.scaleX = 0.92f
-        ivSplashLogo.scaleY = 0.92f
+        val cinemaEase = PathInterpolator(0.22f, 1f, 0.36f, 1f)
+        val density = resources.displayMetrics.density
+
+        // Clean unobstructed 104dp logo entrance (zero ring/circle)
+        ivSplashLogo.animate().cancel()
+        ivSplashLogo.alpha = 0f
+        ivSplashLogo.scaleX = 0.88f
+        ivSplashLogo.scaleY = 0.88f
         ivSplashLogo.animate()
+            .alpha(1f)
             .scaleX(1f)
             .scaleY(1f)
-            .setDuration(320L)
-            .setInterpolator(DecelerateInterpolator())
+            .setDuration(520L)
+            .setInterpolator(cinemaEase)
             .start()
 
-        splashWordmarkGroup.alpha = 0f
-        splashWordmarkGroup.translationY = 10f * resources.displayMetrics.density
-        splashWordmarkGroup.animate()
+        // Staggered typography entrance (120ms delay)
+        tvSplashWordmark.animate().cancel()
+        tvSplashWordmark.alpha = 0f
+        tvSplashWordmark.translationY = 8f * density
+        tvSplashWordmark.animate()
             .alpha(1f)
             .translationY(0f)
-            .setDuration(340L)
-            .setInterpolator(DecelerateInterpolator())
+            .setStartDelay(120L)
+            .setDuration(420L)
+            .setInterpolator(cinemaEase)
             .start()
 
-        splashRingAnimator?.cancel()
-        splashRingAnimator = ObjectAnimator.ofFloat(vSplashGlowRing, View.ALPHA, 0.22f, 0.62f).apply {
-            duration = 900L
+        // Subtle gliding light beam across 136dp track (1150ms smooth sweep)
+        splashBeamAnimator?.cancel()
+        val beamW = 44f * density
+        val trackW = 136f * density
+        vSplashBeam.translationX = -beamW
+        splashBeamAnimator = ObjectAnimator.ofFloat(vSplashBeam, View.TRANSLATION_X, -beamW, trackW).apply {
+            duration = 1_150L
+            interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
             repeatCount = ValueAnimator.INFINITE
-            repeatMode = ValueAnimator.REVERSE
+            repeatMode = ValueAnimator.RESTART
             start()
         }
 
+        // Play synthesized cinema major-9th startup chime BEFORE ExoPlayer claims audio focus
         if (::uiSoundEngine.isInitialized) {
             uiSoundEngine.playStartupChime()
         }
@@ -2645,18 +2770,184 @@ class MainActivity : AppCompatActivity() {
         if (!isFastSplashVisible) return
         isFastSplashVisible = false
         mainHandler.removeCallbacks(fastSplashDismissRunnable)
-        splashRingAnimator?.cancel()
-        splashRingAnimator = null
+        splashBeamAnimator?.cancel()
+        splashBeamAnimator = null
+        ivSplashLogo.animate().cancel()
+        tvSplashWordmark.animate().cancel()
         fastSplashOverlay.animate().cancel()
         fastSplashOverlay.animate()
             .alpha(0f)
+            .scaleX(1.03f)
+            .scaleY(1.03f)
             .setDuration(SPLASH_CROSSFADE_MS)
+            .setInterpolator(PathInterpolator(0.22f, 1f, 0.36f, 1f))
             .setListener(null)
             .withEndAction {
                 fastSplashOverlay.visibility = View.GONE
                 fastSplashOverlay.alpha = 1f
-                pillNetworkOffline.visibility = if (networkWatchdog.isOffline()) View.VISIBLE else View.GONE
+                fastSplashOverlay.scaleX = 1f
+                fastSplashOverlay.scaleY = 1f
+                if (networkWatchdog.isOffline()) {
+                    showOfflineOverlay()
+                }
                 updateBackupSourcePill()
+            }
+            .start()
+    }
+
+    private fun setupOfflineAndUpdateOverlays() {
+        TvFocusAnimator.attach(btnOfflineRetry, scale = 1.0f)
+        TvFocusAnimator.attach(btnUpdateBannerNow, scale = 1.0f)
+        TvFocusAnimator.attach(btnUpdateBannerLater, scale = 1.0f)
+
+        btnOfflineRetry.setOnClickListener {
+            mainHandler.removeCallbacks(resetOfflineSubtitleRunnable)
+            val recovered = networkWatchdog.checkNowAndRecoverIfOnline()
+            if (!recovered && isOfflineOverlayShown) {
+                tvOfflineSubtitle.text = getString(R.string.offline_still_offline)
+                mainHandler.postDelayed(resetOfflineSubtitleRunnable, 1_800L)
+            }
+        }
+
+        btnUpdateBannerNow.setOnClickListener {
+            val info = latestAvailableUpdate ?: return@setOnClickListener
+            hideUpdateBanner()
+            openUpdateDialogFor(info, autoStartDownload = true)
+        }
+
+        btnUpdateBannerLater.setOnClickListener {
+            latestAvailableUpdate?.let { info ->
+                preferencesManager.setDismissedUpdateVersionCode(info.versionCode)
+            }
+            hideUpdateBanner()
+        }
+    }
+
+    private fun showOfflineOverlay() {
+        if (isFinishing || isDestroyed) return
+        mainHandler.removeCallbacks(hideOfflineRecoveredRunnable)
+        mainHandler.removeCallbacks(resetOfflineSubtitleRunnable)
+        isOfflineOverlayShown = true
+        tvOfflineTitle.text = getString(R.string.offline_title)
+        tvOfflineTitle.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+        tvOfflineSubtitle.text = getString(R.string.offline_subtitle_reconnecting)
+        tvOfflineSubtitle.visibility = View.VISIBLE
+        offlineShimmerTrack.visibility = View.VISIBLE
+        btnOfflineRetry.visibility = View.VISIBLE
+        signalPulseView.startOfflinePulse()
+
+        val density = resources.displayMetrics.density
+        offlineShimmerAnimator?.cancel()
+        val beamW = 52f * density
+        val trackW = 168f * density
+        vOfflineShimmerBeam.translationX = -beamW
+        offlineShimmerAnimator = ObjectAnimator.ofFloat(vOfflineShimmerBeam, View.TRANSLATION_X, -beamW, trackW).apply {
+            duration = 1_300L
+            interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.RESTART
+            start()
+        }
+
+        layoutOfflineOverlay.animate().cancel()
+        if (layoutOfflineOverlay.visibility != View.VISIBLE) {
+            layoutOfflineOverlay.alpha = 0f
+            layoutOfflineOverlay.translationY = 18f * density
+            layoutOfflineOverlay.visibility = View.VISIBLE
+            layoutOfflineOverlay.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(240L)
+                .setInterpolator(PathInterpolator(0.22f, 1f, 0.36f, 1f))
+                .setListener(null)
+                .start()
+        } else {
+            layoutOfflineOverlay.alpha = 1f
+            layoutOfflineOverlay.translationY = 0f
+        }
+        if (!isDrawerOpen && !MenuDialogs.hasOpenSurface(MenuDialogs.ActiveToggleSurface.SETTINGS_HUB)) {
+            btnOfflineRetry.post {
+                if (layoutOfflineOverlay.visibility == View.VISIBLE) {
+                    btnOfflineRetry.requestFocus()
+                }
+            }
+        }
+    }
+
+    private fun showOfflineRecoveredAndHide() {
+        if (isFinishing || isDestroyed) return
+        mainHandler.removeCallbacks(hideOfflineRecoveredRunnable)
+        mainHandler.removeCallbacks(resetOfflineSubtitleRunnable)
+        offlineShimmerAnimator?.cancel()
+        offlineShimmerAnimator = null
+        offlineShimmerTrack.visibility = View.GONE
+        btnOfflineRetry.visibility = View.GONE
+        tvOfflineTitle.text = getString(R.string.offline_reconnected)
+        tvOfflineTitle.setTextColor(0xFF34D399.toInt())
+        tvOfflineSubtitle.visibility = View.GONE
+        signalPulseView.showReconnected()
+        mainHandler.postDelayed(hideOfflineRecoveredRunnable, 1_200L)
+    }
+
+    private fun hideOfflineOverlay(immediate: Boolean) {
+        mainHandler.removeCallbacks(hideOfflineRecoveredRunnable)
+        mainHandler.removeCallbacks(resetOfflineSubtitleRunnable)
+        isOfflineOverlayShown = false
+        offlineShimmerAnimator?.cancel()
+        offlineShimmerAnimator = null
+        signalPulseView.stopPulse()
+        layoutOfflineOverlay.animate().cancel()
+        if (immediate || layoutOfflineOverlay.visibility != View.VISIBLE) {
+            layoutOfflineOverlay.visibility = View.GONE
+            layoutOfflineOverlay.alpha = 1f
+            layoutOfflineOverlay.translationY = 0f
+            return
+        }
+        val density = resources.displayMetrics.density
+        layoutOfflineOverlay.animate()
+            .alpha(0f)
+            .translationY(14f * density)
+            .setDuration(220L)
+            .setListener(null)
+            .withEndAction {
+                layoutOfflineOverlay.visibility = View.GONE
+                layoutOfflineOverlay.alpha = 1f
+                layoutOfflineOverlay.translationY = 0f
+            }
+            .start()
+    }
+
+    private fun showUpdateBanner(updateInfo: AppUpdateInfo) {
+        if (isFinishing || isDestroyed || isIntroVisible || isFastSplashVisible || isAmbientMode) return
+        mainHandler.removeCallbacks(hideUpdateBannerRunnable)
+        tvUpdateBannerText.text = getString(R.string.update_banner_text, updateInfo.versionName)
+        layoutUpdateBanner.animate().cancel()
+        val density = resources.displayMetrics.density
+        layoutUpdateBanner.alpha = 0f
+        layoutUpdateBanner.translationY = -14f * density
+        layoutUpdateBanner.visibility = View.VISIBLE
+        layoutUpdateBanner.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(240L)
+            .setInterpolator(PathInterpolator(0.22f, 1f, 0.36f, 1f))
+            .setListener(null)
+            .start()
+        mainHandler.postDelayed(hideUpdateBannerRunnable, 14_000L)
+    }
+
+    private fun hideUpdateBanner() {
+        mainHandler.removeCallbacks(hideUpdateBannerRunnable)
+        layoutUpdateBanner.animate().cancel()
+        if (layoutUpdateBanner.visibility != View.VISIBLE) return
+        layoutUpdateBanner.animate()
+            .alpha(0f)
+            .setDuration(180L)
+            .setListener(null)
+            .withEndAction {
+                layoutUpdateBanner.visibility = View.GONE
+                layoutUpdateBanner.alpha = 1f
+                layoutUpdateBanner.translationY = 0f
             }
             .start()
     }
@@ -2788,7 +3079,9 @@ class MainActivity : AppCompatActivity() {
                     introOverlay.scaleY = 1f
                     isIntroVisible = false
                     isIntroDismissing = false
-                    pillNetworkOffline.visibility = if (networkWatchdog.isOffline()) View.VISIBLE else View.GONE
+                    if (networkWatchdog.isOffline()) {
+                        showOfflineOverlay()
+                    }
                     updateBackupSourcePill()
                     if (currentChannel != null && !isDrawerOpen && !isAmbientMode) {
                         showChannelInfoBanner(errorMessage = null, autoHideMs = bannerAutoHideMs())
@@ -2816,6 +3109,22 @@ class MainActivity : AppCompatActivity() {
         val padX = (dm.widthPixels * pct / 100f).toInt()
         val padY = (dm.heightPixels * pct / 100f).toInt()
         hudOverscanContainer.setPadding(padX, padY, padX, padY)
+
+        // Clamp floating overlay widths dynamically so nothing ever overflows rounded card bounds at 720p/1080p/overscan
+        val availWidth = (dm.widthPixels - padX * 2).coerceAtLeast((360f * dm.density).toInt())
+        val targetBannerW = minOf((560f * dm.density).toInt(), (availWidth - (64f * dm.density).toInt()).coerceAtLeast((320f * dm.density).toInt()))
+        val bannerLp = channelBanner.layoutParams
+        if (bannerLp != null && bannerLp.width != targetBannerW) {
+            bannerLp.width = targetBannerW
+            channelBanner.layoutParams = bannerLp
+        }
+
+        val targetOfflineW = minOf((376f * dm.density).toInt(), (availWidth - (48f * dm.density).toInt()).coerceAtLeast((280f * dm.density).toInt()))
+        val offlineLp = layoutOfflineOverlay.layoutParams
+        if (offlineLp != null && offlineLp.width != targetOfflineW) {
+            offlineLp.width = targetOfflineW
+            layoutOfflineOverlay.layoutParams = offlineLp
+        }
     }
 
     private fun bannerAutoHideMs(): Long = preferencesManager.getOsdDurationMs()
@@ -4057,7 +4366,8 @@ class MainActivity : AppCompatActivity() {
             lowInternet = preferencesManager.isLowInternetModeEnabled(),
             preferredLangPreset = preferencesManager.getPreferredLanguagePreset(),
             clearAudioOverride = clearAudioOverride,
-            sessionStallCap720p = autoStallGuard.isSessionCapped
+            sessionStallCap720p = autoStallGuard.isSessionCapped,
+            isLowRamDevice = deviceProfile.isLowRamTier
         )
     }
 
@@ -4491,7 +4801,7 @@ class MainActivity : AppCompatActivity() {
         try {
             val ua = channel.userAgent?.takeIf { it.isNotBlank() } ?: DEFAULT_USER_AGENT
             val httpDataSourceFactory = playerConfigHelper.buildHttpDataSourceFactory(ua, channel.referer)
-            val loadErrorPolicy = DefaultLoadErrorHandlingPolicy(4)
+            val loadErrorPolicy = playerConfigHelper.buildLoadErrorHandlingPolicy()
 
             val uri = Uri.parse(streamUrl)
             val pathLower = uri.path?.lowercase(Locale.ROOT).orEmpty()
@@ -5418,6 +5728,11 @@ class MainActivity : AppCompatActivity() {
                         onClick = { openQrRemoteDialog() }
                     ),
                     SettingsHubController.SettingsOption(
+                        title = getString(R.string.settings_revoke_remotes),
+                        iconRes = R.drawable.ic_power,
+                        onClick = { revokeAllRemoteSessions() }
+                    ),
+                    SettingsHubController.SettingsOption(
                         title = getString(R.string.settings_color_keys),
                         iconRes = R.drawable.ic_remote_keys,
                         onClick = { openColorKeysDialog() }
@@ -5457,6 +5772,11 @@ class MainActivity : AppCompatActivity() {
                         value = "v${BuildConfig.VERSION_NAME}",
                         dismissHubOnClick = true,
                         onClick = { checkAppUpdate(manual = true) }
+                    ),
+                    SettingsHubController.SettingsOption(
+                        title = getString(R.string.settings_share_app_qr),
+                        iconRes = R.drawable.ic_phone,
+                        onClick = { MenuDialogs.showShareAppQrDialog(this, accentColor = currentAccentColor) }
                     ),
                     SettingsHubController.SettingsOption(
                         title = getString(R.string.settings_system_permission),
@@ -7270,6 +7590,169 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun revokeAllRemoteSessions() {
+        val server = webRemoteServer
+        val newPin = if (server != null) {
+            server.revokeAllSessionsAndRotatePin()
+        } else {
+            syncWebRemoteServer()
+            webRemoteServer?.revokeAllSessionsAndRotatePin() ?: "----"
+        }
+        showBannerMessage(
+            message = getString(R.string.msg_remotes_revoked, newPin),
+            isError = false,
+            autoHideMs = 4_500L
+        )
+        settingsHubController?.refreshLive()
+    }
+
+    private fun handlePendingUpdateResumeIfNeeded() {
+        val pendingApk = pendingUpdateApkFile ?: return
+        if (!pendingApk.exists()) {
+            pendingUpdateApkFile = null
+            pendingInstallLaunchedAtMs = 0L
+            awaitingInstallPermissionReturn = false
+            return
+        }
+        if (awaitingInstallPermissionReturn) {
+            awaitingInstallPermissionReturn = false
+            if (updateManager.canRequestPackageInstallsSafe()) {
+                pendingUpdateApkFile = null
+                pendingInstallLaunchedAtMs = 0L
+                updateManager.installApk(this, pendingApk)
+            } else {
+                pendingUpdateApkFile = null
+                pendingInstallLaunchedAtMs = 0L
+            }
+            return
+        }
+        if (pendingInstallLaunchedAtMs > 0L) {
+            val elapsed = SystemClock.elapsedRealtime() - pendingInstallLaunchedAtMs
+            pendingInstallLaunchedAtMs = 0L
+            if (elapsed in 100L..6_000L &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                !updateManager.canRequestPackageInstallsSafe()
+            ) {
+                MenuDialogs.showInstallPermissionHelperDialog(
+                    activity = this,
+                    accentColor = currentAccentColor,
+                    onOpenSettings = {
+                        awaitingInstallPermissionReturn = true
+                        val opened = updateManager.openHiddenInstallSettings(this)
+                        if (!opened) {
+                            awaitingInstallPermissionReturn = false
+                            showBannerMessage(
+                                message = getString(R.string.update_settings_unavailable),
+                                isError = true,
+                                autoHideMs = bannerAutoHideMs()
+                            )
+                        }
+                    }
+                )
+            } else if (elapsed > 6_000L) {
+                pendingUpdateApkFile = null
+            }
+        }
+    }
+
+    private fun onApkInstallAttempted(apkFile: File, launched: Boolean) {
+        pendingUpdateApkFile = apkFile
+        if (launched) {
+            pendingInstallLaunchedAtMs = SystemClock.elapsedRealtime()
+            awaitingInstallPermissionReturn = false
+            updateDownloadState = "launched"
+            updateDownloadProgress = 100
+        } else {
+            pendingInstallLaunchedAtMs = 0L
+            updateDownloadState = "error"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !updateManager.canRequestPackageInstallsSafe()) {
+                MenuDialogs.showInstallPermissionHelperDialog(
+                    activity = this,
+                    accentColor = currentAccentColor,
+                    onOpenSettings = {
+                        awaitingInstallPermissionReturn = true
+                        updateManager.openHiddenInstallSettings(this)
+                    }
+                )
+            }
+        }
+    }
+
+    private fun startDirectUpdateDownloadAndInstall(updateInfo: AppUpdateInfo) {
+        updateDownloadState = "downloading"
+        updateDownloadProgress = 0
+        backgroundExecutor.execute {
+            val result = updateManager.downloadApk(updateInfo.apkUrl, updateInfo.sha256) { pct ->
+                updateDownloadProgress = pct
+            }
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                if (result.status == UpdateManager.DownloadStatus.SUCCESS && result.file != null) {
+                    val launched = updateManager.installApk(this, result.file) == UpdateManager.InstallResult.LAUNCHED
+                    onApkInstallAttempted(result.file, launched)
+                    showBannerMessage(
+                        message = getString(
+                            if (launched) R.string.update_installer_launched else R.string.update_install_blocked
+                        ),
+                        isError = !launched,
+                        autoHideMs = bannerAutoHideMs()
+                    )
+                } else {
+                    updateDownloadState = "error"
+                    val errRes = when (result.status) {
+                        UpdateManager.DownloadStatus.CHECKSUM_MISMATCH -> R.string.update_checksum_mismatch
+                        UpdateManager.DownloadStatus.SIGNATURE_MISMATCH -> R.string.update_signature_mismatch
+                        UpdateManager.DownloadStatus.INVALID_URL -> R.string.update_invalid_url
+                        UpdateManager.DownloadStatus.INVALID_APK -> R.string.update_invalid_apk
+                        else -> R.string.update_download_failed
+                    }
+                    showBannerMessage(
+                        message = getString(errRes),
+                        isError = true,
+                        autoHideMs = bannerAutoHideMs()
+                    )
+                }
+            }
+        }
+    }
+
+    private fun openUpdateDialogFor(updateInfo: AppUpdateInfo, autoStartDownload: Boolean) {
+        MenuDialogs.showUpdateDialog(
+            activity = this,
+            updateInfo = updateInfo,
+            updateManager = updateManager,
+            executor = backgroundExecutor,
+            mainHandler = mainHandler,
+            accentColor = currentAccentColor,
+            autoStartDownload = autoStartDownload,
+            onInstallAttempted = { apkFile, launched ->
+                onApkInstallAttempted(apkFile, launched)
+            },
+            onSaveToDownloadsRequested = { cachedApk, callback ->
+                requestStoragePermissionAndRun {
+                    backgroundExecutor.execute {
+                        val exported = updateManager.exportVerifiedApkToDownloads(
+                            this@MainActivity,
+                            cachedApk
+                        )
+                        mainHandler.post {
+                            if (isFinishing || isDestroyed) return@post
+                            if (exported != null) {
+                                callback(getString(R.string.update_saved_to_downloads), false)
+                                updateManager.openDownloadsViewer(this@MainActivity)
+                            } else {
+                                callback(getString(R.string.update_save_failed), true)
+                            }
+                        }
+                    }
+                }
+            },
+            onMessage = { msg, isErr ->
+                showBannerMessage(msg, isErr, bannerAutoHideMs())
+            }
+        )
+    }
+
     private fun checkAppUpdate(manual: Boolean) {
         if (manual) {
             showBannerMessage(
@@ -7283,37 +7766,14 @@ class MainActivity : AppCompatActivity() {
             val updateInfo = updateManager.checkForUpdate()
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
+                latestAvailableUpdate = updateInfo
                 if (updateInfo != null) {
-                    MenuDialogs.showUpdateDialog(
-                        activity = this,
-                        updateInfo = updateInfo,
-                        updateManager = updateManager,
-                        executor = backgroundExecutor,
-                        mainHandler = mainHandler,
-                        accentColor = currentAccentColor,
-                        onSaveToDownloadsRequested = { cachedApk, callback ->
-                            requestStoragePermissionAndRun {
-                                backgroundExecutor.execute {
-                                    val exported = updateManager.exportVerifiedApkToDownloads(
-                                        this@MainActivity,
-                                        cachedApk
-                                    )
-                                    mainHandler.post {
-                                        if (isFinishing || isDestroyed) return@post
-                                        if (exported != null) {
-                                            callback(getString(R.string.update_saved_to_downloads), false)
-                                            updateManager.openDownloadsViewer(this@MainActivity)
-                                        } else {
-                                            callback(getString(R.string.update_save_failed), true)
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                        onMessage = { msg, isErr ->
-                            showBannerMessage(msg, isErr, bannerAutoHideMs())
-                        }
-                    )
+                    if (manual) {
+                        hideUpdateBanner()
+                        openUpdateDialogFor(updateInfo, autoStartDownload = false)
+                    } else if (preferencesManager.getDismissedUpdateVersionCode() != updateInfo.versionCode) {
+                        showUpdateBanner(updateInfo)
+                    }
                 } else if (manual) {
                     showBannerMessage(
                         message = getString(R.string.update_up_to_date, "v${BuildConfig.VERSION_NAME}"),
@@ -7385,6 +7845,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleBackAction() {
+        if (::layoutUpdateBanner.isInitialized && layoutUpdateBanner.visibility == View.VISIBLE) {
+            hideUpdateBanner()
+            return
+        }
         if (::keyInputHandler.isInitialized) {
             keyInputHandler.handleBackAction()
         }
@@ -7644,14 +8108,14 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PLAYLIST_URL =
             "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/channels.json"
-        private const val DEFAULT_USER_AGENT = "CurlyPlay/3.3.0 (Android TV; ExoPlayer)"
+        private const val DEFAULT_USER_AGENT = "CurlyPlay/4.1.0 (Android TV; ExoPlayer)"
         private const val REQ_WRITE_EXTERNAL_STORAGE = 2001
 
         private const val MAX_RETRIES = 3
         private const val RETRY_DELAY_MS = 3_000L
         private const val STALL_WATCHDOG_MS = 12_500L
         private const val FAST_SPLASH_MAX_MS = 4_500L
-        private const val SPLASH_CROSSFADE_MS = 260L
+        private const val SPLASH_CROSSFADE_MS = 280L
         private const val TOP_LOADER_DEBOUNCE_MS = 750L
         private const val STAGE3_POST_FRAME_DELAY_MS = 1_200L
         private const val STAGE3_FALLBACK_DELAY_MS = 3_500L

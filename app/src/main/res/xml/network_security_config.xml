@@ -7,9 +7,10 @@
         </trust-anchors>
     </base-config>
 
-    <!-- Strictly enforce HTTPS for GitHub playlists, release APKs, and update manifests -->
+    <!-- Strictly enforce HTTPS for GitHub playlists, release APKs, APIs, and update manifests -->
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">api.github.com</domain>
         <domain includeSubdomains="true">raw.githubusercontent.com</domain>
         <domain includeSubdomains="true">objects.githubusercontent.com</domain>
         <domain includeSubdomains="true">release-assets.githubusercontent.com</domain>

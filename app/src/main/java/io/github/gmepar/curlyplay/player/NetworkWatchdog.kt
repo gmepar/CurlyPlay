@@ -10,8 +10,8 @@ import java.util.Collections
 
 /**
  * Lightweight ConnectivityManager watchdog for Android TV Wi-Fi/Ethernet drops.
- * Emits onNetworkLost when all internet-capable networks vanish, and waits 1.2s after
- * onAvailable before firing onNetworkRecovered so DHCP/DNS can settle cleanly.
+ * - Debounces network loss by 1.2s so brief Wi-Fi handoffs never flicker the offline overlay.
+ * - Waits 1.2s after onAvailable before firing onNetworkRecovered so DHCP/DNS settle cleanly.
  */
 class NetworkWatchdog(
     context: Context,
@@ -27,8 +27,17 @@ class NetworkWatchdog(
     private var registered = false
     private var networkLost = false
 
+    private val debounceLossRunnable = Runnable {
+        if (availableNetworks.isEmpty() && !hasActiveInternet()) {
+            if (!networkLost) {
+                networkLost = true
+                onNetworkLost()
+            }
+        }
+    }
+
     private val settleRecoveryRunnable = Runnable {
-        if (networkLost && availableNetworks.isNotEmpty()) {
+        if (networkLost && (availableNetworks.isNotEmpty() || hasActiveInternet())) {
             networkLost = false
             onNetworkRecovered()
         }
@@ -38,6 +47,7 @@ class NetworkWatchdog(
         override fun onAvailable(network: Network) {
             availableNetworks.add(network)
             mainHandler.post {
+                mainHandler.removeCallbacks(debounceLossRunnable)
                 if (networkLost) {
                     mainHandler.removeCallbacks(settleRecoveryRunnable)
                     mainHandler.postDelayed(settleRecoveryRunnable, DNS_SETTLE_DELAY_MS)
@@ -51,8 +61,8 @@ class NetworkWatchdog(
                 if (availableNetworks.isEmpty() && !hasActiveInternet()) {
                     mainHandler.removeCallbacks(settleRecoveryRunnable)
                     if (!networkLost) {
-                        networkLost = true
-                        onNetworkLost()
+                        mainHandler.removeCallbacks(debounceLossRunnable)
+                        mainHandler.postDelayed(debounceLossRunnable, LOSS_DEBOUNCE_DELAY_MS)
                     }
                 }
             }
@@ -63,8 +73,8 @@ class NetworkWatchdog(
                 if (availableNetworks.isEmpty() && !hasActiveInternet()) {
                     mainHandler.removeCallbacks(settleRecoveryRunnable)
                     if (!networkLost) {
-                        networkLost = true
-                        onNetworkLost()
+                        mainHandler.removeCallbacks(debounceLossRunnable)
+                        mainHandler.postDelayed(debounceLossRunnable, LOSS_DEBOUNCE_DELAY_MS)
                     }
                 }
             }
@@ -72,6 +82,23 @@ class NetworkWatchdog(
     }
 
     fun isOffline(): Boolean = networkLost
+
+    /**
+     * Manual probe invoked by the offline overlay's Retry button.
+     * Returns true if connectivity is currently available (and transitions to recovered).
+     */
+    fun checkNowAndRecoverIfOnline(): Boolean {
+        val onlineNow = availableNetworks.isNotEmpty() || hasActiveInternet()
+        if (onlineNow) {
+            mainHandler.removeCallbacks(debounceLossRunnable)
+            mainHandler.removeCallbacks(settleRecoveryRunnable)
+            if (networkLost) {
+                networkLost = false
+                onNetworkRecovered()
+            }
+        }
+        return onlineNow
+    }
 
     fun start() {
         if (registered) return
@@ -87,6 +114,7 @@ class NetworkWatchdog(
     }
 
     fun stop() {
+        mainHandler.removeCallbacks(debounceLossRunnable)
         mainHandler.removeCallbacks(settleRecoveryRunnable)
         if (!registered) return
         try {
@@ -110,6 +138,7 @@ class NetworkWatchdog(
     }
 
     companion object {
+        private const val LOSS_DEBOUNCE_DELAY_MS = 1_200L
         private const val DNS_SETTLE_DELAY_MS = 1_200L
     }
 }

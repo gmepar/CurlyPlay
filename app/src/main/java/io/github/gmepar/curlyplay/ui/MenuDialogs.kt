@@ -1636,6 +1636,8 @@ object MenuDialogs {
         executor: ExecutorService,
         mainHandler: Handler,
         accentColor: Int = 0xFFFFFFFF.toInt(),
+        autoStartDownload: Boolean = false,
+        onInstallAttempted: ((File, Boolean) -> Unit)? = null,
         onSaveToDownloadsRequested: (File, (String, Boolean) -> Unit) -> Unit,
         onMessage: (String, Boolean) -> Unit
     ): Dialog {
@@ -1694,10 +1696,12 @@ object MenuDialogs {
             helperRow.visibility = View.VISIBLE
             when (updateManager.installApk(activity, apkFile)) {
                 UpdateManager.InstallResult.LAUNCHED -> {
+                    onInstallAttempted?.invoke(apkFile, true)
                     showStatus(activity.getString(R.string.update_installer_launched), isError = false)
                     btnSaveDownloads.post { btnSaveDownloads.requestFocus() }
                 }
                 UpdateManager.InstallResult.FAILED -> {
+                    onInstallAttempted?.invoke(apkFile, false)
                     val msg = activity.getString(R.string.update_install_blocked)
                     showStatus(msg, isError = true)
                     onMessage(msg, true)
@@ -1779,6 +1783,13 @@ object MenuDialogs {
                             onMessage(msg, true)
                             btnNow.requestFocus()
                         }
+                        UpdateManager.DownloadStatus.SIGNATURE_MISMATCH -> {
+                            val msg = activity.getString(R.string.update_signature_mismatch)
+                            setButtonsEnabled(true)
+                            showStatus(msg, isError = true)
+                            onMessage(msg, true)
+                            btnNow.requestFocus()
+                        }
                         UpdateManager.DownloadStatus.INVALID_URL -> {
                             val msg = activity.getString(R.string.update_invalid_url)
                             setButtonsEnabled(true)
@@ -1808,7 +1819,89 @@ object MenuDialogs {
         dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
         dialog.show()
         TvFocusAnimator.animateDialogEnter(root)
-        btnNow.post { btnNow.requestFocus() }
+        btnNow.post {
+            btnNow.requestFocus()
+            if (autoStartDownload) {
+                btnNow.performClick()
+            }
+        }
+        return dialog
+    }
+
+    fun showInstallPermissionHelperDialog(
+        activity: Activity,
+        accentColor: Int = 0xFFFFFFFF.toInt(),
+        onOpenSettings: () -> Unit
+    ): Dialog {
+        val dialog = createDialog(activity)
+        val root = LayoutInflater.from(activity).inflate(R.layout.dialog_permission_helper, null)
+        val btnLater: TextView = root.findViewById(R.id.btnPermLater)
+        val btnOpen: TextView = root.findViewById(R.id.btnPermOpenSettings)
+
+        btnLater.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
+        btnOpen.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
+        TvFocusAnimator.attach(btnLater, scale = 1.0f)
+        TvFocusAnimator.attach(btnOpen, scale = 1.0f)
+
+        btnLater.setOnClickListener { dialog.dismiss() }
+        btnOpen.setOnClickListener {
+            dialog.dismiss()
+            onOpenSettings()
+        }
+
+        val widthPx = computeClampedWidthPx(activity, targetWidthDp = 500, maxFraction = 0.84f)
+        applySurface(activity, root)
+        dialog.setContentView(root)
+        dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dialog.show()
+        TvFocusAnimator.animateDialogEnter(root)
+        btnOpen.post { btnOpen.requestFocus() }
+        return dialog
+    }
+
+    fun showShareAppQrDialog(
+        activity: Activity,
+        accentColor: Int = 0xFFFFFFFF.toInt()
+    ): Dialog {
+        val dialog = createDialog(activity)
+        val root = LayoutInflater.from(activity).inflate(R.layout.dialog_qr_remote, null)
+        val tvTitle: TextView = root.findViewById(R.id.tvQrDialogTitle)
+        val tvHint: TextView = root.findViewById(R.id.tvQrDialogHint)
+        val ivQr: ImageView = root.findViewById(R.id.ivQrCode)
+        val tvUrl: TextView = root.findViewById(R.id.tvQrUrl)
+        val tvLocalHost: TextView = root.findViewById(R.id.tvQrLocalHost)
+        val tvPin: TextView = root.findViewById(R.id.tvQrPin)
+        val btnToggle: TextView = root.findViewById(R.id.btnQrToggle)
+        val btnClose: TextView = root.findViewById(R.id.btnQrClose)
+
+        tvTitle.text = activity.getString(R.string.share_qr_title)
+        tvHint.text = activity.getString(R.string.share_qr_subtitle)
+        tvLocalHost.visibility = View.GONE
+        tvPin.visibility = View.GONE
+        btnToggle.visibility = View.GONE
+
+        val shareUrl = "https://gmepar.github.io/CurlyPlay/dl.html"
+        val bmp = QrCodeGenerator.generate(shareUrl, 280)
+        if (bmp != null) {
+            ivQr.setImageBitmap(bmp)
+            ivQr.visibility = View.VISIBLE
+        } else {
+            ivQr.visibility = View.GONE
+        }
+        tvUrl.text = "gmepar.github.io/CurlyPlay/dl.html"
+        tvUrl.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
+
+        btnClose.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
+        TvFocusAnimator.attach(btnClose, scale = 1.0f)
+        btnClose.setOnClickListener { dialog.dismiss() }
+
+        val widthPx = computeClampedWidthPx(activity, targetWidthDp = 480, maxFraction = 0.84f)
+        applySurface(activity, root)
+        dialog.setContentView(root)
+        dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dialog.show()
+        TvFocusAnimator.animateDialogEnter(root)
+        btnClose.post { btnClose.requestFocus() }
         return dialog
     }
 

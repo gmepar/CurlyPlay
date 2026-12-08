@@ -24,7 +24,282 @@ from typing import Any
 
 
 DEFAULT_APK_URL = "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk"
+SHORT_DOWNLOAD_URL = "https://gmepar.github.io/CurlyPlay/dl.html"
+SHORT_DOWNLOAD_DISPLAY = "gmepar.github.io/CurlyPlay/dl.html"
+# Optional AFTVnews Downloader 6-digit short code (populate once registered on aftvnews.com/downloader)
+DOWNLOADER_CODE = ""
 LIVE_HEALTH_RAW_URL = "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/health-status.json"
+
+
+# ---------------------------------------------------------------------------
+# Pure-Python ISO/IEC 18004 QR Code (Version 4-M, Byte Mode, up to 62 bytes)
+# Generates crisp offline inline SVG with zero third-party dependencies.
+# ---------------------------------------------------------------------------
+def _gf_mul(a: int, b: int) -> int:
+    res = 0
+    for _ in range(8):
+        if b & 1:
+            res ^= a
+        hi = a & 0x80
+        a = (a << 1) & 0xFF
+        if hi:
+            a ^= 0x1D
+        b >>= 1
+    return res
+
+
+def _rs_generator(degree: int) -> list[int]:
+    poly = [1]
+    alpha = 1
+    for _ in range(degree):
+        nxt = [0] * (len(poly) + 1)
+        for j, coef in enumerate(poly):
+            nxt[j] ^= coef
+            nxt[j + 1] ^= _gf_mul(coef, alpha)
+        poly = nxt
+        alpha = _gf_mul(alpha, 2)
+    return poly
+
+
+def _rs_encode(data: list[int], ec_count: int) -> list[int]:
+    gen = _rs_generator(ec_count)
+    reg = [0] * ec_count
+    for byte in data:
+        factor = byte ^ reg[0]
+        reg = reg[1:] + [0]
+        if factor:
+            for i in range(ec_count):
+                reg[i] ^= _gf_mul(gen[i + 1], factor)
+    return reg
+
+
+def _qr_v4m_matrix(payload: str) -> list[list[bool]]:
+    raw = payload.encode("utf-8")
+    if len(raw) > 62:
+        raise ValueError(f"QR V4-M payload too long ({len(raw)} > 62 bytes)")
+
+    # Byte mode (0100) + 8-bit length + payload + terminator + pad bytes to 64 codewords
+    bits: list[int] = [0, 1, 0, 0]
+    for sh in range(7, -1, -1):
+        bits.append((len(raw) >> sh) & 1)
+    for b in raw:
+        for sh in range(7, -1, -1):
+            bits.append((b >> sh) & 1)
+    bits.extend([0] * min(4, 64 * 8 - len(bits)))
+    while len(bits) % 8 != 0:
+        bits.append(0)
+
+    data_cw: list[int] = []
+    for i in range(0, len(bits), 8):
+        val = 0
+        for j in range(8):
+            val = (val << 1) | bits[i + j]
+        data_cw.append(val)
+    pad_seq = (0xEC, 0x11)
+    pad_idx = 0
+    while len(data_cw) < 64:
+        data_cw.append(pad_seq[pad_idx & 1])
+        pad_idx += 1
+
+    # Version 4-M: 2 blocks of 32 data codewords + 18 EC codewords each
+    b1_data, b2_data = data_cw[:32], data_cw[32:]
+    b1_ec, b2_ec = _rs_encode(b1_data, 18), _rs_encode(b2_data, 18)
+    interleaved: list[int] = []
+    for i in range(32):
+        interleaved.append(b1_data[i])
+        interleaved.append(b2_data[i])
+    for i in range(18):
+        interleaved.append(b1_ec[i])
+        interleaved.append(b2_ec[i])
+
+    stream: list[int] = []
+    for cw in interleaved:
+        for sh in range(7, -1, -1):
+            stream.append((cw >> sh) & 1)
+    stream.extend([0] * 7)  # Version 4 has 7 remainder bits
+
+    size = 33
+    grid: list[list[bool]] = [[False] * size for _ in range(size)]
+    func: list[list[bool]] = [[False] * size for _ in range(size)]
+
+    def set_fn(r: int, c: int, dark: bool) -> None:
+        if 0 <= r < size and 0 <= c < size:
+            grid[r][c] = dark
+            func[r][c] = True
+
+    # Finder patterns + separators
+    for fr, fc in ((0, 0), (0, size - 7), (size - 7, 0)):
+        for dr in range(-1, 8):
+            for dc in range(-1, 8):
+                r, c = fr + dr, fc + dc
+                if 0 <= r < size and 0 <= c < size:
+                    in_outer = 0 <= dr <= 6 and 0 <= dc <= 6
+                    on_border = dr in (0, 6) or dc in (0, 6)
+                    in_core = 2 <= dr <= 4 and 2 <= dc <= 4
+                    set_fn(r, c, in_outer and (on_border or in_core))
+
+    # Alignment pattern at (26, 26)
+    for dr in range(-2, 3):
+        for dc in range(-2, 3):
+            dark = max(abs(dr), abs(dc)) != 1
+            set_fn(26 + dr, 26 + dc, dark)
+
+    # Timing patterns
+    for i in range(8, size - 8):
+        set_fn(6, i, i % 2 == 0)
+        set_fn(i, 6, i % 2 == 0)
+
+    # Dark module + reserve format info strips
+    set_fn(4 * 4 + 9, 8, True)
+    for i in range(9):
+        if not func[8][i]:
+            set_fn(8, i, False)
+        if not func[i][8]:
+            set_fn(i, 8, False)
+    for i in range(size - 8, size):
+        if not func[8][i]:
+            set_fn(8, i, False)
+    for i in range(size - 7, size):
+        if not func[i][8]:
+            set_fn(i, 8, False)
+
+    # Place data bits in upward/downward 2-column zig-zag
+    bit_idx = 0
+    upward = True
+    col = size - 1
+    while col > 0:
+        if col == 6:
+            col -= 1
+        rows = range(size - 1, -1, -1) if upward else range(size)
+        for row in rows:
+            for dc in (0, -1):
+                c = col + dc
+                if not func[row][c]:
+                    grid[row][c] = bool(stream[bit_idx]) if bit_idx < len(stream) else False
+                    bit_idx += 1
+        upward = not upward
+        col -= 2
+
+    def mask_cond(m: int, r: int, c: int) -> bool:
+        if m == 0:
+            return (r + c) % 2 == 0
+        if m == 1:
+            return r % 2 == 0
+        if m == 2:
+            return c % 3 == 0
+        if m == 3:
+            return (r + c) % 3 == 0
+        if m == 4:
+            return ((r // 2) + (c // 3)) % 2 == 0
+        if m == 5:
+            return ((r * c) % 2) + ((r * c) % 3) == 0
+        if m == 6:
+            return (((r * c) % 2) + ((r * c) % 3)) % 2 == 0
+        return (((r + c) % 2) + ((r * c) % 3)) % 2 == 0
+
+    def format_bits(mask_id: int) -> int:
+        # EC Level M = 00
+        data5 = (0b00 << 3) | mask_id
+        rem = data5 << 10
+        for sh in range(14, 9, -1):
+            if rem & (1 << sh):
+                rem ^= 0x537 << (sh - 10)
+        return ((data5 << 10) | rem) ^ 0x5412
+
+    def apply_format(mat: list[list[bool]], mask_id: int) -> None:
+        fmt = format_bits(mask_id)
+        bits15 = [(fmt >> sh) & 1 for sh in range(14, -1, -1)]
+        # Top-left strip (bits 0..14)
+        coords_a = [
+            (8, 0), (8, 1), (8, 2), (8, 3), (8, 4), (8, 5), (8, 7), (8, 8),
+            (7, 8), (5, 8), (4, 8), (3, 8), (2, 8), (1, 8), (0, 8),
+        ]
+        coords_b = [
+            (size - 1, 8), (size - 2, 8), (size - 3, 8), (size - 4, 8),
+            (size - 5, 8), (size - 6, 8), (size - 7, 8),
+            (8, size - 8), (8, size - 7), (8, size - 6), (8, size - 5),
+            (8, size - 4), (8, size - 3), (8, size - 2), (8, size - 1),
+        ]
+        for idx, (r, c) in enumerate(coords_a):
+            mat[r][c] = bool(bits15[idx])
+        for idx, (r, c) in enumerate(coords_b):
+            mat[r][c] = bool(bits15[idx])
+
+    def penalty(mat: list[list[bool]]) -> int:
+        score = 0
+        for r in range(size):
+            run = 1
+            for c in range(1, size):
+                if mat[r][c] == mat[r][c - 1]:
+                    run += 1
+                    if run == 5:
+                        score += 3
+                    elif run > 5:
+                        score += 1
+                else:
+                    run = 1
+        for c in range(size):
+            run = 1
+            for r in range(1, size):
+                if mat[r][c] == mat[r - 1][c]:
+                    run += 1
+                    if run == 5:
+                        score += 3
+                    elif run > 5:
+                        score += 1
+                else:
+                    run = 1
+        for r in range(size - 1):
+            for c in range(size - 1):
+                v = mat[r][c]
+                if mat[r][c + 1] == v and mat[r + 1][c] == v and mat[r + 1][c + 1] == v:
+                    score += 3
+        dark_cnt = sum(1 for r in range(size) for c in range(size) if mat[r][c])
+        k = abs(dark_cnt * 100 - (size * size) * 50) // (size * size * 5)
+        score += k * 10
+        return score
+
+    best_mat: list[list[bool]] | None = None
+    best_score = 10**9
+    for m in range(8):
+        cand = [
+            [grid[r][c] ^ (not func[r][c] and mask_cond(m, r, c)) for c in range(size)]
+            for r in range(size)
+        ]
+        apply_format(cand, m)
+        sc = penalty(cand)
+        if sc < best_score:
+            best_score = sc
+            best_mat = cand
+    assert best_mat is not None
+    return best_mat
+
+
+def render_qr_svg(payload: str, size_px: int = 164) -> str:
+    mat = _qr_v4m_matrix(payload)
+    n = len(mat)
+    quiet = 3
+    vb = n + quiet * 2
+    segs: list[str] = []
+    for r in range(n):
+        c = 0
+        while c < n:
+            if mat[r][c]:
+                start = c
+                while c < n and mat[r][c]:
+                    c += 1
+                segs.append(f"M{start + quiet},{r + quiet}h{c - start}v1h-{c - start}z")
+            else:
+                c += 1
+    path_d = "".join(segs)
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {vb} {vb}" '
+        f'width="{size_px}" height="{size_px}" role="img" '
+        f'aria-label="QR კოდი CurlyPlay APK ჩამოტვირთვისთვის">'
+        f'<rect width="{vb}" height="{vb}" fill="#ffffff" rx="2"/>'
+        f'<path fill="#0b0d14" d="{path_d}"/>'
+        f"</svg>"
+    )
 
 
 def load_json_optional(path: Path) -> dict[str, Any] | None:
@@ -199,6 +474,12 @@ def render_html(snapshot: dict[str, Any]) -> str:
     notes = snapshot["notes"]
     summary = snapshot["summary"]
     generated_utc = snapshot["generatedUtc"]
+    qr_svg = render_qr_svg(SHORT_DOWNLOAD_URL, size_px=152)
+    downloader_badge_html = (
+        f'<div class="dl-code-pill">Downloader კოდი: <strong>{DOWNLOADER_CODE}</strong></div>'
+        if DOWNLOADER_CODE.strip()
+        else ""
+    )
 
     return f"""<!DOCTYPE html>
 <html lang="ka">
@@ -230,6 +511,24 @@ body{{background:radial-gradient(circle at 18% 0%,#1d2133 0%,#101218 52%);color:
 .cta-btn.secondary{{background:var(--surface2);color:#fff}}
 .cta-btn.secondary:hover{{border-color:rgba(255,255,255,.38);background:#262b3d}}
 .cta-btn:active{{transform:scale(.97)}}
+.install-hub{{background:linear-gradient(155deg,rgba(24,28,42,.95),rgba(17,20,30,.97));border:1px solid var(--border);border-radius:24px;padding:24px 24px 22px;margin-bottom:18px;box-shadow:0 16px 42px rgba(0,0,0,.28)}}
+.install-top{{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:22px;padding-bottom:20px;border-bottom:1px solid var(--border)}}
+.install-copy{{flex:1;min-width:260px}}
+.install-eyebrow{{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;color:var(--green);margin-bottom:8px}}
+.install-title{{font-size:21px;font-weight:800;color:#fff;margin-bottom:6px}}
+.install-sub{{font-size:13px;color:var(--sub);max-width:560px;margin-bottom:16px}}
+.install-actions{{display:flex;flex-wrap:wrap;align-items:center;gap:10px}}
+.dl-short-pill{{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:12px;background:#0e111a;border:1px solid var(--border-hi);font-family:monospace;font-size:13px;color:#e6ecff}}
+.dl-code-pill{{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:6px 12px;border-radius:999px;background:var(--amber-bg);border:1px solid rgba(251,191,36,.35);color:var(--amber);font-size:12px}}
+.qr-box{{display:flex;flex-direction:column;align-items:center;gap:8px;background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:18px;padding:12px 14px;flex-shrink:0}}
+.qr-frame{{background:#fff;border-radius:12px;padding:6px;line-height:0;box-shadow:0 8px 24px rgba(0,0,0,.32)}}
+.qr-cap{{font-size:11px;font-weight:700;color:var(--sub);text-align:center}}
+.install-methods{{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}}
+.method-card{{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:16px;padding:15px 16px}}
+.method-num{{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;font-size:11px;font-weight:800;margin-right:8px}}
+.method-hdr{{display:flex;align-items:center;font-size:13.5px;font-weight:700;color:#fff;margin-bottom:7px}}
+.method-txt{{font-size:12.5px;color:var(--sub);line-height:1.5}}
+.method-code{{display:block;margin-top:8px;padding:7px 10px;border-radius:10px;background:#0c0f17;border:1px solid var(--border);font-family:monospace;font-size:11.5px;color:#dbe4ff;overflow-x:auto;white-space:nowrap}}
 .kpis{{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}}
 .kpi{{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:18px 18px 16px}}
 .kpi-lbl{{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:8px}}
@@ -268,7 +567,7 @@ tr:hover td{{background:rgba(255,255,255,.03)}}
 .footer{{margin-top:24px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;color:var(--muted);font-size:12px;padding:0 4px}}
 .footer a{{color:var(--sub);text-decoration:none}}
 .footer a:hover{{color:#fff}}
-@media(max-width:860px){{.kpis{{grid-template-columns:repeat(2,1fr)}}}}
+@media(max-width:860px){{.kpis{{grid-template-columns:repeat(2,1fr)}}.install-methods{{grid-template-columns:1fr}}}}
 @media(max-width:540px){{body{{padding:14px 10px 44px}}.hero{{padding:20px 16px}}.kpi-val{{font-size:23px}}}}
 </style>
 </head>
@@ -287,11 +586,46 @@ tr:hover td{{background:rgba(255,255,255,.03)}}
       <p class="hero-notes" id="heroNotes">{notes}</p>
     </div>
     <div class="cta-col">
-      <a class="cta-btn primary" id="apkLink" href="{apk_url}">APK ჩამოტვირთვა (v{version_name})</a>
+      <a class="cta-btn primary" id="apkLink" href="{apk_url}">ჩამოტვირთე CurlyPlay APK (v{version_name})</a>
       <a class="cta-btn secondary" href="https://github.com/gmepar/CurlyPlay" target="_blank" rel="noopener noreferrer">GitHub რეპოზიტორია</a>
       <a class="cta-btn secondary" href="https://github.com/gmepar/CurlyPlay/releases" target="_blank" rel="noopener noreferrer">ყველა ვერსია</a>
     </div>
   </header>
+
+  <section class="install-hub" aria-label="სწრაფი დაყენება ტელევიზორზე">
+    <div class="install-top">
+      <div class="install-copy">
+        <div class="install-eyebrow"><span class="dot"></span>1-კლიკიანი დაყენება · Android TV / Google TV / Fire TV</div>
+        <h2 class="install-title">სწრაფი დაყენება ტელევიზორზე</h2>
+        <p class="install-sub">გამოიყენეთ პირდაპირი მოკლე ბმული Downloader აპში ან დაასკანერეთ QR კოდი ტელეფონით. დაყენების შემდეგ ყველა განახლება 1 კლიკით პირდაპირ აპიდან ხდება.</p>
+        <div class="install-actions">
+          <a class="cta-btn primary" href="dl.html">ჩამოტვირთე CurlyPlay APK</a>
+          <span class="dl-short-pill">{SHORT_DOWNLOAD_DISPLAY}</span>
+        </div>
+        {downloader_badge_html}
+      </div>
+      <div class="qr-box">
+        <div class="qr-frame">{qr_svg}</div>
+        <div class="qr-cap">დაასკანერე ტელეფონით · პირდაპირი APK</div>
+      </div>
+    </div>
+    <div class="install-methods">
+      <div class="method-card">
+        <div class="method-hdr"><span class="method-num">1</span>Downloader აპით (ტელევიზორიდან)</div>
+        <p class="method-txt">გახსენით <strong>Downloader by AFTVnews</strong> ტელევიზორზე, შეიყვანეთ მოკლე მისამართი და დააჭირეთ Go — APK ავტომატურად ჩამოიტვირთება:</p>
+        <code class="method-code">{SHORT_DOWNLOAD_DISPLAY}</code>
+      </div>
+      <div class="method-card">
+        <div class="method-hdr"><span class="method-num">2</span>ტელეფონიდან ტელევიზორზე</div>
+        <p class="method-txt">დაასკანერეთ ზედა QR კოდი ტელეფონით APK-ის ჩამოსატვირთად, შემდეგ გადაგზავნეთ ტელევიზორზე აპით <strong>Send Files to TV</strong> ან <strong>LocalSend</strong>.</p>
+      </div>
+      <div class="method-card">
+        <div class="method-hdr"><span class="method-num">3</span>კომპიუტერიდან (ADB)</div>
+        <p class="method-txt">დეველოპერებისთვის და სწრაფი განახლებისთვის USB ან ქსელური ADB-ით:</p>
+        <code class="method-code">adb install -r CurlyPlay-release.apk</code>
+      </div>
+    </div>
+  </section>
 
   <section class="kpis" aria-label="სტატისტიკა">
     <div class="kpi">

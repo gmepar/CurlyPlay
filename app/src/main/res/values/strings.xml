@@ -452,4 +452,25 @@
     <string name="remote_guide_sec_phone">ტელეფონის პულტი</string>
     <string name="remote_guide_phone_desc">გახსენით ტელეფონის ბრაუზერში იგივე Wi-Fi ქსელში:</string>
     <string name="remote_guide_phone_off">ტელეფონის პულტი გამორთულია — ჩართეთ პარამეტრებიდან</string>
+
+    <!-- v4.1.0 Offline Overlay, 1-Click Update Banner, Permission Helper, Share QR & Remote Security -->
+    <string name="offline_title">ინტერნეტთან კავშირი გაწყდა</string>
+    <string name="offline_subtitle_reconnecting">კავშირის აღდგენის მცდელობა...</string>
+    <string name="offline_reconnected">კავშირი აღდგა</string>
+    <string name="offline_retry_btn">ხელახლა ცდა</string>
+    <string name="offline_still_offline">ინტერნეტი ჯერ მიუწვდომელია</string>
+
+    <string name="update_banner_text">ხელმისაწვდომია CurlyPlay v%1$s — დააჭირე განახლებისთვის</string>
+    <string name="update_banner_btn_now">განახლება</string>
+    <string name="update_signature_mismatch">უსაფრთხოების გაფრთხილება: APK ხელმოწერა არ ემთხვევა — განახლება შეჩერებულია</string>
+    <string name="update_perm_title">ერთჯერადი ნებართვა განახლებისთვის</string>
+    <string name="update_perm_message">ჩართე გადამრთველი CurlyPlay-სთვის და დააჭირე უკან (BACK) — განახლება ავტომატურად გაგრძელდება.</string>
+    <string name="update_perm_open_btn">ნებართვის გახსნა</string>
+
+    <string name="settings_share_app_qr">აპის გაზიარება (QR)</string>
+    <string name="share_qr_title">CurlyPlay-ის გაზიარება</string>
+    <string name="share_qr_subtitle">დაასკანერეთ QR კოდი ან გახსენით ბრაუზერში პირდაპირი APK ჩამოტვირთვისთვის:</string>
+
+    <string name="settings_revoke_remotes">ყველა პულტის გათიშვა</string>
+    <string name="msg_remotes_revoked">ყველა პულტის სესია გაითიშა — ახალი PIN: %1$s</string>
 </resources>

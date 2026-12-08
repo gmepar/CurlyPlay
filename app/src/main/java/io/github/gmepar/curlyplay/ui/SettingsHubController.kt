@@ -73,6 +73,7 @@ class SettingsHubController(
 
     private var activeCategoryIndex: Int = 0
     private var lastFocusedOptionIndex: Int = 0
+    private var appliedSurfaceThemeId: Int = -1
     private var categoryAdapter: SettingsCategoryAdapter? = null
     private var optionAdapter: SettingsOptionAdapter? = null
 
@@ -96,6 +97,7 @@ class SettingsHubController(
         tvHealthCrash = null
         rvCategories = null
         rvOptions = null
+        appliedSurfaceThemeId = -1
     }
 
     fun show(initialCategoryIndex: Int = 0) {
@@ -134,7 +136,7 @@ class SettingsHubController(
         rvOptions = rvOpts
         tvFooter.text = footerText
 
-        applySurfaceTheme()
+        applySurfaceTheme(force = true)
 
         val optAdapter = SettingsOptionAdapter(
             accentColor = getAccentColor(),
@@ -255,32 +257,39 @@ class SettingsHubController(
 
     /**
      * Refreshes option pills, toggle states, SurfaceTheme, AccentTheme, and text size
-     * live inside the currently open Settings Hub without dismissing or flickering.
+     * live inside the currently open Settings Hub using targeted payload updates
+     * (ZERO notifyDataSetChanged() calls on option toggles -> zero neighboring row flicker).
      */
     fun refreshLive(restoreOptionFocus: Boolean = true) {
         val dialog = activeDialog
         if (dialog == null || !dialog.isShowing) return
         val accent = getAccentColor()
         val large = isLargeText()
-        applySurfaceTheme()
+        applySurfaceTheme(force = false)
         categoryAdapter?.updateTheme(accent, large, activeCategoryIndex)
         optionAdapter?.updateTheme(accent, large)
-        reloadOptionsForActiveCategory()
+        reloadOptionsForActiveCategory(inPlaceUpdate = true)
         if (restoreOptionFocus) {
-            val count = optionAdapter?.itemCount ?: 0
-            if (count > 0) {
-                focusOptionRow(lastFocusedOptionIndex.coerceIn(0, count - 1))
+            val rv = rvOptions
+            val alreadyFocused = rv != null && isDescendantOf(dialog.currentFocus, rv)
+            if (!alreadyFocused) {
+                val count = optionAdapter?.itemCount ?: 0
+                if (count > 0) {
+                    focusOptionRow(lastFocusedOptionIndex.coerceIn(0, count - 1))
+                }
             }
         }
     }
 
-    private fun applySurfaceTheme() {
+    private fun applySurfaceTheme(force: Boolean = false) {
         val themeId = getSurfaceThemeId()
+        if (!force && appliedSurfaceThemeId == themeId) return
+        appliedSurfaceThemeId = themeId
         rootView?.background = SurfaceTheme.createDialogDrawable(activity, themeId, cornerRadiusDp = 22f)
         leftRailView?.setBackgroundColor(SurfaceTheme.specFor(themeId).sidebar)
     }
 
-    private fun reloadOptionsForActiveCategory() {
+    private fun reloadOptionsForActiveCategory(inPlaceUpdate: Boolean = false) {
         val cat = categories.getOrNull(activeCategoryIndex) ?: return
         tvActiveCategory?.text = cat.title
         categoryAdapter?.setSelectedIndex(activeCategoryIndex)
@@ -299,7 +308,11 @@ class SettingsHubController(
             healthCardView?.visibility = View.GONE
         }
         val options = buildOptionsForCategory(cat.id)
-        optionAdapter?.submitList(options)
+        if (inPlaceUpdate) {
+            optionAdapter?.updateOptionsInPlace(options)
+        } else {
+            optionAdapter?.submitList(options)
+        }
     }
 
     private fun focusCategoryRow(index: Int) {
@@ -347,6 +360,14 @@ class SettingsHubController(
 
         private var attachedRv: RecyclerView? = null
 
+        init {
+            setHasStableIds(true)
+        }
+
+        override fun getItemId(position: Int): Long {
+            return if (position in items.indices) items[position].id.toLong() else RecyclerView.NO_ID
+        }
+
         override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
             super.onAttachedToRecyclerView(recyclerView)
             attachedRv = recyclerView
@@ -371,16 +392,23 @@ class SettingsHubController(
             val old = selectedIndex
             selectedIndex = newIndex
             safeNotify {
-                if (old in items.indices) notifyItemChanged(old)
-                if (newIndex in items.indices) notifyItemChanged(newIndex)
+                if (old in items.indices) notifyItemChanged(old, PAYLOAD_SELECTION_ONLY)
+                if (newIndex in items.indices) notifyItemChanged(newIndex, PAYLOAD_SELECTION_ONLY)
             }
         }
 
         fun updateTheme(accent: Int, large: Boolean, activeIdx: Int) {
+            val themeChanged = accentColor != accent || largeText != large
+            if (!themeChanged) {
+                setSelectedIndex(activeIdx)
+                return
+            }
             accentColor = accent
             largeText = large
             selectedIndex = activeIdx
-            safeNotify { notifyDataSetChanged() }
+            safeNotify {
+                if (items.isNotEmpty()) notifyItemRangeChanged(0, items.size)
+            }
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -391,6 +419,15 @@ class SettingsHubController(
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
             if (position !in items.indices) return
             holder.bind(items[position], position == selectedIndex)
+        }
+
+        override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: MutableList<Any>) {
+            if (position !in items.indices) return
+            if (payloads.contains(PAYLOAD_SELECTION_ONLY)) {
+                holder.bindSelectionOnly(position == selectedIndex)
+            } else {
+                holder.bind(items[position], position == selectedIndex)
+            }
         }
 
         override fun onViewRecycled(holder: ViewHolder) {
@@ -433,6 +470,11 @@ class SettingsHubController(
                 applyColors(isSelected, itemView.hasFocus())
             }
 
+            fun bindSelectionOnly(isSelected: Boolean) {
+                itemView.isSelected = isSelected
+                applyColors(isSelected, itemView.hasFocus())
+            }
+
             private fun applyColors(isSelected: Boolean, hasFocus: Boolean) {
                 val ctx = itemView.context
                 val color = when {
@@ -457,6 +499,16 @@ class SettingsHubController(
         private var attachedRv: RecyclerView? = null
         private var items: List<SettingsOption> = emptyList()
 
+        init {
+            setHasStableIds(true)
+        }
+
+        override fun getItemId(position: Int): Long {
+            if (position !in items.indices) return RecyclerView.NO_ID
+            val titleHash = items[position].title.hashCode().toLong() and 0xFFFFFFFFL
+            return (titleHash shl 8) or (position.toLong() and 0xFFL)
+        }
+
         override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
             super.onAttachedToRecyclerView(recyclerView)
             attachedRv = recyclerView
@@ -477,14 +529,63 @@ class SettingsHubController(
         }
 
         fun submitList(newItems: List<SettingsOption>) {
-            items = newItems.toList()
-            safeNotify { notifyDataSetChanged() }
+            val oldSize = items.size
+            val next = newItems.toList()
+            items = next
+            safeNotify {
+                val minSize = minOf(oldSize, next.size)
+                if (minSize > 0) notifyItemRangeChanged(0, minSize)
+                if (next.size > oldSize) {
+                    notifyItemRangeInserted(oldSize, next.size - oldSize)
+                } else if (oldSize > next.size) {
+                    notifyItemRangeRemoved(next.size, oldSize - next.size)
+                }
+            }
+        }
+
+        /**
+         * Diffs the current option list in-place and notifies ONLY changed rows via
+         * PAYLOAD_VALUE_UPDATE so untouched neighboring rows never re-bind or flicker.
+         */
+        fun updateOptionsInPlace(newItems: List<SettingsOption>) {
+            val oldItems = items
+            val next = newItems.toList()
+            val sameStructure = oldItems.size == next.size &&
+                oldItems.indices.all { i ->
+                    oldItems[i].title == next[i].title && oldItems[i].iconRes == next[i].iconRes
+                }
+            if (!sameStructure) {
+                submitList(next)
+                return
+            }
+            val changedIndices = ArrayList<Int>(4)
+            for (i in next.indices) {
+                val a = oldItems[i]
+                val b = next[i]
+                if (a.value != b.value ||
+                    a.toggleState != b.toggleState ||
+                    a.swatchColor != b.swatchColor
+                ) {
+                    changedIndices.add(i)
+                }
+            }
+            items = next
+            if (changedIndices.isNotEmpty()) {
+                safeNotify {
+                    for (idx in changedIndices) {
+                        notifyItemChanged(idx, PAYLOAD_VALUE_UPDATE)
+                    }
+                }
+            }
         }
 
         fun updateTheme(accent: Int, large: Boolean) {
+            if (accentColor == accent && largeText == large) return
             accentColor = accent
             largeText = large
-            safeNotify { notifyDataSetChanged() }
+            safeNotify {
+                if (items.isNotEmpty()) notifyItemRangeChanged(0, items.size)
+            }
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -495,6 +596,15 @@ class SettingsHubController(
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
             if (position !in items.indices) return
             holder.bind(items[position])
+        }
+
+        override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: MutableList<Any>) {
+            if (position !in items.indices) return
+            if (payloads.contains(PAYLOAD_VALUE_UPDATE)) {
+                holder.bindValueOnly(items[position])
+            } else {
+                holder.bind(items[position])
+            }
         }
 
         override fun onViewRecycled(holder: ViewHolder) {
@@ -546,6 +656,11 @@ class SettingsHubController(
                 tvTitle.textSize = if (largeText) 16.5f else 15f
                 tvTitle.setTypeface(null, if (itemView.hasFocus()) Typeface.BOLD else Typeface.NORMAL)
 
+                bindValueOnly(opt)
+            }
+
+            fun bindValueOnly(opt: SettingsOption) {
+                val ctx = itemView.context
                 if (opt.swatchColor != null) {
                     vSwatch.visibility = View.VISIBLE
                     vSwatch.background = AccentTheme.createColorDotDrawable(ctx, opt.swatchColor)
@@ -584,6 +699,9 @@ class SettingsHubController(
     }
 
     companion object {
+        const val PAYLOAD_VALUE_UPDATE = "value_only"
+        private const val PAYLOAD_SELECTION_ONLY = "selection_only"
+
         const val CAT_DISPLAY = 0
         const val CAT_AUDIO = 1
         const val CAT_PLAYER = 2

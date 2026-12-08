@@ -6,6 +6,8 @@ import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -21,6 +23,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
@@ -33,7 +36,8 @@ class UpdateManager(private val context: Context) {
         NETWORK_ERROR,
         INVALID_URL,
         INVALID_APK,
-        CHECKSUM_MISMATCH
+        CHECKSUM_MISMATCH,
+        SIGNATURE_MISMATCH
     }
 
     data class DownloadResult(
@@ -86,7 +90,7 @@ class UpdateManager(private val context: Context) {
             val sha256 = json.optString("sha256", "").trim().lowercase(Locale.ROOT)
             val notes = json.optString("notes", "").trim()
 
-            val validUrl = apkUrl.startsWith(ALLOWED_PREFIX)
+            val validUrl = isAllowedUpdateUrl(apkUrl) && apkUrl.startsWith(ALLOWED_PREFIX)
             val validSha = sha256.length == 64 && sha256.all { it in '0'..'9' || it in 'a'..'f' }
 
             if (versionCode > BuildConfig.VERSION_CODE && validUrl && validSha) {
@@ -112,7 +116,7 @@ class UpdateManager(private val context: Context) {
         expectedSha256: String,
         onProgress: (Int) -> Unit
     ): DownloadResult {
-        if (!apkUrl.startsWith(ALLOWED_PREFIX)) {
+        if (!isAllowedUpdateUrl(apkUrl) || !apkUrl.startsWith(ALLOWED_PREFIX)) {
             return DownloadResult(DownloadStatus.INVALID_URL)
         }
         val expectedBytes = hexToBytes(expectedSha256) ?: return DownloadResult(DownloadStatus.CHECKSUM_MISMATCH)
@@ -124,7 +128,7 @@ class UpdateManager(private val context: Context) {
             val targetFile = File(updatesDir, EXPORT_APK_FILENAME)
             if (targetFile.exists()) targetFile.delete()
 
-            val conn = openHttpsWithRedirects(apkUrl) ?: return DownloadResult(DownloadStatus.NETWORK_ERROR)
+            val conn = openHttpsWithRedirects(apkUrl) ?: return DownloadResult(DownloadStatus.INVALID_URL)
             connection = conn
 
             if (conn.responseCode !in 200..299) {
@@ -176,6 +180,11 @@ class UpdateManager(private val context: Context) {
                 return DownloadResult(DownloadStatus.CHECKSUM_MISMATCH)
             }
 
+            if (!verifyApkSignatureMatchesInstalled(targetFile)) {
+                targetFile.delete()
+                return DownloadResult(DownloadStatus.SIGNATURE_MISMATCH)
+            }
+
             onProgress(100)
             DownloadResult(DownloadStatus.SUCCESS, targetFile)
         } catch (_: Exception) {
@@ -188,8 +197,9 @@ class UpdateManager(private val context: Context) {
     private fun openHttpsWithRedirects(startUrl: String): HttpsURLConnection? {
         var currentUrl = startUrl
         for (hop in 0 until 5) {
-            if (!currentUrl.startsWith("https://", ignoreCase = true)) return null
-            val conn = URL(currentUrl).openConnection() as? HttpsURLConnection ?: return null
+            if (!isAllowedUpdateUrl(currentUrl)) return null
+            val parsed = URL(currentUrl)
+            val conn = parsed.openConnection() as? HttpsURLConnection ?: return null
             conn.requestMethod = "GET"
             conn.connectTimeout = CONNECT_TIMEOUT_MS
             conn.readTimeout = DOWNLOAD_READ_TIMEOUT_MS
@@ -199,17 +209,128 @@ class UpdateManager(private val context: Context) {
 
             val code = conn.responseCode
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
-                val location = conn.getHeaderField("Location")
+                val location = conn.getHeaderField("Location")?.trim()
                 conn.disconnect()
-                if (location.isNullOrBlank() || !location.startsWith("https://", ignoreCase = true)) {
+                if (location.isNullOrBlank()) return null
+                val resolved = try {
+                    URL(parsed, location).toString()
+                } catch (_: Exception) {
                     return null
                 }
-                currentUrl = location
+                if (!isAllowedUpdateUrl(resolved)) {
+                    return null
+                }
+                currentUrl = resolved
             } else {
                 return conn
             }
         }
         return null
+    }
+
+    /**
+     * Verifies that the downloaded APK has the same applicationId and shares a matching
+     * SHA-256 signing certificate fingerprint with the currently installed CurlyPlay package.
+     */
+    private fun verifyApkSignatureMatchesInstalled(apkFile: File): Boolean {
+        return try {
+            val pm = context.packageManager
+            val installedCerts = extractInstalledCertDigests(pm, context.packageName)
+            if (installedCerts.isEmpty()) return false
+
+            val archiveCerts = extractArchiveCertDigests(pm, apkFile.absolutePath, context.packageName)
+            if (archiveCerts.isEmpty()) return false
+
+            for (candidate in archiveCerts) {
+                for (trusted in installedCerts) {
+                    if (MessageDigest.isEqual(candidate, trusted)) {
+                        return true
+                    }
+                }
+            }
+            false
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun extractInstalledCertDigests(pm: PackageManager, pkgName: String): List<ByteArray> {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = pm.getPackageInfo(pkgName, PackageManager.GET_SIGNING_CERTIFICATES)
+                val signInfo = info.signingInfo ?: return emptyList()
+                val sigs = if (signInfo.hasMultipleSigners()) {
+                    signInfo.apkContentsSigners
+                } else {
+                    signInfo.signingCertificateHistory
+                }
+                hashSignatures(sigs)
+            } else {
+                @Suppress("DEPRECATION")
+                val info = pm.getPackageInfo(pkgName, PackageManager.GET_SIGNATURES)
+                @Suppress("DEPRECATION")
+                hashSignatures(info.signatures)
+            }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    private fun extractArchiveCertDigests(
+        pm: PackageManager,
+        apkPath: String,
+        expectedPackageName: String
+    ): List<ByteArray> {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNING_CERTIFICATES)
+                    ?: return emptyList()
+                if (info.packageName != expectedPackageName) return emptyList()
+                val signInfo = info.signingInfo ?: return emptyList()
+                val sigs = if (signInfo.hasMultipleSigners()) {
+                    signInfo.apkContentsSigners
+                } else {
+                    signInfo.signingCertificateHistory
+                }
+                hashSignatures(sigs)
+            } else {
+                @Suppress("DEPRECATION")
+                val info = pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNATURES)
+                    ?: return emptyList()
+                if (info.packageName != expectedPackageName) return emptyList()
+                @Suppress("DEPRECATION")
+                hashSignatures(info.signatures)
+            }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    private fun hashSignatures(signatures: Array<Signature>?): List<ByteArray> {
+        if (signatures.isNullOrEmpty()) return emptyList()
+        val md = MessageDigest.getInstance("SHA-256")
+        val out = ArrayList<ByteArray>(signatures.size)
+        for (sig in signatures) {
+            val raw = sig.toByteArray()
+            if (raw.isNotEmpty()) {
+                out.add(md.digest(raw))
+            }
+        }
+        return out
+    }
+
+    /**
+     * Checks whether the system currently permits unknown-app-sources installs for this package.
+     * NEVER used to pre-block installApk() (AOSP Android 9 safeguard); used only post-return
+     * to decide whether to show the 1-button permission helper or auto-resume installer launch.
+     */
+    fun canRequestPackageInstallsSafe(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        return try {
+            context.packageManager.canRequestPackageInstalls()
+        } catch (_: Throwable) {
+            true
+        }
     }
 
     private fun hexToBytes(hex: String): ByteArray? {
@@ -398,7 +519,7 @@ class UpdateManager(private val context: Context) {
     }
 
     companion object {
-        private const val USER_AGENT = "CurlyPlay/3.3.0 (Android TV)"
+        private const val USER_AGENT = "CurlyPlay/4.1.0 (Android TV)"
         private const val ALLOWED_PREFIX = "https://github.com/gmepar/CurlyPlay/"
         const val MANIFEST_URL =
             "https://github.com/gmepar/CurlyPlay/releases/download/latest/update-manifest.json"
@@ -410,5 +531,32 @@ class UpdateManager(private val context: Context) {
         private const val CONNECT_TIMEOUT_MS = 6_000
         private const val READ_TIMEOUT_MS = 8_000
         private const val DOWNLOAD_READ_TIMEOUT_MS = 30_000
+
+        private val ALLOWED_UPDATE_HOSTS = setOf(
+            "github.com",
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com"
+        )
+
+        internal fun isAllowedUpdateUrl(rawUrl: String): Boolean {
+            val trimmed = rawUrl.trim()
+            if (trimmed.isEmpty() || trimmed.length > 2048) return false
+            return try {
+                val uri = URI(trimmed)
+                val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
+                if (scheme != "https") return false
+                if (!uri.userInfo.isNullOrEmpty()) return false
+                if (uri.port != -1 && uri.port != 443) return false
+                val host = uri.host?.lowercase(Locale.ROOT)?.trimEnd('.') ?: return false
+                if (host !in ALLOWED_UPDATE_HOSTS) return false
+                if (host == "github.com") {
+                    val path = uri.rawPath ?: return false
+                    if (!path.startsWith("/gmepar/CurlyPlay/")) return false
+                }
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
     }
 }

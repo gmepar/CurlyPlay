@@ -1,6 +1,6 @@
 {
-  "versionCode": 23,
-  "versionName": "4.0.1",
+  "versionCode": 24,
+  "versionName": "4.1.0",
   "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
-  "notes": "CurlyPlay 4.0.1: +64 შემოწმებული ცოცხალი არხი (სულ 195 არხი — ქართული, ინგლისური და რუსული), 100% ლოგოები და განახლებული EPG"
+  "notes": "CurlyPlay 4.1.0: 1-კლიკიანი განახლება, კინო-სპლეში ჩართვის ხმით, ანიმირებული ოფლაინ ეკრანი, ჩარჩოების/ციმციმის გასწორება და უსაფრთხოება"
 }

@@ -15,8 +15,12 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.upstream.DefaultAllocator
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
@@ -29,6 +33,7 @@ import java.util.Locale
 class PlayerConfigHelper {
 
     private var appliedAudioOverrideChannelUrl: String? = null
+    private val sharedAllocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
     var sessionStereoFallbackActive: Boolean = false
         private set
 
@@ -118,6 +123,7 @@ class PlayerConfigHelper {
             PreferencesManager.BUFFER_ULTRA_FAST -> {
                 val targetBytes = deviceProfile?.targetBufferBytesUltraFast ?: (20 * 1024 * 1024)
                 DefaultLoadControl.Builder()
+                    .setAllocator(sharedAllocator)
                     .setBufferDurationsMs(10_000, 24_000, 1_500, 3_000)
                     .setBackBuffer(3_000 + backExtraMs, false)
                     .setTargetBufferBytes(targetBytes)
@@ -127,6 +133,7 @@ class PlayerConfigHelper {
             PreferencesManager.BUFFER_STABLE -> {
                 val targetBytes = deviceProfile?.targetBufferBytesStable ?: (32 * 1024 * 1024)
                 DefaultLoadControl.Builder()
+                    .setAllocator(sharedAllocator)
                     .setBufferDurationsMs(25_000, 50_000, 4_000, 6_500)
                     .setBackBuffer(5_000 + backExtraMs, false)
                     .setTargetBufferBytes(targetBytes)
@@ -136,11 +143,27 @@ class PlayerConfigHelper {
             else -> {
                 val targetBytes = deviceProfile?.targetBufferBytesBalanced ?: (28 * 1024 * 1024)
                 DefaultLoadControl.Builder()
+                    .setAllocator(sharedAllocator)
                     .setBufferDurationsMs(15_000, 35_000, 2_500, 4_500)
                     .setBackBuffer(4_000 + backExtraMs, false)
                     .setTargetBufferBytes(targetBytes)
                     .setPrioritizeTimeOverSizeThresholds(true)
                     .build()
+            }
+        }
+    }
+
+    /**
+     * Smooth exponential retry backoff (800ms -> 1600ms -> 2800ms -> 2800ms, max 4 retries)
+     * for transient HLS CDN hiccups (HTTP 502/503/504, socket/read timeouts), while failing fast
+     * on permanent 4xx errors so Zero-Touch Failover switches backup streams immediately.
+     */
+    fun buildLoadErrorHandlingPolicy(): LoadErrorHandlingPolicy {
+        return object : DefaultLoadErrorHandlingPolicy(TRANSIENT_MAX_RETRIES) {
+            override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+                val ex = loadErrorInfo.exception
+                val statusCode = (ex as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+                return computeTransientRetryDelayMs(loadErrorInfo.errorCount, statusCode)
             }
         }
     }
@@ -195,10 +218,14 @@ class PlayerConfigHelper {
         preferredLangPreset: Int,
         clearAudioOverride: Boolean = false,
         sessionStallCap720p: Boolean = false,
-        forceStereoFallback: Boolean = sessionStereoFallbackActive
+        forceStereoFallback: Boolean = sessionStereoFallbackActive,
+        isLowRamDevice: Boolean = false
     ) {
         if (selector == null) return
         val builder = selector.buildUponParameters()
+            .setAllowVideoMixedMimeTypeAdaptiveness(true)
+            .setAllowVideoNonSeamlessAdaptiveness(true)
+            .setExceedRendererCapabilitiesIfNecessary(false)
         if (lowInternet || sessionStallCap720p) {
             val effectiveHeight = if (maxHeight in 1..720) maxHeight else 720
             val effectiveWidth = if (effectiveHeight == 720) 1280 else Int.MAX_VALUE
@@ -210,7 +237,12 @@ class PlayerConfigHelper {
             builder.setMaxVideoSize(effectiveWidth, effectiveHeight)
             builder.setMaxVideoBitrate(effectiveBitrate)
         } else {
-            builder.setMaxVideoBitrate(Int.MAX_VALUE)
+            val defaultBitrateCap = if (isLowRamDevice && maxHeight == PreferencesManager.QUALITY_AUTO) {
+                LOW_RAM_MAX_VIDEO_BITRATE_BPS
+            } else {
+                Int.MAX_VALUE
+            }
+            builder.setMaxVideoBitrate(defaultBitrateCap)
             if (maxHeight > 0) {
                 builder.setMaxVideoSize(Int.MAX_VALUE, maxHeight)
             } else {
@@ -471,7 +503,23 @@ class PlayerConfigHelper {
 
     companion object {
         const val LOW_INTERNET_MAX_BITRATE_BPS = 3_000_000
+        const val LOW_RAM_MAX_VIDEO_BITRATE_BPS = 6_500_000
+        const val TRANSIENT_MAX_RETRIES = 4
         const val HTTP_CONNECT_TIMEOUT_MS = 10_000
         const val HTTP_READ_TIMEOUT_MS = 15_000
+
+        internal fun computeTransientRetryDelayMs(errorCount: Int, httpStatusCode: Int?): Long {
+            if (httpStatusCode != null && httpStatusCode in setOf(401, 403, 404, 410, 451)) {
+                return C.TIME_UNSET
+            }
+            if (errorCount <= 0 || errorCount > TRANSIENT_MAX_RETRIES) {
+                return C.TIME_UNSET
+            }
+            return when (errorCount) {
+                1 -> 800L
+                2 -> 1_600L
+                else -> 2_800L
+            }
+        }
     }
 }

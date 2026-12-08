@@ -619,6 +619,12 @@ class PreferencesManager(context: Context) {
         prefs.edit().putBoolean(KEY_MINI_REMOTE_DPAD_ZAP, enabled).apply()
     }
 
+    fun getDismissedUpdateVersionCode(): Int = prefs.getInt(KEY_DISMISSED_UPDATE_VERSION_CODE, 0)
+
+    fun setDismissedUpdateVersionCode(versionCode: Int) {
+        prefs.edit().putInt(KEY_DISMISSED_UPDATE_VERSION_CODE, versionCode.coerceAtLeast(0)).apply()
+    }
+
     fun getStartupChannelUrl(): String? =
         prefs.getString(KEY_STARTUP_CHANNEL_URL, null)?.trim()?.ifEmpty { null }
 
@@ -913,8 +919,32 @@ class PreferencesManager(context: Context) {
         return root
     }
 
-    // Strict Schema + SSRF-Validated Restore (supports v1 & v2 backups)
+    // Strict Size, Schema, Allow-Listed Keys & SSRF-Validated Restore (supports v1 & v2 backups)
+    fun importBackupJsonString(rawJson: String): Boolean {
+        if (!isBackupPayloadSizeValid(rawJson)) return false
+        return try {
+            importBackupJson(JSONObject(rawJson))
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun importBackupJson(root: JSONObject): Boolean {
+        if (!isBackupPayloadSizeValid(root.toString())) return false
+        val topKeys = ArrayList<String>()
+        val topIter = root.keys()
+        while (topIter.hasNext()) {
+            topKeys.add(topIter.next())
+        }
+        val prefKeys = ArrayList<String>()
+        root.optJSONObject("preferences")?.let { p ->
+            val pIter = p.keys()
+            while (pIter.hasNext()) {
+                prefKeys.add(pIter.next())
+            }
+        }
+        if (!areBackupKeysAllowed(topKeys, prefKeys)) return false
+
         val schema = root.optInt("schemaVersion", -1)
         if (schema !in 1..BACKUP_SCHEMA_VERSION) return false
         if (root.optString("app", "") != "CurlyPlay") return false
@@ -1301,6 +1331,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_UI_SOUNDS_ENABLED = "ui_sounds_enabled"
         private const val KEY_SKIP_OFFLINE_ZAPPING = "skip_offline_zapping"
         private const val KEY_MINI_REMOTE_DPAD_ZAP = "mini_remote_dpad_zap"
+        private const val KEY_DISMISSED_UPDATE_VERSION_CODE = "dismissed_update_version_code"
         private const val KEY_STARTUP_CHANNEL_URL = "startup_channel_url"
         private const val KEY_IDLE_SCREENSAVER_MIN = "idle_screensaver_minutes"
         private const val KEY_CUSTOM_M3U_URLS = "custom_m3u_urls"
@@ -1378,6 +1409,84 @@ class PreferencesManager(context: Context) {
         const val ACTION_ASPECT_RATIO = "aspect_ratio"
         const val ACTION_WEB_REMOTE = "web_remote"
         const val ACTION_DISABLED = "disabled"
+
+        const val MAX_BACKUP_JSON_BYTES = 256 * 1024
+
+        internal val ALLOWED_BACKUP_TOP_KEYS = setOf(
+            "schemaVersion",
+            "app",
+            "appVersion",
+            "exportedAt",
+            "favorites",
+            "favoritesOrder",
+            "pinnedUrls",
+            "customOrder",
+            "hiddenChannels",
+            "hiddenCategories",
+            "recentChannels",
+            "customM3uUrls",
+            "customChannels",
+            "channelBoostOverrides",
+            "channelVolumeTrims",
+            "channelAvSyncOffsets",
+            "channelAspectRatioOverrides",
+            "channelAudioTrackOverrides",
+            "vodProgress",
+            "preferences"
+        )
+
+        internal val ALLOWED_BACKUP_PREF_KEYS = setOf(
+            "aspectRatioMode",
+            "maxVideoHeight",
+            "bufferMode",
+            "preferredLanguagePreset",
+            "workingChannelsOnly",
+            "overscanPercent",
+            "osdDurationSec",
+            "ultraMinimalBanner",
+            "surfaceThemeId",
+            "autoStallGuardEnabled",
+            "audioBoostDb",
+            "nightDimmerPercent",
+            "nightAudioEnabled",
+            "warmFilterMode",
+            "lowInternetMode",
+            "subtitleSizeMode",
+            "subtitleColorMode",
+            "subtitleBgMode",
+            "colorKeyRed",
+            "colorKeyGreen",
+            "colorKeyYellow",
+            "colorKeyBlue",
+            "largeTextEnabled",
+            "accentColorId",
+            "statsEnabled",
+            "introEnabled",
+            "launchOnBootEnabled",
+            "startupChimeEnabled",
+            "uiSoundsEnabled",
+            "skipOfflineZapping",
+            "miniRemoteDpadZap",
+            "startupChannelUrl",
+            "idleScreensaverMinutes",
+            "sleepTimerMinutes"
+        )
+
+        internal fun isBackupPayloadSizeValid(rawJson: String): Boolean {
+            val size = rawJson.toByteArray(Charsets.UTF_8).size
+            return size in 2..MAX_BACKUP_JSON_BYTES
+        }
+
+        internal fun areBackupKeysAllowed(
+            topKeys: Collection<String>,
+            prefKeys: Collection<String> = emptyList()
+        ): Boolean {
+            if (topKeys.isEmpty()) return false
+            if (topKeys.size > ALLOWED_BACKUP_TOP_KEYS.size) return false
+            if (prefKeys.size > ALLOWED_BACKUP_PREF_KEYS.size) return false
+            return topKeys.all { it in ALLOWED_BACKUP_TOP_KEYS } &&
+                prefKeys.all { it in ALLOWED_BACKUP_PREF_KEYS }
+        }
 
         val ALL_COLOR_KEY_ACTIONS = listOf(
             ACTION_FAVORITES,

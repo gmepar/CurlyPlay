@@ -13,9 +13,11 @@ import io.github.gmepar.curlyplay.ui.MonogramDrawable
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.lang.ref.WeakReference
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.ArrayDeque
 import java.util.Locale
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -26,6 +28,13 @@ class LogoLoader(
     deviceProfile: DeviceProfile? = null
 ) {
 
+    private data class DeferredLogoRequest(
+        val url: String,
+        val cacheKey: String,
+        val imageViewRef: WeakReference<ImageView>,
+        val fallbackViewRef: WeakReference<View>
+    )
+
     private val appContext = context.applicationContext
     private val maxLogoPx = deviceProfile?.logoDecodeMaxPx ?: MAX_LOGO_PX
     private val maxMemoryBytes = deviceProfile?.logoCacheBytes ?: MAX_MEMORY_BYTES
@@ -33,6 +42,10 @@ class LogoLoader(
         if (!exists()) mkdirs()
     }
     private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile
+    private var videoBuffering: Boolean = false
+    private val deferredLock = Any()
+    private val deferredRequests = ArrayDeque<DeferredLogoRequest>(MAX_DEFERRED_REQUESTS)
 
     // Bounded pool: drops oldest queued off-screen logo requests on rapid TV scrolling
     private val executor = ThreadPoolExecutor(
@@ -48,6 +61,28 @@ class LogoLoader(
 
     private val memoryCache = object : LruCache<String, Bitmap>(maxMemoryBytes) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
+    }
+
+    fun setVideoBuffering(buffering: Boolean) {
+        val wasBuffering = videoBuffering
+        videoBuffering = buffering
+        if (wasBuffering && !buffering && !executor.isShutdown) {
+            val toResume: List<DeferredLogoRequest> = synchronized(deferredLock) {
+                if (deferredRequests.isEmpty()) {
+                    emptyList()
+                } else {
+                    val copy = ArrayList(deferredRequests)
+                    deferredRequests.clear()
+                    copy
+                }
+            }
+            for (req in toResume) {
+                val iv = req.imageViewRef.get() ?: continue
+                val fb = req.fallbackViewRef.get() ?: continue
+                if (iv.tag != req.cacheKey || !iv.isAttachedToWindow) continue
+                submitDiskOrNetworkLoad(req.url, req.cacheKey, iv, fb)
+            }
+        }
     }
 
     fun load(
@@ -100,19 +135,47 @@ class LogoLoader(
         applyFallback(imageView, fallbackView, channelName, accentColor)
         if (!hasSafeRemote || executor.isShutdown) return
 
+        submitDiskOrNetworkLoad(trimmed, cacheKey, imageView, fallbackView)
+    }
+
+    private fun submitDiskOrNetworkLoad(
+        url: String,
+        cacheKey: String,
+        imageView: ImageView,
+        fallbackView: View
+    ) {
+        val ivRef = WeakReference(imageView)
+        val fbRef = WeakReference(fallbackView)
         try {
             executor.execute {
-                val bitmap = loadFromDiskOrNetwork(trimmed)
+                val diskBitmap = loadFromDiskOnly(url)
+                val bitmap = if (diskBitmap != null) {
+                    diskBitmap
+                } else if (videoBuffering) {
+                    // Defer remote HTTP logo fetches while ExoPlayer is buffering so video gets 100% bandwidth
+                    synchronized(deferredLock) {
+                        while (deferredRequests.size >= MAX_DEFERRED_REQUESTS) {
+                            deferredRequests.pollFirst()
+                        }
+                        deferredRequests.addLast(DeferredLogoRequest(url, cacheKey, ivRef, fbRef))
+                    }
+                    null
+                } else {
+                    loadFromNetworkAndCache(url)
+                }
+
                 if (bitmap != null && !bitmap.isRecycled) {
                     memoryCache.put(cacheKey, bitmap)
                     mainHandler.post {
-                        if (imageView.tag == cacheKey &&
-                            imageView.isAttachedToWindow &&
+                        val targetIv = ivRef.get() ?: return@post
+                        val targetFb = fbRef.get() ?: return@post
+                        if (targetIv.tag == cacheKey &&
+                            targetIv.isAttachedToWindow &&
                             !bitmap.isRecycled
                         ) {
-                            imageView.setImageBitmap(bitmap)
-                            imageView.visibility = View.VISIBLE
-                            fallbackView.visibility = View.GONE
+                            targetIv.setImageBitmap(bitmap)
+                            targetIv.visibility = View.VISIBLE
+                            targetFb.visibility = View.GONE
                         }
                     }
                 }
@@ -169,6 +232,9 @@ class LogoLoader(
     }
 
     fun shutdown() {
+        synchronized(deferredLock) {
+            deferredRequests.clear()
+        }
         executor.shutdownNow()
         memoryCache.evictAll()
     }
@@ -212,7 +278,7 @@ class LogoLoader(
         }
     }
 
-    private fun loadFromDiskOrNetwork(url: String): Bitmap? {
+    private fun loadFromDiskOnly(url: String): Bitmap? {
         val diskFile = File(cacheDir, hashUrl(url))
         if (diskFile.exists() && diskFile.length() > 0) {
             decodeSampledFile(diskFile)?.let { return it }
@@ -222,11 +288,15 @@ class LogoLoader(
                 // Ignore stale corrupt cache delete failure
             }
         }
+        return null
+    }
 
+    private fun loadFromNetworkAndCache(url: String): Bitmap? {
         val bytes = fetchRemoteImageBytes(url) ?: return null
         if (!isRasterImageBytes(bytes)) return null
 
         val bitmap = decodeSampledBytes(bytes) ?: return null
+        val diskFile = File(cacheDir, hashUrl(url))
         try {
             if (!cacheDir.exists()) cacheDir.mkdirs()
             FileOutputStream(diskFile).use { fos ->
@@ -385,9 +455,10 @@ class LogoLoader(
 
     companion object {
         private const val ASSET_URL_PREFIX = "asset://"
-        private const val LOGO_USER_AGENT = "CurlyPlay/4.0.1 (Android TV)"
+        private const val LOGO_USER_AGENT = "CurlyPlay/4.1.0 (Android TV)"
         private const val MAX_MEMORY_BYTES = 3 * 1024 * 1024
         private const val MAX_QUEUED_REQUESTS = 24
+        private const val MAX_DEFERRED_REQUESTS = 8
         private const val MAX_DOWNLOAD_BYTES = 512 * 1024
         private const val MAX_REDIRECT_HOPS = 4
         private const val MAX_LOGO_PX = 128

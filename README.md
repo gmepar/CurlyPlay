@@ -6,7 +6,7 @@
 
 **A 60fps native Android TV IPTV & Media Hub engineered for 1 GB RAM AOSP hardware, paired with an installable PWA Phone Remote (mDNS) and self-healing GitHub CI/CD pipeline.**
 
-[![Latest Release](https://img.shields.io/badge/release-v4.0.1-111827?style=for-the-badge&logo=github)](https://github.com/gmepar/CurlyPlay/releases/latest)
+[![Latest Release](https://img.shields.io/badge/release-v4.1.0-111827?style=for-the-badge&logo=github)](https://github.com/gmepar/CurlyPlay/releases/latest)
 [![Release APK Build](https://img.shields.io/github/actions/workflow/status/gmepar/CurlyPlay/build.yml?branch=main&style=for-the-badge&label=signed%20apk&logo=githubactions)](https://github.com/gmepar/CurlyPlay/actions/workflows/build.yml)
 [![CI Validator](https://img.shields.io/github/actions/workflow/status/gmepar/CurlyPlay/ci-validate.yml?branch=main&style=for-the-badge&label=ci%20validate&logo=githubactions)](https://github.com/gmepar/CurlyPlay/actions/workflows/ci-validate.yml)
 [![Live Status Dashboard](https://img.shields.io/badge/status_dashboard-live-10b981?style=for-the-badge&logo=githubpages)](https://gmepar.github.io/CurlyPlay/)
@@ -16,7 +16,7 @@
 [![Media3 ExoPlayer](https://img.shields.io/badge/Media3-1.4.1-2563eb?style=flat-square)](#system-architecture)
 [![MIT License](https://img.shields.io/badge/License-MIT-64748b?style=flat-square)](LICENSE)
 
-[**Download Signed APK (v4.0.1)**](https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk) · [**Live Channel Status Dashboard**](https://gmepar.github.io/CurlyPlay/) · [**Security Model**](SECURITY.md) · [**Changelog**](CHANGELOG.md)
+[**Download Signed APK (v4.1.0)**](https://gmepar.github.io/CurlyPlay/dl.html) · [**Quick TV Install & Status Dashboard**](https://gmepar.github.io/CurlyPlay/) · [**Security Model**](SECURITY.md) · [**Changelog**](CHANGELOG.md)
 
 </div>
 
@@ -24,14 +24,14 @@
 
 ## Engineering Highlights & 1 GB RAM Architecture
 
-CurlyPlay (`io.github.gmepar.curlyplay`) is a universal Android TV, Google TV, Fire TV, and AOSP IPTV & media hub (`API 24–34`), dynamically scaling from resource-constrained **1 GB RAM AOSP Android 9 TVs** up to 4K flagship boxes and touch Android phones/tablets via `DeviceProfile`. Rather than shipping heavy cross-platform or UI frameworks, the entire application is written in **59 modular Kotlin files + native XML Views** (backed by **4 automated JUnit4 unit test suites** in CI) with only **7 runtime dependencies** (no Jetpack Compose, Glide, Coil, Retrofit, or Lottie) and R8 resource shrinking enabled in Release builds.
+CurlyPlay (`io.github.gmepar.curlyplay`) is a universal Android TV, Google TV, Fire TV, and AOSP IPTV & media hub (`API 24–34`), dynamically scaling from resource-constrained **1 GB RAM AOSP Android 9 TVs** up to 4K flagship boxes and touch Android phones/tablets via `DeviceProfile`. Rather than shipping heavy cross-platform or UI frameworks, the entire application is written in **60 modular Kotlin files + native XML Views** (backed by **4 automated JUnit4 unit test suites** in CI) with only **7 runtime dependencies** (no Jetpack Compose, Glide, Coil, Retrofit, or Lottie) and R8 resource shrinking enabled in Release builds.
 
-- **Zero-Stutter IPTV Playback Engine (`player/`)**: Locks HLS `MediaItem.LiveConfiguration` playback speed at `1.0f` (`6s–8s` target offset) to eliminate live-edge buffer starvation; uses 3 time-prioritized `DefaultLoadControl` profiles (`prioritizeTimeOverSizeThresholds = true`), `HlsMediaSource` with `allowChunklessPreparation = false` and `DefaultLoadErrorHandlingPolicy(4)`, resilient HTTP timeouts (`10s` connect / `15s` read, cross-protocol & 302 redirects), and a single reused `ExoPlayer` instance across channel switches.
+- **Zero-Stutter IPTV Playback Engine (`player/`)**: Locks HLS `MediaItem.LiveConfiguration` playback speed at `1.0f` (`6s–8s` target offset) and disables HDMI refresh-rate flicker (`C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF`); uses 3 time-prioritized `DefaultLoadControl` profiles backed by a shared `DefaultAllocator`, smooth mixed-MIME/non-seamless ABR (with a `6.5 Mbps` Low-RAM Auto cap), exponential transient retry backoff (`800ms → 1600ms → 2800ms`, failing fast on permanent 4xx), `HlsMediaSource` (`allowChunklessPreparation = false`), resilient HTTP timeouts (`10s` connect / `15s` read), and automatic `LogoLoader` remote-fetch deferral while `STATE_BUFFERING`.
 - **Zero-Overhead Audio Bypass & Hardware-Safe DSP (`AvSyncAudioProcessor`, `NightAudioController`)**: At default `0 ms` A/V sync offset, `AvSyncAudioProcessor.onConfigure()` returns `AudioFormat.NOT_SET` for pure passthrough with zero per-frame PCM copying; `NightAudioController` (`DynamicsProcessing` on API 28+ with `LoudnessEnhancer` fallback) is never instantiated when OFF.
-- **Anti-Reload, Zero-Touch Failover & OEM Audio Resilience (`FreezeWatchdog`, `AutoStallGuard`, `FailoverManager`, `PlayerConfigHelper`)**: Replaces aggressive black-screen reloads with calm recovery — `TopSlimLoaderView` is debounced by `750 ms` during active playback, `AutoStallGuard` ignores micro-blips (`< 2s`) and applies a session-only 720p cap in-place after 3 sustained stalls within 120 s (zero `player.prepare()`), `FailoverManager` performs 100% automatic Zero-Touch source failover after fatal errors or `10 s` stalls with an in-memory Session Working-URL Cache and per-tune loop prevention, `PlayerConfigHelper` configures `USAGE_MEDIA` `AudioAttributes`, `handleAudioBecomingNoisy`, OEM-safe `AudioTrack` playback params, and automatic stereo downmix fallback on surround decoder/sink failures, and `FreezeWatchdog` detects stuck video decoder frame counters after `10 s` for silent soft recovery.
-- **Zero-Black-Screen Cold Start & 3-Stage Async Pipeline (`Theme.CurlyPlay.Splash`, `UiSoundEngine`)**: Cold launches render a pixel-aligned `#101218` + `112 dp` vector splash theme immediately from frame zero, handing off seamlessly to an animated accent-ring splash held until `onRenderedFirstFrame()` (`4.5 s` ceiling). A pure-Kotlin `< 100 KB` `AudioTrack` (`MODE_STATIC`, `USAGE_ASSISTANCE_SONIFICATION`) synthesizer plays a startup triad chime and debounced D-Pad cues without stealing ExoPlayer audio focus. Heavy background work (EPG XMLTV streaming, Web Remote + mDNS, health-status fetch, update check) is deferred `1.2 s` post-first-frame.
-- **60fps Low-RAM RecyclerView & Bitmap Hygiene (`SafeLinearLayoutManager`, `LogoLoader`, `MonogramDrawable`, `MemoryHygieneManager`)**: Every `RecyclerView` enforces `SafeLinearLayoutManager`, `itemAnimator = null`, `setHasFixedSize(true)`, `setItemViewCacheSize(8)`, strict `clipChildren`/`clipToPadding`, and non-scaling `1.0f` inset focus borders (`clipToOutline = true`) with zero allocations inside `onBindViewHolder()`. `LogoLoader` runs two-pass `BitmapFactory.Options` downsampling capped at `128×128 px` inside a `3 MB` `LruCache` with zero-bitmap accent-tinted `MonogramDrawable` fallbacks and `onTrimMemory()` eviction.
-- **Defense-in-Depth Security (`SecureCredentialStore`, `UpdateManager`, `WebRemoteServer`, `CrashGuard`)**: Xtream passwords are encrypted at rest with Android Keystore `AES/GCM/NoPadding`; in-app APK updates enforce strict GitHub HTTPS + ZIP `PK` magic + constant-time SHA-256 verification (launching the installer directly without dead-ending on stripped AOSP 9 TVs that hide `canRequestPackageInstalls`); XMLTV parsing disables `DOCTYPE`/XXE and enforces strict gzip/uncompressed caps; and the LAN Web Remote enforces PIN/token auth, brute-force rate limiting, `8 s` socket timeouts, an 8-socket thread cap, strict CSP/SSRF guards, and zero `innerHTML`.
+- **Anti-Reload, Zero-Touch Failover & Animated Offline Recovery (`FreezeWatchdog`, `AutoStallGuard`, `FailoverManager`, `NetworkWatchdog`, `SignalPulseView`)**: Replaces aggressive black-screen reloads with calm recovery — `TopSlimLoaderView` is debounced by `750 ms` during active playback, `AutoStallGuard` ignores micro-blips (`< 2s`) and applies a session-only 720p cap in-place after 3 sustained stalls within 120 s, `FailoverManager` performs 100% automatic Zero-Touch source failover with a Session Working-URL Cache, `NetworkWatchdog` debounces transient drops (`1.2 s`) into an animated glass offline overlay (`SignalPulseView`) with 1-click retry and automatic stream resume, and `FreezeWatchdog` recovers frozen decoders after `10 s`.
+- **Cinema-Grade Minimalist Cold Start & Guaranteed Audible Startup Chime (`Theme.CurlyPlay.Splash`, `UiSoundEngine`)**: Cold launches render a pixel-locked `#07090E` + unobstructed `104 dp` vector icon handing off seamlessly to a radial obsidian splash with spaced typography and a `136 dp` gliding light beam held until `onRenderedFirstFrame()` (`4.5 s` ceiling). Synchronous `< 8 ms` stereo 44.1 kHz PCM synthesis plays an audible major-9th cinema startup chord via `AudioAttributes.USAGE_MEDIA` before ExoPlayer claims audio focus.
+- **60fps Zero-Flicker RecyclerView & Bounded Overlays (`SettingsHubController`, `SafeLinearLayoutManager`, `LogoLoader`, `MemoryHygieneManager`)**: Every `RecyclerView` enforces `SafeLinearLayoutManager`, `itemAnimator = null`, `setHasFixedSize(true)`, stable IDs + partial payload updates (zero Settings Hub flicker), and strict `clipToOutline = true` bounded cards across 720p/1080p/4K and overscan modes. `LogoLoader` serves memory, bundled Georgian PNG assets, and disk caches at 0 ms while deferring remote HTTP fetches during video buffering.
+- **Enterprise Defense-in-Depth Security & 1-Click Updates (`SecureCredentialStore`, `UpdateManager`, `WebRemoteServer`, `PreferencesManager`)**: Xtream passwords are encrypted at rest with Android Keystore `AES/GCM/NoPadding`; 1-click in-app updates enforce trusted GitHub HTTPS hosts on every redirect hop, ZIP `PK` magic, constant-time SHA-256, and **APK signing certificate SHA-256 fingerprint match** (with automatic `onResume()` installer continuation after Unknown Sources permission); `network_security_config.xml` locks all GitHub endpoints to HTTPS; `WebRemoteServer` enforces LAN-only peer checks, DNS Rebinding & CSRF `Host`/`Origin` guards (`403`), 256-bit `24 h` sessions (max `10`, instant revoke/PIN rotate), `60 s` PIN lockout (`429`), strict CSP/SSRF guards, and zero `innerHTML`; and Backup/Restore enforces a `256 KB` cap with allow-listed keys.
 
 ---
 
@@ -39,7 +39,7 @@ CurlyPlay (`io.github.gmepar.curlyplay`) is a universal Android TV, Google TV, F
 
 ```mermaid
 flowchart TB
-    subgraph TV["Android TV Client — io.github.gmepar.curlyplay (59 Kotlin Files, XML Views, API 24–34)"]
+    subgraph TV["Android TV Client — io.github.gmepar.curlyplay (60 Kotlin Files, XML Views, API 24–34)"]
         UI["ui/ — 2-Pane Settings Hub, Drawer, EPG Grid, Quick Bar, TouchGestureHelper, Remote Guide, UiSoundEngine"]
         PLAYER["player/ — Media3 ExoPlayer, PlayerConfigHelper, FreezeWatchdog, AutoStallGuard, FailoverManager, AvSync, SubtitleSync"]
         DATA["data/ — PlaylistRepository, EpgManager, SecureCredentialStore (AES-GCM), LogoLoader, UpdateManager (SHA-256), CrashGuard"]
@@ -119,7 +119,8 @@ CurlyPlay/
 │   ├── build_personal_epg.py             # Lightweight personal XMLTV EPG aggregator (epg.xml.gz)
 │   └── generate_status_page.py           # Static GitHub Pages status dashboard generator (docs/index.html)
 ├── docs/
-│   ├── index.html                        # Live GitHub Pages Status & Download Dashboard
+│   ├── index.html                        # Quick TV Install Hub (QR + 3 methods) & Live Status Dashboard
+│   ├── dl.html                           # Zero-click direct APK download redirector
 │   ├── assets/logo.png                   # Brand logo asset for README & GitHub Pages
 │   └── screenshots/                      # TV & Phone Remote screenshot gallery
 ├── .github/
@@ -204,4 +205,4 @@ Pushes to `main` automatically run `.github/workflows/build.yml` to build, sign,
 ## License & Credits
 
 Licensed under the [MIT License](LICENSE).  
-**CurlyPlay** is engineered and maintained by **Giorgi Meparishvili** (`gmepar`).
+**CurlyPlay** is engineered and maintained by **Gigi Meparishvili** (`gmepar`).
