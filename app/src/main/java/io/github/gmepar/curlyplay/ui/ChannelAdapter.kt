@@ -282,7 +282,7 @@ class ChannelAdapter(
                 pbEpg.visibility = View.VISIBLE
             } else {
                 val nowMs = System.currentTimeMillis()
-                val currentProg = epgManager?.getCurrentAndNext(channel.epgId, nowMs)?.first
+                val currentProg = epgManager?.getCurrentAndNext(channel.epgId, nowMs, channel.name)?.first
                 if (currentProg != null) {
                     tvEpg.text = currentProg.title
                     tvEpg.visibility = View.VISIBLE

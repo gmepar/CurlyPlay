@@ -1,6 +1,6 @@
 {
-  "versionCode": 26,
-  "versionName": "4.1.2",
+  "versionCode": 27,
+  "versionName": "4.2.0",
   "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
-  "notes": "CurlyPlay 4.1.2: გასწორდა Android 9 TV-ზე APK ხელმოწერის შემოწმება აპშიდა განახლებისას"
+  "notes": "CurlyPlay 4.2.0: EPG ყოველთვის ავტომატურად ახლდება (ქეში, სარეზერვო სერვერები, 6-საათიანი განახლება) + ახალი არხი: სილქ უნივერსალი"
 }

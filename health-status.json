@@ -1,13 +1,13 @@
 {
   "lastRunUtc": "2026-12-08T19:50:46Z",
   "summary": {
-    "totalChannels": 195,
-    "onlineChannels": 183,
+    "totalChannels": 196,
+    "onlineChannels": 184,
     "offlineChannels": 12,
     "autoHealed": 0,
     "chronicOffline": 1,
     "verifiedReplacementCandidates": 0,
-    "onlinePercent": 93.8
+    "onlinePercent": 93.9
   },
   "channels": {
     "პირველი არხი|ქართული": {
@@ -1764,6 +1764,15 @@
       "consecutiveFailures": 0,
       "detail": "HTTP 200 (HLS Live seq 2918849->2918851)",
       "lastCheckedUtc": "2026-12-08T19:50:46Z"
+    },
+    "სილქ უნივერსალი|ქართული": {
+      "name": "სილქ უნივერსალი",
+      "category": "ქართული",
+      "url": "http://85.117.61.84/silkuniversal/index.m3u8",
+      "online": true,
+      "consecutiveFailures": 0,
+      "detail": "HTTP 200 (HLS Live 7921 kbps seq 3963378->3963386)",
+      "lastCheckedUtc": "2026-12-10T17:54:55Z"
     }
   }
 }

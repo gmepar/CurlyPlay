@@ -86,7 +86,17 @@ object MenuDialogs {
     private var activeInputRef: WeakReference<EditText>? = null
     @Volatile
     private var activeInputSubmitAction: (() -> Unit)? = null
+    @Volatile
+    private var activeEpgRefreshAction: (() -> Unit)? = null
     private val activeDialogs = ArrayList<DialogEntry>()
+
+    fun notifyEpgRefreshed() {
+        try {
+            activeEpgRefreshAction?.invoke()
+        } catch (_: Throwable) {
+            // Safe UI refresh callback
+        }
+    }
 
     fun registerActiveDialog(
         dialog: Dialog,
@@ -557,7 +567,7 @@ object MenuDialogs {
             },
             onChannelArchive = { ch ->
                 val restorePos = focusedPosition
-                val currentProg = epgManager.getCurrentAndNext(ch.epgId).first
+                val currentProg = epgManager.getCurrentAndNext(ch.epgId, channelName = ch.name).first
                 if (currentProg != null) {
                     showProgramDetailDialog(
                         activity = activity,
@@ -709,7 +719,7 @@ object MenuDialogs {
                             val ch = focusedChannel
                             if (ch != null) {
                                 val restorePos = focusedPosition
-                                val currentProg = epgManager.getCurrentAndNext(ch.epgId).first
+                                val currentProg = epgManager.getCurrentAndNext(ch.epgId, channelName = ch.name).first
                                 if (currentProg != null) {
                                     showProgramDetailDialog(
                                         activity = activity,
@@ -794,6 +804,20 @@ object MenuDialogs {
         val overscanPx = (48 * dm.density).toInt()
         val dialogW = minOf((dm.widthPixels * 0.92f).toInt(), dm.widthPixels - overscanPx)
         val dialogH = minOf((dm.heightPixels * 0.88f).toInt(), dm.heightPixels - overscanPx)
+
+        val refreshGridAction: () -> Unit = {
+            if (dialog.isShowing) {
+                val nowRefresh = System.currentTimeMillis()
+                tvClock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nowRefresh))
+                if (adapter.itemCount > 0) {
+                    adapter.notifyItemRangeChanged(0, adapter.itemCount)
+                }
+            }
+        }
+        activeEpgRefreshAction = refreshGridAction
+        dialog.setOnDismissListener {
+            if (activeEpgRefreshAction === refreshGridAction) activeEpgRefreshAction = null
+        }
 
         applySurface(activity, root)
         dialog.setContentView(root)
@@ -958,7 +982,8 @@ object MenuDialogs {
             epgId = channel.epgId,
             todayLabel = activity.getString(R.string.schedule_today),
             tomorrowLabel = activity.getString(R.string.schedule_tomorrow),
-            nowMs = nowMs
+            nowMs = nowMs,
+            channelName = channel.name
         )
 
         val hasCatchUp = CatchUpHelper.supportsCatchUp(channel)
@@ -1093,30 +1118,35 @@ object MenuDialogs {
         val nowMs = System.currentTimeMillis()
         tvClock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nowMs))
 
-        val allLive = epgManager.getLivePrograms(channels, nowMs).map { (ch, prog) ->
-            OnNowAdapter.Entry(ch, prog)
-        }
-        val moviesList = ArrayList<OnNowAdapter.Entry>()
-        val docsList = ArrayList<OnNowAdapter.Entry>()
-        val sportsList = ArrayList<OnNowAdapter.Entry>()
-        val otherList = ArrayList<OnNowAdapter.Entry>()
+        var tabs: List<Pair<String, List<OnNowAdapter.Entry>>> = emptyList()
 
-        for (entry in allLive) {
-            when (classifyOnNowBucket(entry.channel, entry.program)) {
-                ON_NOW_MOVIES -> moviesList.add(entry)
-                ON_NOW_DOCS -> docsList.add(entry)
-                ON_NOW_SPORTS -> sportsList.add(entry)
-                else -> otherList.add(entry)
+        fun rebuildTabs(tsMs: Long) {
+            val allLiveNow = epgManager.getLivePrograms(channels, tsMs).map { (ch, prog) ->
+                OnNowAdapter.Entry(ch, prog)
             }
-        }
+            val moviesNow = ArrayList<OnNowAdapter.Entry>()
+            val docsNow = ArrayList<OnNowAdapter.Entry>()
+            val sportsNow = ArrayList<OnNowAdapter.Entry>()
+            val otherNow = ArrayList<OnNowAdapter.Entry>()
 
-        val tabs = listOf(
-            activity.getString(R.string.on_now_tab_all) to allLive,
-            activity.getString(R.string.on_now_tab_movies) to moviesList,
-            activity.getString(R.string.on_now_tab_docs) to docsList,
-            activity.getString(R.string.on_now_tab_sports) to sportsList,
-            activity.getString(R.string.on_now_tab_other) to otherList
-        )
+            for (entry in allLiveNow) {
+                when (classifyOnNowBucket(entry.channel, entry.program)) {
+                    ON_NOW_MOVIES -> moviesNow.add(entry)
+                    ON_NOW_DOCS -> docsNow.add(entry)
+                    ON_NOW_SPORTS -> sportsNow.add(entry)
+                    else -> otherNow.add(entry)
+                }
+            }
+            tabs = listOf(
+                activity.getString(R.string.on_now_tab_all) to allLiveNow,
+                activity.getString(R.string.on_now_tab_movies) to moviesNow,
+                activity.getString(R.string.on_now_tab_docs) to docsNow,
+                activity.getString(R.string.on_now_tab_sports) to sportsNow,
+                activity.getString(R.string.on_now_tab_other) to otherNow
+            )
+        }
+        rebuildTabs(nowMs)
+        val allLive = tabs.first().second
 
         var activeTabIdx = 0
         var focusedEntry: OnNowAdapter.Entry? = null
@@ -1349,6 +1379,24 @@ object MenuDialogs {
         val overscanPx = (48 * dm.density).toInt()
         val dialogW = minOf((dm.widthPixels * 0.92f).toInt(), dm.widthPixels - overscanPx)
         val dialogH = minOf((dm.heightPixels * 0.88f).toInt(), dm.heightPixels - overscanPx)
+
+        val refreshOnNowAction: () -> Unit = {
+            if (dialog.isShowing) {
+                val ts = System.currentTimeMillis()
+                tvClock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts))
+                rebuildTabs(ts)
+                for (i in tabViews.indices) {
+                    if (i in tabs.indices) {
+                        tabViews[i].text = "${tabs[i].first} (${tabs[i].second.size})"
+                    }
+                }
+                selectTab(activeTabIdx, focusRows = false)
+            }
+        }
+        activeEpgRefreshAction = refreshOnNowAction
+        dialog.setOnDismissListener {
+            if (activeEpgRefreshAction === refreshOnNowAction) activeEpgRefreshAction = null
+        }
 
         applySurface(activity, root)
         dialog.setContentView(root)

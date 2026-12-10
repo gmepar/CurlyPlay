@@ -17,6 +17,7 @@ import argparse
 import datetime as dt
 import gzip
 import json
+import shutil
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -903,6 +904,14 @@ def main() -> int:
     out_path = Path(args.output)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(html, encoding="utf-8")
+
+    # Keep GitHub Pages EPG mirror (docs/epg.xml.gz) synced alongside docs/index.html
+    epg_src = Path(args.epg)
+    if epg_src.is_file():
+        epg_mirror = out_path.parent / "epg.xml.gz"
+        if epg_src.resolve() != epg_mirror.resolve():
+            shutil.copyfile(epg_src, epg_mirror)
+
     print(
         f"Generated {out_path} ({len(html)} bytes): "
         f"v{snapshot['versionName']}, {snapshot['summary']['total']} channels, "

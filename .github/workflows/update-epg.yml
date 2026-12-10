@@ -2,7 +2,7 @@ name: Update Personal EPG
 
 on:
   schedule:
-    - cron: '0 4 * * *'
+    - cron: '15 2,14 * * *'
   workflow_dispatch:
 
 permissions:
@@ -19,14 +19,23 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Generate lightweight personal epg.xml.gz
-        run: python3 scripts/build_personal_epg.py --channels channels.json --output epg.xml.gz
+      - name: Generate lightweight personal epg.xml.gz and Pages mirror
+        run: |
+          python3 scripts/build_personal_epg.py \
+            --channels channels.json \
+            --output epg.xml.gz \
+            --mirror-output docs/epg.xml.gz \
+            --hours-ahead 60 \
+            --max-seconds 75 \
+            --min-future-programs 500
 
       - name: Refresh GitHub Pages live status dashboard
         run: |
@@ -37,14 +46,25 @@ jobs:
             --epg epg.xml.gz \
             --output docs/index.html
 
-      - name: Commit updated epg.xml.gz and docs/index.html if changed
+      - name: Commit and push updated EPG and dashboard with conflict-safe rebase
         run: |
-          if [ -n "$(git status --porcelain epg.xml.gz docs/index.html)" ]; then
+          if [ -n "$(git status --porcelain epg.xml.gz docs/epg.xml.gz docs/index.html)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add epg.xml.gz docs/index.html
-            git commit -m "chore(epg): update personal epg.xml.gz and status dashboard [skip ci]"
-            git push
+            git add epg.xml.gz docs/epg.xml.gz docs/index.html
+            git commit -m "chore(epg): update personal epg.xml.gz, Pages mirror, and dashboard [skip ci]"
+            for attempt in 1 2; do
+              git pull --rebase origin main || {
+                git rebase --abort 2>/dev/null || true
+                git pull --rebase -X theirs origin main
+              }
+              if git push origin main; then
+                exit 0
+              fi
+              sleep 3
+            done
+            echo "::error::Failed to push updated EPG after 2 attempts."
+            exit 1
           else
-            echo "epg.xml.gz and docs/index.html unchanged; nothing to commit."
+            echo "epg.xml.gz, docs/epg.xml.gz, and docs/index.html unchanged; nothing to commit."
           fi

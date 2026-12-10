@@ -175,7 +175,7 @@ class EpgGridAdapter(
             }
 
             val nowMs = System.currentTimeMillis()
-            val (curr, next) = epgManager.getCurrentAndNext(channel.epgId, nowMs)
+            val (curr, next) = epgManager.getCurrentAndNext(channel.epgId, nowMs, channel.name)
 
             if (curr != null) {
                 tvCurrTitle.text = curr.title

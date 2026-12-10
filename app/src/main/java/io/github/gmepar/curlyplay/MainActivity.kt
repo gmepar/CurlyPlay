@@ -294,7 +294,7 @@ class MainActivity : AppCompatActivity() {
     private val avSyncAudioProcessor = AvSyncAudioProcessor()
     private val nightAudioController = NightAudioController()
     private val playlistRepository = PlaylistRepository()
-    private val epgManager = EpgManager()
+    private lateinit var epgManager: EpgManager
     private var webRemoteServer: WebRemoteServer? = null
     private var mdnsAdvertiser: MdnsAdvertiser? = null
     private var introMediaPlayer: MediaPlayer? = null
@@ -355,6 +355,32 @@ class MainActivity : AppCompatActivity() {
     private var hasRenderedFrameForCurrentTune: Boolean = false
     private var stage3Initialized: Boolean = false
     private var pendingDeferredEpgUrls: List<String> = emptyList()
+    private var activeEpgUrls: List<String> = emptyList()
+    private var epgRetryAttempt: Int = 0
+    @Volatile
+    private var isEpgRefreshInFlight: Boolean = false
+    private val epgRetryRunnable = Runnable {
+        if (!isFinishing && !isDestroyed && !networkWatchdog.isOffline()) {
+            loadEpgInBackground(
+                epgUrls = activeEpgUrls.ifEmpty { EpgManager.DEFAULT_EPG_MIRRORS },
+                forceNetwork = false,
+                notifyUser = false
+            )
+        }
+    }
+    private val epgPeriodicRefreshRunnable = Runnable {
+        if (!isFinishing && !isDestroyed) {
+            if (!networkWatchdog.isOffline()) {
+                loadEpgInBackground(
+                    epgUrls = activeEpgUrls.ifEmpty { EpgManager.DEFAULT_EPG_MIRRORS },
+                    forceNetwork = true,
+                    notifyUser = false
+                )
+            } else {
+                schedulePeriodicEpgRefresh()
+            }
+        }
+    }
     private var splashBeamAnimator: ObjectAnimator? = null
     private var offlineShimmerAnimator: ObjectAnimator? = null
     private var isOfflineOverlayShown: Boolean = false
@@ -926,7 +952,7 @@ class MainActivity : AppCompatActivity() {
             root.put("muted", isMuted)
 
             val nowMs = System.currentTimeMillis()
-            val currentProg = epgManager.getCurrentAndNext(cur?.epgId, nowMs).first
+            val currentProg = epgManager.getCurrentAndNext(cur?.epgId, nowMs, cur?.name).first
             if (currentProg != null) {
                 val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
                 val dur = (currentProg.endMs - currentProg.startMs).coerceAtLeast(1L)
@@ -1289,7 +1315,8 @@ class MainActivity : AppCompatActivity() {
                 epgId = epgKey,
                 todayLabel = "დღეს",
                 tomorrowLabel = "ხვალ",
-                nowMs = nowMs
+                nowMs = nowMs,
+                channelName = channel?.name
             )
             val programsArr = JSONArray()
             var currentDayLabel = "დღეს"
@@ -1511,6 +1538,7 @@ class MainActivity : AppCompatActivity() {
         deviceProfile = DeviceProfile.detect(this)
         MenuDialogs.setDeviceProfile(deviceProfile)
         preferencesManager = PreferencesManager(this)
+        epgManager = EpgManager(cacheDir)
         uiSoundEngine = UiSoundEngine(
             context = this,
             isStartupChimeEnabled = { preferencesManager.isStartupChimeEnabled() },
@@ -1599,6 +1627,14 @@ class MainActivity : AppCompatActivity() {
                         stallReconnectAttempted = false
                         hasTerminalPlaybackError = false
                         prepareAndPlay(ch, failoverManager.streamUrlIndex, isRecovery = true)
+                    }
+                    if (::epgManager.isInitialized && epgManager.isStale()) {
+                        epgRetryAttempt = 0
+                        loadEpgInBackground(
+                            epgUrls = activeEpgUrls.ifEmpty { EpgManager.DEFAULT_EPG_MIRRORS },
+                            forceNetwork = false,
+                            notifyUser = false
+                        )
                     }
                 }
             }
@@ -2964,11 +3000,10 @@ class MainActivity : AppCompatActivity() {
         stage3Initialized = true
         mainHandler.removeCallbacks(deferredStage3Runnable)
 
-        val epgUrls = pendingDeferredEpgUrls
-        if (epgUrls.isNotEmpty()) {
-            pendingDeferredEpgUrls = emptyList()
-            loadEpgInBackground(epgUrls)
-        }
+        val epgUrls = pendingDeferredEpgUrls.ifEmpty { activeEpgUrls }.ifEmpty { EpgManager.DEFAULT_EPG_MIRRORS }
+        pendingDeferredEpgUrls = emptyList()
+        loadEpgInBackground(epgUrls, forceNetwork = false, notifyUser = false)
+        schedulePeriodicEpgRefresh()
         syncWebRemoteServer()
         refreshHealthStatusInBackground()
         checkAppUpdate(manual = false)
@@ -3727,7 +3762,7 @@ class MainActivity : AppCompatActivity() {
             else -> ch.name
         }
         val currentProg = if (ch != null) {
-            epgManager.getCurrentAndNext(ch.epgId, System.currentTimeMillis()).first
+            epgManager.getCurrentAndNext(ch.epgId, System.currentTimeMillis(), ch.name).first
         } else {
             null
         }
@@ -4435,10 +4470,15 @@ class MainActivity : AppCompatActivity() {
             rebuildVisibleChannelsAndCategories()
             refreshActiveAndBrowsingLists(wasFocusInCategories, wasFocusOnRefresh)
             if (isManualRefresh || stage3Initialized) {
-                loadEpgInBackground(result.epgUrls)
+                loadEpgInBackground(
+                    epgUrls = result.epgUrls.ifEmpty { EpgManager.DEFAULT_EPG_MIRRORS },
+                    forceNetwork = isManualRefresh,
+                    notifyUser = isManualRefresh
+                )
             } else {
                 // Stage 3 defers EPG parsing until after the first video frame renders
-                pendingDeferredEpgUrls = result.epgUrls
+                pendingDeferredEpgUrls = result.epgUrls.ifEmpty { EpgManager.DEFAULT_EPG_MIRRORS }
+                activeEpgUrls = pendingDeferredEpgUrls
             }
 
             if (isManualRefresh) {
@@ -4477,33 +4517,130 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadEpgInBackground(epgUrls: List<String>) {
-        if (epgUrls.isEmpty()) return
+    private fun schedulePeriodicEpgRefresh() {
+        mainHandler.removeCallbacks(epgPeriodicRefreshRunnable)
+        if (isFinishing || isDestroyed) return
+        mainHandler.postDelayed(epgPeriodicRefreshRunnable, EpgManager.PERIODIC_REFRESH_INTERVAL_MS)
+    }
+
+    private fun notifyEpgUiUpdated() {
+        if (isFinishing || isDestroyed) return
+        if (channelBanner.visibility == View.VISIBLE) {
+            refreshLiveBannerMetadata()
+        }
+        if (isDrawerOpen) {
+            channelAdapter.refreshEpg()
+            drawerController.refreshEpgPreview()
+        }
+        if (isAmbientMode) {
+            updateAmbientMetadata()
+        }
+        MenuDialogs.notifyEpgRefreshed()
+        if (settingsHubController?.isShowing() == true) {
+            settingsHubController?.refreshLive(restoreOptionFocus = false)
+        }
+    }
+
+    private fun loadEpgInBackground(
+        epgUrls: List<String>,
+        forceNetwork: Boolean = false,
+        notifyUser: Boolean = false
+    ) {
+        val resolvedUrls = epgUrls.ifEmpty { activeEpgUrls }.ifEmpty { EpgManager.DEFAULT_EPG_MIRRORS }
+        activeEpgUrls = resolvedUrls
+        if (isEpgRefreshInFlight && !forceNetwork) return
+
         val allowedIds = HashSet<String>()
+        val channelNames = ArrayList<String>(rawAllChannels.size)
         var maxCatchupDays = 0
         for (ch in rawAllChannels) {
             if (!ch.epgId.isNullOrBlank()) {
                 allowedIds.add(ch.epgId)
             }
+            if (ch.name.isNotBlank()) {
+                channelNames.add(ch.name)
+            }
             if (ch.catchupDays > maxCatchupDays) {
                 maxCatchupDays = ch.catchupDays
             }
         }
-        if (allowedIds.isEmpty()) return
+        if (allowedIds.isEmpty() && channelNames.isEmpty()) return
 
-        val pastHours = if (maxCatchupDays > 0) (maxCatchupDays * 24).coerceAtMost(72) else 1
+        val pastHours = if (maxCatchupDays > 0) (maxCatchupDays * 24).coerceAtMost(72) else 2
+        isEpgRefreshInFlight = true
+        mainHandler.removeCallbacks(epgRetryRunnable)
+
         backgroundExecutor.execute {
-            epgManager.loadEpg(epgUrls, allowedIds, maxPastHours = pastHours)
-            mainHandler.post {
-                if (isFinishing || isDestroyed) return@post
-                if (channelBanner.visibility == View.VISIBLE) {
-                    refreshLiveBannerMetadata()
+            try {
+                // Phase 1: Instant disk cache restore so EPG shows immediately if valid
+                if (!forceNetwork && epgManager.getLoadedChannelCount() == 0) {
+                    val cached = epgManager.loadFromCacheIfAvailable(
+                        allowedEpgIds = allowedIds,
+                        channelNames = channelNames,
+                        maxPastHours = pastHours
+                    )
+                    if (cached.success) {
+                        mainHandler.post { notifyEpgUiUpdated() }
+                    }
                 }
-                if (isDrawerOpen) {
-                    channelAdapter.refreshEpg()
+
+                // Phase 2: Refresh from HTTPS mirrors when forced, empty, or older than 4 hours
+                val result = if (forceNetwork || epgManager.isStale()) {
+                    epgManager.loadEpg(
+                        epgUrls = resolvedUrls,
+                        allowedEpgIds = allowedIds,
+                        maxPastHours = pastHours,
+                        channelNames = channelNames,
+                        forceNetwork = forceNetwork
+                    )
+                } else {
+                    EpgManager.LoadResult(
+                        success = true,
+                        loadedChannels = epgManager.getLoadedChannelCount(),
+                        activePrograms = 1,
+                        fromCache = true,
+                        status = EpgManager.Status.READY
+                    )
                 }
-                if (isAmbientMode) {
-                    updateAmbientMetadata()
+
+                mainHandler.post {
+                    isEpgRefreshInFlight = false
+                    if (isFinishing || isDestroyed) return@post
+                    notifyEpgUiUpdated()
+                    schedulePeriodicEpgRefresh()
+
+                    if (result.success) {
+                        epgRetryAttempt = 0
+                        if (notifyUser) {
+                            showBannerMessage(
+                                message = getString(R.string.msg_epg_refresh_success, result.loadedChannels),
+                                isError = false,
+                                autoHideMs = bannerAutoHideMs()
+                            )
+                        }
+                    } else {
+                        if (epgRetryAttempt < EPG_RETRY_DELAYS_MS.size) {
+                            val delay = EPG_RETRY_DELAYS_MS[epgRetryAttempt++]
+                            mainHandler.postDelayed(epgRetryRunnable, delay)
+                        }
+                        if (notifyUser) {
+                            showBannerMessage(
+                                message = getString(R.string.msg_epg_refresh_failed),
+                                isError = false,
+                                autoHideMs = bannerAutoHideMs()
+                            )
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+                mainHandler.post {
+                    isEpgRefreshInFlight = false
+                    if (isFinishing || isDestroyed) return@post
+                    if (epgRetryAttempt < EPG_RETRY_DELAYS_MS.size) {
+                        val delay = EPG_RETRY_DELAYS_MS[epgRetryAttempt++]
+                        mainHandler.postDelayed(epgRetryRunnable, delay)
+                    }
+                    schedulePeriodicEpgRefresh()
                 }
             }
         }
@@ -5297,7 +5434,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openEpgArchiveDialog(channel: Channel?) {
         if (channel == null) return
-        val programs = epgManager.getProgramsForChannel(channel.epgId)
+        val programs = epgManager.getProgramsForChannel(channel.epgId, channel.name)
         if (programs.isEmpty()) {
             showBannerMessage(
                 message = getString(R.string.epg_no_data),
@@ -5805,6 +5942,21 @@ class MainActivity : AppCompatActivity() {
         val rt = Runtime.getRuntime()
         val usedMb = ((rt.totalMemory() - rt.freeMemory()) / (1024L * 1024L)).coerceAtLeast(1L).toInt()
         val epgCount = epgManager.getLoadedChannelCount()
+        val epgLastUpdated = epgManager.lastUpdatedMs
+        val epgText = when {
+            epgCount > 0 && epgLastUpdated > 0L ->
+                getString(R.string.health_epg_updated, epgCount, formatClock(epgLastUpdated))
+            epgCount > 0 ->
+                getString(R.string.health_epg_label, epgCount)
+            epgManager.status == EpgManager.Status.LOADING || isEpgRefreshInFlight ->
+                getString(R.string.health_epg_loading)
+            epgManager.status == EpgManager.Status.NETWORK_ERROR ->
+                getString(R.string.health_epg_network_error)
+            epgManager.status == EpgManager.Status.PARSE_ERROR ->
+                getString(R.string.health_epg_parse_error)
+            else ->
+                getString(R.string.health_epg_empty)
+        }
         val remoteText = if (preferencesManager.isWebRemoteEnabled()) {
             val host = if (mdnsAdvertiser?.isActive() == true) {
                 "${MdnsAdvertiser.LOCAL_HOSTNAME}:${WebRemoteServer.DEFAULT_PORT}"
@@ -5830,7 +5982,7 @@ class MainActivity : AppCompatActivity() {
         val deviceTierText = if (totalRamStr.isNotEmpty()) "$tierBase ($totalRamStr)" else tierBase
         return SettingsHubController.SystemHealthSnapshot(
             ramText = getString(R.string.health_ram_label, usedMb),
-            epgText = getString(R.string.health_epg_label, epgCount),
+            epgText = epgText,
             remoteText = remoteText,
             crashText = crashText,
             deviceTierText = deviceTierText
@@ -8022,7 +8174,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val nowMs = System.currentTimeMillis()
-        val (currentProg, nextProg) = epgManager.getCurrentAndNext(channel.epgId, nowMs)
+        val (currentProg, nextProg) = epgManager.getCurrentAndNext(channel.epgId, nowMs, channel.name)
         if (currentProg != null || (!ultraMinimal && nextProg != null)) {
             epgContainer.visibility = View.VISIBLE
             if (currentProg != null) {
@@ -8114,7 +8266,8 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PLAYLIST_URL =
             "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/channels.json"
-        private const val DEFAULT_USER_AGENT = "CurlyPlay/4.1.2 (Android TV; ExoPlayer)"
+        private const val DEFAULT_USER_AGENT = "CurlyPlay/4.2.0 (Android TV; ExoPlayer)"
+        private val EPG_RETRY_DELAYS_MS = longArrayOf(20_000L, 60_000L, 180_000L)
         private const val REQ_WRITE_EXTERNAL_STORAGE = 2001
 
         private const val MAX_RETRIES = 3

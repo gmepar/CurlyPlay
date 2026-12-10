@@ -7,13 +7,15 @@
         </trust-anchors>
     </base-config>
 
-    <!-- Strictly enforce HTTPS for GitHub playlists, release APKs, APIs, and update manifests -->
+    <!-- Strictly enforce HTTPS for GitHub playlists, EPG mirrors, release APKs, APIs, and update manifests -->
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="true">github.com</domain>
         <domain includeSubdomains="true">api.github.com</domain>
         <domain includeSubdomains="true">raw.githubusercontent.com</domain>
         <domain includeSubdomains="true">objects.githubusercontent.com</domain>
         <domain includeSubdomains="true">release-assets.githubusercontent.com</domain>
+        <domain includeSubdomains="true">cdn.jsdelivr.net</domain>
+        <domain includeSubdomains="true">gmepar.github.io</domain>
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>

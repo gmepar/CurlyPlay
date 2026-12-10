@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [4.2.0] — 2026-12-10
+
+### Fixed
+- **Permanent Fix for "EPG Unavailable" & Always-On Auto-Updating EPG (`EpgManager.kt`, `MainActivity.kt`, `network_security_config.xml`)**:
+  - Added atomic local disk caching (`cacheDir/epg_cache.xml.gz`, protected in `MemoryHygieneManager`) so EPG loads instantaneously on startup without overwriting valid cached data unless fresh network XMLTV parses with `> 0` active/future programmes.
+  - Added 3-mirror HTTPS failover (`raw.githubusercontent.com` → `cdn.jsdelivr.net` → `gmepar.github.io`, all enforced HTTPS in `network_security_config.xml`, `15 s` connect / `25 s` read timeouts, strict `<= 4 MB` cap).
+  - Hardened XMLTV parsing on AOSP Android 9 (`KXmlParser`): wrapped every `parser.setFeature(...)` call individually in `try/catch (Throwable)`, added an initial header pre-scan rejecting `<!DOCTYPE` / `<!ENTITY` before parser invocation, added a zero-dependency `SAXParser` fallback, expanded `Locale.US` timestamp parsing (`+0400`, `+04:00`, `+0000`, `Z`, no-offset, 12-digit), and added normalized channel-name fallback matching across all TV/remote surfaces.
+  - Wired automatic startup freshness checks (`4 h` TTL), exponential failure retry backoff (`20 s → 60 s → 3 min`), continuous `6 h` periodic background refresh, automatic `NetworkWatchdog` reconnect EPG refresh, live UI updates across Info Pill / Drawer / EPG Grid / On Now Hub / Settings Health Card, and diagnostic EPG status in Settings → `სისტემა`.
+- **Twice-Daily Conflict-Safe GitHub Actions EPG Pipeline (`scripts/build_personal_epg.py`, `.github/workflows/update-epg.yml`)**:
+  - Upgraded schedule to twice daily (`15 2,14 * * *` UTC) with a generous **60-hour** forward window (`TARGET_GZIP_BYTES = 780 KB`), resilient future-programme retention if any upstream feed temporarily fails, a non-empty safety floor (`>= 500` active/future programmes), automatic `docs/epg.xml.gz` GitHub Pages mirror sync, and conflict-safe `git pull --rebase` push retries.
+
+### Added
+- **New Open Georgian Channel — `სილქ უნივერსალი` (`SilkUniversal.ge`, `196` Total Channels)**: Added 6-gate two-pass live-verified **Silk Universal** (`ქართული`) with dual automatic failover streams (HD primary + international Flussonic backup), verified raster PNG logo + bundled `128×128` offline PNG (`app/src/main/assets/logos/silk_universal.png`, `25` bundled Georgian PNGs), and full Georgian XMLTV EPG matching (`158` channels / `16,989` programmes).
+- **EPG Parser JUnit4 Unit Tests (`EpgParserTest.kt`)**: Added pure-JVM JUnit4 tests verifying all XMLTV timestamp offset formats, plain + GZIP XMLTV parsing with Georgian channel-name fallback, `<!DOCTYPE`/`<!ENTITY` XXE rejection, 4-hour cache staleness logic, and multi-mirror ordering.
+
+---
+
 ## [4.1.2] — 2026-12-09
 
 ### Fixed

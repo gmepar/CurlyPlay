@@ -116,6 +116,21 @@ CURATED_ALIASES = {
     "comedy tv": "ComedyTV.ge",
     "comedy channel": "ComedyTV.ge",
     "კომედი არხი": "ComedyTV.ge",
+    "silk universal": "SilkUniversal.ge",
+    "silk უნივერსალი": "SilkUniversal.ge",
+    "სილქ უნივერსალი": "SilkUniversal.ge",
+    "silk.ge": "SilkUniversal.ge",
+    "silkუნივერსალი.ge": "SilkUniversal.ge",
+    "silk sport 1": "SilkSport1.ge",
+    "სილქ სპორტი 1": "SilkSport1.ge",
+    "silk sport 2": "SilkSport2.ge",
+    "სილქ სპორტი 2": "SilkSport2.ge",
+    "silk sport 3": "SilkSport3.ge",
+    "სილქ სპორტი 3": "SilkSport3.ge",
+    "silk documentary": "SilkDocumentary.ge",
+    "silk hollywood movies": "SilkHollywoodMovies.ge",
+    "silk movie collection": "SilkMovieCollection.ge",
+    "silk kids": "SilkKids.ge",
     "setanta sports 2": "SetantaSports2.ge",
     "setanta sports 2 georgia": "SetantaSports2.ge",
     "setanta sports+ georgia": "SetantaSports2.ge",
@@ -397,14 +412,14 @@ CURATED_ALIASES = {
     "москва. доверие": "MoskvaDoveriye.ru@SD",
 }
 
-TARGET_GZIP_BYTES = 495 * 1024           # Target lean size (< 500 KB)
-HARD_MAX_GZIP_BYTES = 1450 * 1024        # Hard upper cap (< 1.5 MB)
+TARGET_GZIP_BYTES = 780 * 1024           # Target lean size (< 780 KB) while preserving full 48-60h window
+HARD_MAX_GZIP_BYTES = 1800 * 1024        # Hard upper cap (< 1.8 MB)
 MAX_FEED_DOWNLOAD_BYTES = 28 * 1024 * 1024
 MAX_DESC_CHARS = 240
 MAX_CAT_CHARS = 48
-USER_AGENT = "CurlyPlay-EPG/2.7 (+https://github.com/gmepar/CurlyPlay)"
+USER_AGENT = "CurlyPlay-EPG/4.2 (+https://github.com/gmepar/CurlyPlay)"
 TIME_RE = re.compile(
-    r"^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:\s*([+-])(\d{2})(\d{2}))?"
+    r"^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:\s*(?:([+-])(\d{2}):?(\d{2})|([Zz])))?"
 )
 WS_RE = re.compile(r"\s+")
 PREFIX_CC_RE = re.compile(r"^[a-z]{2}\s*[-:|]\s*")
@@ -751,15 +766,87 @@ def count_descriptions(progs: list[ProgEntry]) -> int:
     return sum(1 for p in progs if p[3])
 
 
+def count_future_programs(collected: dict[str, list[ProgEntry]], now_utc: datetime) -> int:
+    return sum(1 for progs in collected.values() for p in progs if p[1] > now_utc)
+
+
+def load_existing_future_programs(
+    existing_path: str,
+    canonical_names: dict[str, str],
+    now_utc: datetime,
+    window_end: datetime,
+) -> dict[str, list[ProgEntry]]:
+    """Retains valid future programmes (stop > now) from the existing epg.xml.gz so
+    transient upstream feed outages never wipe out valid schedules."""
+    if not existing_path or not os.path.isfile(existing_path):
+        return {}
+    retained: dict[str, list[ProgEntry]] = {}
+    try:
+        with open(existing_path, "rb") as fh:
+            raw = fh.read()
+        if not raw:
+            return {}
+        xml_stream: io.BufferedIOBase = (
+            gzip.GzipFile(fileobj=io.BytesIO(raw)) if raw[:2] == b"\x1f\x8b" else io.BytesIO(raw)
+        )
+        root_elem = None
+        try:
+            for event, elem in ET.iterparse(xml_stream, events=("start", "end")):
+                if event == "start":
+                    if root_elem is None:
+                        root_elem = elem
+                    continue
+                tag = elem.tag.rsplit("}", 1)[-1] if "}" in elem.tag else elem.tag
+                if tag == "programme":
+                    cid = (elem.attrib.get("channel") or "").strip()
+                    if cid in canonical_names:
+                        start_dt = parse_xmltv_time(elem.attrib.get("start"))
+                        stop_dt = parse_xmltv_time(elem.attrib.get("stop"))
+                        if (
+                            start_dt is not None
+                            and stop_dt is not None
+                            and stop_dt > start_dt
+                            and stop_dt > now_utc
+                            and start_dt < window_end
+                        ):
+                            title_el = elem.find("title")
+                            title = WS_RE.sub(" ", (title_el.text or "").strip()) if title_el is not None else ""
+                            if title:
+                                desc_el = elem.find("desc")
+                                desc = trim_text(desc_el.text or "", MAX_DESC_CHARS) if desc_el is not None else ""
+                                cat_el = elem.find("category")
+                                cat = trim_text(cat_el.text or "", MAX_CAT_CHARS) if cat_el is not None else ""
+                                retained.setdefault(cid, []).append((start_dt, stop_dt, title, desc, cat))
+                    elem.clear()
+                    if root_elem is not None:
+                        root_elem.clear()
+        finally:
+            xml_stream.close()
+    except Exception:
+        return {}
+    return retained
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build lightweight personal XMLTV epg.xml.gz for CurlyPlay.")
     parser.add_argument("--channels", default="channels.json", help="Path to channels.json")
     parser.add_argument("--output", default="epg.xml.gz", help="Output gzipped XMLTV file")
+    parser.add_argument(
+        "--mirror-output",
+        default="",
+        help="Optional secondary gzipped XMLTV mirror path (e.g., docs/epg.xml.gz)",
+    )
     parser.add_argument("--hours-back", type=int, default=12, help="Past window hours (default: 12)")
-    parser.add_argument("--hours-ahead", type=int, default=48, help="Future window hours (default: 48)")
-    parser.add_argument("--timeout", type=int, default=15, help="Per-feed HTTP socket timeout in seconds")
-    parser.add_argument("--max-seconds", type=float, default=35.0, help="Per-feed wall-clock budget in seconds")
-    parser.add_argument("--workers", type=int, default=8, help="Parallel fetch/parse workers")
+    parser.add_argument("--hours-ahead", type=int, default=60, help="Future window hours (default: 60)")
+    parser.add_argument(
+        "--min-future-programs",
+        type=int,
+        default=500,
+        help="Safety floor of active/future programmes required to overwrite existing output",
+    )
+    parser.add_argument("--timeout", type=int, default=20, help="Per-feed HTTP socket timeout in seconds")
+    parser.add_argument("--max-seconds", type=float, default=75.0, help="Per-feed wall-clock budget in seconds")
+    parser.add_argument("--workers", type=int, default=6, help="Parallel fetch/parse workers")
     args = parser.parse_args()
 
     canonical_names, exact_map, base_map, name_map, loose_map = load_targets(args.channels)
@@ -772,9 +859,12 @@ def main() -> int:
     window_end = now_utc + timedelta(hours=args.hours_ahead)
     ssl_ctx = ssl.create_default_context()
 
+    existing_future = load_existing_future_programs(args.output, canonical_names, now_utc, window_end)
+    existing_future_count = count_future_programs(existing_future, now_utc)
+
     print(
         f"Building personal EPG for {len(canonical_names)} channels across {len(DEFAULT_FEEDS)} feeds "
-        f"(window: -{args.hours_back}h .. +{args.hours_ahead}h UTC)...",
+        f"(window: -{args.hours_back}h .. +{args.hours_ahead}h UTC, existing retained future: {existing_future_count})...",
         flush=True,
     )
 
@@ -827,55 +917,96 @@ def main() -> int:
                 # Upgrade channel feed when a secondary feed provides rich descriptions
                 collected[cid] = progs
 
-    if not collected:
-        if os.path.exists(args.output):
-            print("WARNING: No EPG programmes collected; preserving existing epg.xml.gz.", flush=True)
-            return 0
-        gz_bytes, ch_cnt, prog_cnt, desc_cnt = render_xmltv_bytes(canonical_names, {}, window_end)
-    else:
-        gz_bytes = b""
-        ch_cnt = 0
-        prog_cnt = 0
-        desc_cnt = 0
-        # Step 1: Try target (< 500 KB) by trimming horizon gracefully while preserving descriptions
-        trim_plan = [
-            (args.hours_ahead, MAX_DESC_CHARS),
-            (36, MAX_DESC_CHARS),
-            (24, MAX_DESC_CHARS),
-            (18, MAX_DESC_CHARS),
-            (16, 180),
-            (12, 160),
-            (12, 110),
-        ]
-        for ahead_h, d_cap in trim_plan:
-            horizon = now_utc + timedelta(hours=min(args.hours_ahead, ahead_h))
-            gz_bytes, ch_cnt, prog_cnt, desc_cnt = render_xmltv_bytes(
-                canonical_names, collected, horizon, desc_cap=d_cap
-            )
-            if len(gz_bytes) <= TARGET_GZIP_BYTES:
-                if ahead_h < args.hours_ahead or d_cap < MAX_DESC_CHARS:
-                    print(
-                        f"  [TRIM] Adjusted window to +{ahead_h}h (desc <= {d_cap} chars) "
-                        f"for compact {len(gz_bytes) / 1024.0:.1f} KB output.",
-                        flush=True,
-                    )
-                break
-        if len(gz_bytes) > HARD_MAX_GZIP_BYTES:
-            horizon = now_utc + timedelta(hours=8)
-            gz_bytes, ch_cnt, prog_cnt, desc_cnt = render_xmltv_bytes(
-                canonical_names, collected, horizon, desc_cap=90
-            )
+    # Resilient merge: if an upstream feed temporarily failed for any channel, preserve valid
+    # future programmes (stop > now) from the existing epg.xml.gz instead of wiping them out.
+    retained_channels = 0
+    for cid, old_progs in existing_future.items():
+        if not old_progs:
+            continue
+        fresh_progs = collected.get(cid)
+        has_fresh_future = bool(fresh_progs and any(p[1] > now_utc for p in fresh_progs))
+        if not has_fresh_future:
+            collected[cid] = old_progs
+            retained_channels += 1
+
+    if retained_channels > 0:
+        print(
+            f"  [MERGE] Retained valid future schedules for {retained_channels} channel(s) from previous epg.xml.gz.",
+            flush=True,
+        )
+
+    merged_future_count = count_future_programs(collected, now_utc)
+    if merged_future_count < args.min_future_programs:
+        print(
+            f"ERROR: Merged active/future programmes ({merged_future_count}) fell below safety floor "
+            f"({args.min_future_programs}); aborting without overwriting {args.output}.",
+            file=sys.stderr,
+            flush=True,
+        )
+        return 1
+
+    if existing_future_count >= args.min_future_programs and merged_future_count < int(existing_future_count * 0.35):
+        print(
+            f"ERROR: Merged active/future programmes ({merged_future_count}) dropped sharply vs existing "
+            f"({existing_future_count}); aborting without overwriting {args.output}.",
+            file=sys.stderr,
+            flush=True,
+        )
+        return 1
+
+    gz_bytes = b""
+    ch_cnt = 0
+    prog_cnt = 0
+    desc_cnt = 0
+    # Step 1: Preserve generous 48-60h forward horizon while keeping gzip output compact (< 780 KB)
+    trim_plan = [
+        (args.hours_ahead, MAX_DESC_CHARS),
+        (48, MAX_DESC_CHARS),
+        (48, 180),
+        (36, 160),
+        (24, 140),
+    ]
+    for ahead_h, d_cap in trim_plan:
+        horizon = now_utc + timedelta(hours=min(args.hours_ahead, ahead_h))
+        gz_bytes, ch_cnt, prog_cnt, desc_cnt = render_xmltv_bytes(
+            canonical_names, collected, horizon, desc_cap=d_cap
+        )
+        if len(gz_bytes) <= TARGET_GZIP_BYTES:
+            if ahead_h < args.hours_ahead or d_cap < MAX_DESC_CHARS:
+                print(
+                    f"  [TRIM] Adjusted window to +{ahead_h}h (desc <= {d_cap} chars) "
+                    f"for compact {len(gz_bytes) / 1024.0:.1f} KB output.",
+                    flush=True,
+                )
+            break
+    if len(gz_bytes) > HARD_MAX_GZIP_BYTES:
+        horizon = now_utc + timedelta(hours=24)
+        gz_bytes, ch_cnt, prog_cnt, desc_cnt = render_xmltv_bytes(
+            canonical_names, collected, horizon, desc_cap=90
+        )
 
     tmp_path = f"{args.output}.tmp"
     with open(tmp_path, "wb") as out_f:
         out_f.write(gz_bytes)
     os.replace(tmp_path, args.output)
 
+    if args.mirror_output:
+        mirror_dir = os.path.dirname(args.mirror_output)
+        if mirror_dir:
+            os.makedirs(mirror_dir, exist_ok=True)
+        mirror_tmp = f"{args.mirror_output}.tmp"
+        with open(mirror_tmp, "wb") as mf:
+            mf.write(gz_bytes)
+        os.replace(mirror_tmp, args.mirror_output)
+
     size_kb = len(gz_bytes) / 1024.0
     print(
         f"Done: {ch_cnt}/{len(canonical_names)} channels matched, "
-        f"{prog_cnt} programmes ({desc_cnt} with <desc>), {feeds_ok}/{len(DEFAULT_FEEDS)} feeds OK, "
-        f"output={args.output} ({size_kb:.1f} KB gzipped).",
+        f"{prog_cnt} programmes ({merged_future_count} active/future, {desc_cnt} with <desc>), "
+        f"{feeds_ok}/{len(DEFAULT_FEEDS)} feeds OK, "
+        f"output={args.output} ({size_kb:.1f} KB gzipped)"
+        + (f", mirror={args.mirror_output}" if args.mirror_output else "")
+        + ".",
         flush=True,
     )
     return 0

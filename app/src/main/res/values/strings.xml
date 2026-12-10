@@ -473,4 +473,13 @@
 
     <string name="settings_revoke_remotes">ყველა პულტის გათიშვა</string>
     <string name="msg_remotes_revoked">ყველა პულტის სესია გაითიშა — ახალი PIN: %1$s</string>
+
+    <!-- v4.2.0 Always-On Auto-Updating EPG Diagnostics -->
+    <string name="health_epg_updated">EPG: %1$d არხი • განახლდა %2$s</string>
+    <string name="health_epg_loading">EPG: იტვირთება...</string>
+    <string name="health_epg_network_error">EPG: ქსელის შეცდომა</string>
+    <string name="health_epg_parse_error">EPG: ფორმატის შეცდომა</string>
+    <string name="health_epg_empty">EPG: მონაცემები არ არის</string>
+    <string name="msg_epg_refresh_success">პროგრამა (EPG) განახლდა (%1$d არხი)</string>
+    <string name="msg_epg_refresh_failed">პროგრამა (EPG) ვერ განახლდა — ავტომატური ცდა გაგრძელდება</string>
 </resources>

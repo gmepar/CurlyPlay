@@ -206,7 +206,7 @@ class GlobalSearchAdapter(
             }
 
             val nowMs = System.currentTimeMillis()
-            val curr = epgManager?.getCurrentAndNext(ch.epgId, nowMs)?.first
+            val curr = epgManager?.getCurrentAndNext(ch.epgId, nowMs, ch.name)?.first
             if (curr != null) {
                 tvEpg.text = curr.title
                 tvEpg.visibility = View.VISIBLE

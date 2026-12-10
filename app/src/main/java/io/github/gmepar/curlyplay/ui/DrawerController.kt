@@ -172,6 +172,13 @@ class DrawerController(
         }
     }
 
+    fun refreshEpgPreview() {
+        val ch = pendingPreviewChannel
+        if (isDrawerOpen && ch != null) {
+            renderEpgPreview(ch)
+        }
+    }
+
     private fun canShowEpgPreview(): Boolean {
         val screenWidthDp = context.resources.configuration.screenWidthDp
         return screenWidthDp >= MIN_PREVIEW_VIEWPORT_DP
@@ -183,7 +190,7 @@ class DrawerController(
             return
         }
         val nowMs = System.currentTimeMillis()
-        val (currentProg, nextProg) = epgManager.getCurrentAndNext(channel.epgId, nowMs)
+        val (currentProg, nextProg) = epgManager.getCurrentAndNext(channel.epgId, nowMs, channel.name)
         if (currentProg == null) {
             hideEpgPreview(immediate = false)
             return

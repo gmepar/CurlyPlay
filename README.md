@@ -6,7 +6,7 @@
 
 **A 60fps native Android TV IPTV & Media Hub engineered for 1 GB RAM AOSP hardware, paired with an installable PWA Phone Remote (mDNS) and self-healing GitHub CI/CD pipeline.**
 
-[![Latest Release](https://img.shields.io/badge/release-v4.1.2-111827?style=for-the-badge&logo=github)](https://github.com/gmepar/CurlyPlay/releases/latest)
+[![Latest Release](https://img.shields.io/badge/release-v4.2.0-111827?style=for-the-badge&logo=github)](https://github.com/gmepar/CurlyPlay/releases/latest)
 [![Release APK Build](https://img.shields.io/github/actions/workflow/status/gmepar/CurlyPlay/build.yml?branch=main&style=for-the-badge&label=signed%20apk&logo=githubactions)](https://github.com/gmepar/CurlyPlay/actions/workflows/build.yml)
 [![CI Validator](https://img.shields.io/github/actions/workflow/status/gmepar/CurlyPlay/ci-validate.yml?branch=main&style=for-the-badge&label=ci%20validate&logo=githubactions)](https://github.com/gmepar/CurlyPlay/actions/workflows/ci-validate.yml)
 [![Live Status Dashboard](https://img.shields.io/badge/status_dashboard-live-10b981?style=for-the-badge&logo=githubpages)](https://gmepar.github.io/CurlyPlay/)
@@ -16,7 +16,7 @@
 [![Media3 ExoPlayer](https://img.shields.io/badge/Media3-1.4.1-2563eb?style=flat-square)](#system-architecture)
 [![MIT License](https://img.shields.io/badge/License-MIT-64748b?style=flat-square)](LICENSE)
 
-[**Download Signed APK (v4.1.2)**](https://gmepar.github.io/CurlyPlay/dl.html) · [**Quick TV Install & Status Dashboard**](https://gmepar.github.io/CurlyPlay/) · [**Security Model**](SECURITY.md) · [**Changelog**](CHANGELOG.md)
+[**Download Signed APK (v4.2.0)**](https://gmepar.github.io/CurlyPlay/dl.html) · [**Quick TV Install & Status Dashboard**](https://gmepar.github.io/CurlyPlay/) · [**Security Model**](SECURITY.md) · [**Changelog**](CHANGELOG.md)
 
 </div>
 
@@ -24,7 +24,7 @@
 
 ## Engineering Highlights & 1 GB RAM Architecture
 
-CurlyPlay (`io.github.gmepar.curlyplay`) is a universal Android TV, Google TV, Fire TV, and AOSP IPTV & media hub (`API 24–34`), dynamically scaling from resource-constrained **1 GB RAM AOSP Android 9 TVs** up to 4K flagship boxes and touch Android phones/tablets via `DeviceProfile`. Rather than shipping heavy cross-platform or UI frameworks, the entire application is written in **61 modular Kotlin files + native XML Views** (backed by **4 automated JUnit4 unit test suites** in CI) with only **7 runtime dependencies** (no Jetpack Compose, Glide, Coil, Retrofit, or Lottie) and R8 resource shrinking enabled in Release builds.
+CurlyPlay (`io.github.gmepar.curlyplay`) is a universal Android TV, Google TV, Fire TV, and AOSP IPTV & media hub (`API 24–34`), dynamically scaling from resource-constrained **1 GB RAM AOSP Android 9 TVs** up to 4K flagship boxes and touch Android phones/tablets via `DeviceProfile`. Rather than shipping heavy cross-platform or UI frameworks, the entire application is written in **61 modular Kotlin files + native XML Views** (backed by **5 automated JUnit4 unit test suites** in CI) with only **7 runtime dependencies** (no Jetpack Compose, Glide, Coil, Retrofit, or Lottie) and R8 resource shrinking enabled in Release builds.
 
 - **Zero-Stutter IPTV Playback Engine (`player/`)**: Locks HLS `MediaItem.LiveConfiguration` playback speed at `1.0f` (`6s–8s` target offset) and disables HDMI refresh-rate flicker (`C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF`); uses 3 time-prioritized `DefaultLoadControl` profiles backed by a shared `DefaultAllocator`, smooth mixed-MIME/non-seamless ABR (with a `6.5 Mbps` Low-RAM Auto cap), exponential transient retry backoff (`800ms → 1600ms → 2800ms`, failing fast on permanent 4xx), `HlsMediaSource` (`allowChunklessPreparation = false`), resilient HTTP timeouts (`10s` connect / `15s` read), and automatic `LogoLoader` remote-fetch deferral while `STATE_BUFFERING`.
 - **Zero-Overhead Audio Bypass & Hardware-Safe DSP (`AvSyncAudioProcessor`, `NightAudioController`)**: At default `0 ms` A/V sync offset, `AvSyncAudioProcessor.onConfigure()` returns `AudioFormat.NOT_SET` for pure passthrough with zero per-frame PCM copying; `NightAudioController` (`DynamicsProcessing` on API 28+ with `LoudnessEnhancer` fallback) is never instantiated when OFF.
@@ -58,7 +58,7 @@ flowchart TB
 
     subgraph DEVOPS["Self-Healing GitHub Actions CI/CD & Static Feeds"]
         BUILD["build.yml — JUnit4 Tests + Signed Release APK + SHA-256 update-manifest.json"]
-        EPG_JOB["update-epg.yml — Daily Personal XMLTV Builder (epg.xml.gz, 159/195 ch)"]
+        EPG_JOB["update-epg.yml — Twice-Daily Personal XMLTV Builder (epg.xml.gz + Pages Mirror, 158/196 ch)"]
         HEALTH["health-check.yml — Weekly Stream & Stub-Loop Detector + Auto-Heal + Replacement PRs"]
         CI["ci-validate.yml — Unified Repo Integrity, Secret Scan & JUnit4 Unit Tests"]
         PAGES["GitHub Pages — Live Status Dashboard (docs/index.html)"]
@@ -79,9 +79,9 @@ flowchart TB
 
 | Domain | Capabilities |
 | :--- | :--- |
-| **Live Playback & Stability** | **195** curated live-verified channels across **12** categories (`channels.json` — Georgian, English & Russian, 100% verified raster logos), 3 RAM-safe buffer profiles, `1.0f` locked live-edge engine, `FailoverManager` multi-source failover, `AutoStallGuard` in-place 720p protection, `FreezeWatchdog` 10 s silent freeze recovery, `NetworkWatchdog` offline/recovery handling, per-channel aspect ratio (`Fit / Fill / Zoom / 16:9`), audio track, volume boost/trim, and `±500 ms` real-time A/V lip-sync. |
+| **Live Playback & Stability** | **196** curated live-verified channels across **12** categories (`channels.json` — Georgian including Silk Universal, English & Russian, 100% verified raster logos), 3 RAM-safe buffer profiles, `1.0f` locked live-edge engine, `FailoverManager` multi-source failover, `AutoStallGuard` in-place 720p protection, `FreezeWatchdog` 10 s silent freeze recovery, `NetworkWatchdog` offline/recovery handling, per-channel aspect ratio (`Fit / Fill / Zoom / 16:9`), audio track, volume boost/trim, and `±500 ms` real-time A/V lip-sync. |
 | **TV, Mini-Remote & Touch UX** | Full 1–2 click support for minimalist 5-button remotes (`OK` Drawer, `↑` Recent Strip, `↓` Quick Controls Bar, optional `←`/`→` D-Pad zapping, `Escape` alias), in-app Remote Controls Guide with live Color Keys display, clean phone/tablet touchscreen gestures (`TouchGestureHelper` tap/edge-swipe/double-tap-seek/brightness/volume), categorized 2-pane Settings Hub (5 sections + System Health card), 3 live dark Surface Themes + 5 Accent Themes, 350 ms Smart Zapping, 1-button Recall (`0` / `LAST_CHANNEL`), Auto Top 15 `"ხშირად ნანახი"`, Hidden Channels & Categories Manager, configurable Startup Channel, Overscan calibration (`0% / 2% / 4%`), Night Dimmer + Warm Eye-Care filter, Idle Pause Screensaver (`5 / 10 / 15 min`), and universal same-key toggle behavior. |
-| **EPG, Catch-Up & VOD** | Personal lightweight XMLTV feed (**159 / 195** channels matched, `442 KB` gzipped), Full EPG Grid, 1-press `→` 48-hour schedule, Program Detail Card, Global Channel + Program Search, `"რა გადის ახლა?"` Discovery Hub, Catch-Up archive playback + progressive `±10s / ±1m / ±5m` Timeshift Seek UI, VOD Continue Watching (auto-resume + restart), Multi-Playlist M3U & Xtream Codes profiles, VOD Queue (up to 20 URLs), and contextual `.srt` subtitle upload + `±0.5 s` live sync offset (`-10s..+10s`). |
+| **EPG, Catch-Up & VOD** | Always-on auto-updating personal XMLTV feed (**158 / 196** channels matched, `628 KB` gzipped, 60 h window, 3-mirror HTTPS failover, local `epg_cache.xml.gz`, `20s→60s→3m` retry backoff & `6 h` auto-refresh), Full EPG Grid, 1-press `→` 48-hour schedule, Program Detail Card, Global Channel + Program Search, `"რა გადის ახლა?"` Discovery Hub, Catch-Up archive playback + progressive `±10s / ±1m / ±5m` Timeshift Seek UI, VOD Continue Watching (auto-resume + restart), Multi-Playlist M3U & Xtream Codes profiles, VOD Queue (up to 20 URLs), and contextual `.srt` subtitle upload + `±0.5 s` live sync offset (`-10s..+10s`). |
 | **Phone PWA Remote 4.0** | Installable standalone mobile web app served directly from TV on `:8787` with permanent `http://curlyplay.local:8787` mDNS zero-IP discovery, QR auto-login & 4-digit PIN auth, 4-tab mobile UX (`პულტი / არხები / EPG / მედია`), D-Pad + Touch Swipe Trackpad, Live TV Keyboard typing, browser Voice Search (`ka / ru / en`), full 48h Phone EPG, drag-and-drop channel ordering, VOD Cast + `.srt` sync, and JSON Backup/Restore v2. |
 | **Security & DevOps** | Android Keystore `AES/GCM/NoPadding` for Xtream secrets, SHA-256 verified self-updater, XXE-safe EPG streaming, CSP + SSRF + bounded-socket Web Remote, `CrashGuard` log redaction, daily personal EPG workflow, weekly health check with 2-sample static-ad/stub-loop ("заглушка") detection & automated replacement PRs, PR/push CI validator, and live GitHub Pages Status Dashboard. |
 
@@ -112,7 +112,7 @@ CurlyPlay/
 │       │                                 # SurfaceTheme, AccentTheme, SafeLinearLayoutManager, TopSlimLoaderView & adapters
 │       └── res/                          # XML Views, splash launch theme, monochrome vectors & Georgian strings
 │   └── src/test/java/io/github/gmepar/curlyplay/
-│                                         # M3uParserTest, ChannelNumberingTest, SubtitleSyncHelperTest, SecurityValidationTest
+│                                         # M3uParserTest, ChannelNumberingTest, SubtitleSyncHelperTest, SecurityValidationTest, EpgParserTest
 ├── scripts/
 │   ├── validate_project.py               # Unified CI validator (channels, version, EPG XML, Android XML, Python, secrets)
 │   ├── health_check.py                   # Weekly stream health checker + 2-sample stub/promo-loop detector + PR proposer
@@ -127,7 +127,7 @@ CurlyPlay/
 │   ├── workflows/                        # build.yml, ci-validate.yml, health-check.yml, update-epg.yml
 │   ├── ISSUE_TEMPLATE/                   # Structured bug report & feature request forms
 │   └── pull_request_template.md          # Standardized PR checklist
-├── channels.json                         # Curated live channel catalog (195 channels, 12 categories)
+├── channels.json                         # Curated live channel catalog (196 channels, 12 categories)
 ├── epg.xml.gz                            # Personal lightweight gzipped XMLTV schedule
 ├── version.json                          # Release metadata synced with app/build.gradle.kts
 ├── CHANGELOG.md                          # Version history (Keep a Changelog)

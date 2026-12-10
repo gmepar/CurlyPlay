@@ -455,7 +455,7 @@ class LogoLoader(
 
     companion object {
         private const val ASSET_URL_PREFIX = "asset://"
-        private const val LOGO_USER_AGENT = "CurlyPlay/4.1.2 (Android TV)"
+        private const val LOGO_USER_AGENT = "CurlyPlay/4.2.0 (Android TV)"
         private const val MAX_MEMORY_BYTES = 3 * 1024 * 1024
         private const val MAX_QUEUED_REQUESTS = 24
         private const val MAX_DEFERRED_REQUESTS = 8
@@ -482,6 +482,8 @@ class LogoLoader(
             "pos tv" to "logos/postv.png",
             "tv 25" to "logos/tv25.png",
             "comedy tv" to "logos/comedy_tv.png",
+            "სილქ უნივერსალი" to "logos/silk_universal.png",
+            "silk universal" to "logos/silk_universal.png",
             "setanta sports 2 georgia" to "logos/setanta_sports_2.png",
             "setanta sports 3" to "logos/setanta_sports_3.png",
             "რადიო ფორტუნა" to "logos/radio_fortuna.png",

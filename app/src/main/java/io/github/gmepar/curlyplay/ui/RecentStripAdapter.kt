@@ -123,7 +123,7 @@ class RecentStripAdapter(
             ivPlayingDot.visibility = if (isPlaying) View.VISIBLE else View.GONE
             tvName.text = ch.name
 
-            val liveProg = epgManager.getCurrentAndNext(ch.epgId).first
+            val liveProg = epgManager.getCurrentAndNext(ch.epgId, channelName = ch.name).first
             tvEpg.text = liveProg?.title?.takeIf { it.isNotBlank() } ?: ch.category
             applyStyle(isPlaying, itemView.hasFocus())
         }

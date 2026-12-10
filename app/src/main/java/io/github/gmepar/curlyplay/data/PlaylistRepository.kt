@@ -147,7 +147,7 @@ class PlaylistRepository {
                 instanceFollowRedirects = true
                 setRequestProperty("Cache-Control", "no-cache, no-store")
                 setRequestProperty("Pragma", "no-cache")
-                setRequestProperty("User-Agent", "CurlyPlay/3.2 (Android TV)")
+                setRequestProperty("User-Agent", "CurlyPlay/4.2.0 (Android TV)")
             }
 
             if (connection.responseCode !in 200..299) {
