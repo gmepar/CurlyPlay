@@ -12,8 +12,8 @@ body:
     id: version
     attributes:
       label: CurlyPlay Version
-      description: Shown in Settings -> სისტემა (e.g., v3.2.0)
-      placeholder: "v3.2.0"
+      description: Shown in Settings -> სისტემა (e.g., v1.5.0)
+      placeholder: "v1.5.0"
     validations:
       required: true
 

@@ -1,8 +1,24 @@
 # Changelog
 
-All notable changes to **CurlyPlay** (`io.github.gmepar.curlyplay`, formerly `com.mytv.hyundai` prior to v3.3.0) are documented in this file.
+All notable changes to **CurlyPlay** (`io.github.gmepar.curlyplay`, formerly `com.mytv.hyundai` prior to the universal platform milestone) are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+> **Version Re-Baseline Note (`v1.5.0`, `versionCode = 28`):** Starting with `v1.5.0`, CurlyPlay adopts clean public `1.x.y` semantic versioning while strictly incrementing Android `versionCode` (`27 → 28`) so existing devices on `v4.2.0` update seamlessly in one click with zero uninstall. Historical internal milestones below map cleanly onto the `1.0 → 1.5` evolution:
+> - **`1.0` Era (`v1.0–v2.9`)**: Core 1 GB RAM Android TV player, EPG, Catch-Up, Phone PWA Remote, and SHA-256 self-updater.
+> - **`1.1–1.2` Era (`v3.0–v3.3`)**: 2-Pane Settings Hub, PWA 4.0 + mDNS (`curlyplay.local`), Multi-Playlist/Xtream, `.srt` upload, zero-stutter IPTV playback overhaul, universal `io.github.gmepar.curlyplay` package, Leanback banner, `DeviceProfile`, and Android 7–14 compatibility.
+> - **`1.3–1.4` Era (`v4.0–v4.2`)**: 5-button mini-remote & touchscreen adaptation, 5 JUnit4 CI test suites, 196 live-verified channels (including Silk Universal) with 100% raster logos, cinema splash + 48 kHz TV audio engine, `SmoothToggleSwitch`, `SignalPulseView` offline overlay, cross-API signing certificate verification, and always-on auto-updating 3-mirror EPG.
+
+---
+
+## [1.5.0] — 2026-12-15 (`versionCode = 28`)
+
+### Changed
+- **Public Semantic Version Re-Baseline (`4.2.0 → 1.5.0`, `versionCode 27 → 28`)**: Aligned public release numbering to clean `1.x.y` SemVer while strictly incrementing Android `versionCode` to `28`, preserving seamless 1-click in-app updates from `v4.2.0` (`versionCode = 27`) with zero uninstall.
+- **Open-Source Showcase Documentation & Community Standards**: Overhauled `README.md` with comparison matrix, 30-second TV/Downloader/ADB install guide, full controls reference, build-from-source instructions, roadmap, and IPTV disclaimer; refreshed `SECURITY.md`, GitHub issue forms, `User-Agent` headers (`CurlyPlay/1.5.0`), and the GitHub Pages Install & Status Hub (`docs/index.html`).
+
+### Added
+- **Numeric `versionCode` Upgrade Unit Test (`SecurityValidationTest.kt`)**: Extracted `UpdateManager.isUpdateNewer(remoteVersionCode, currentVersionCode)` and added a JUnit4 unit test verifying that `v1.5.0` (`versionCode = 28`) is detected as strictly newer than `v4.2.0` (`versionCode = 27`).
 
 ---
 

@@ -1,6 +1,6 @@
 {
-  "versionCode": 27,
-  "versionName": "4.2.0",
+  "versionCode": 28,
+  "versionName": "1.5.0",
   "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
-  "notes": "CurlyPlay 4.2.0: EPG ყოველთვის ავტომატურად ახლდება (ქეში, სარეზერვო სერვერები, 6-საათიანი განახლება) + ახალი არხი: სილქ უნივერსალი"
+  "notes": "CurlyPlay 1.5.0: სტაბილური 1.X.X რელიზი და განახლებული დოკუმენტაცია"
 }

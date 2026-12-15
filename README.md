@@ -1,208 +1,170 @@
 <div align="center">
 
-<img src="docs/assets/logo.png" alt="CurlyPlay Logo" width="96" height="96" />
+<img src="app/src/main/res/drawable-xhdpi/tv_banner.png" alt="CurlyPlay Android TV Banner" width="320" />
 
 # CurlyPlay
 
-**A 60fps native Android TV IPTV & Media Hub engineered for 1 GB RAM AOSP hardware, paired with an installable PWA Phone Remote (mDNS) and self-healing GitHub CI/CD pipeline.**
+**Open-source, 60fps native Android TV IPTV & Media Hub engineered to fly on 1GB RAM hardware, paired with an install-free PWA phone remote and automated CI/CD.**
 
-[![Latest Release](https://img.shields.io/badge/release-v4.2.0-111827?style=for-the-badge&logo=github)](https://github.com/gmepar/CurlyPlay/releases/latest)
-[![Release APK Build](https://img.shields.io/github/actions/workflow/status/gmepar/CurlyPlay/build.yml?branch=main&style=for-the-badge&label=signed%20apk&logo=githubactions)](https://github.com/gmepar/CurlyPlay/actions/workflows/build.yml)
+[![Latest Release](https://img.shields.io/badge/release-v1.5.0-111827?style=for-the-badge&logo=github)](https://github.com/gmepar/CurlyPlay/releases/latest)
+[![MIT License](https://img.shields.io/badge/license-MIT-64748b?style=for-the-badge)](LICENSE)
+[![Signed APK Build](https://img.shields.io/github/actions/workflow/status/gmepar/CurlyPlay/build.yml?branch=main&style=for-the-badge&label=build%20%26%20tests&logo=githubactions)](https://github.com/gmepar/CurlyPlay/actions/workflows/build.yml)
 [![CI Validator](https://img.shields.io/github/actions/workflow/status/gmepar/CurlyPlay/ci-validate.yml?branch=main&style=for-the-badge&label=ci%20validate&logo=githubactions)](https://github.com/gmepar/CurlyPlay/actions/workflows/ci-validate.yml)
-[![Live Status Dashboard](https://img.shields.io/badge/status_dashboard-live-10b981?style=for-the-badge&logo=githubpages)](https://gmepar.github.io/CurlyPlay/)
 
-[![Kotlin + XML Views](https://img.shields.io/badge/Kotlin-XML%20Views-7f52ff?style=flat-square&logo=kotlin&logoColor=white)](#engineering-highlights--1-gb-ram-architecture)
-[![Android API 24-34](https://img.shields.io/badge/Android%20TV-API%2024%E2%80%9334-3ddc84?style=flat-square&logo=android&logoColor=white)](#local-build--release-signing)
-[![Media3 ExoPlayer](https://img.shields.io/badge/Media3-1.4.1-2563eb?style=flat-square)](#system-architecture)
-[![MIT License](https://img.shields.io/badge/License-MIT-64748b?style=flat-square)](LICENSE)
+[![Android API 24–34](https://img.shields.io/badge/Android%20TV-API%2024%E2%80%9334-3ddc84?style=flat-square&logo=android&logoColor=white)](#30-second-installation)
+[![Kotlin + XML Views](https://img.shields.io/badge/Kotlin-XML%20Views-7f52ff?style=flat-square&logo=kotlin&logoColor=white)](#architecture--build-from-source)
+[![Media3 ExoPlayer](https://img.shields.io/badge/Media3-1.4.1-2563eb?style=flat-square)](#core-highlights)
+[![Live Channel Hub](https://img.shields.io/badge/Live%20Channel%20Hub-gmepar.github.io%2FCurlyPlay-10b981?style=flat-square&logo=githubpages)](https://gmepar.github.io/CurlyPlay/)
 
-[**Download Signed APK (v4.2.0)**](https://gmepar.github.io/CurlyPlay/dl.html) · [**Quick TV Install & Status Dashboard**](https://gmepar.github.io/CurlyPlay/) · [**Security Model**](SECURITY.md) · [**Changelog**](CHANGELOG.md)
+[**Download APK**](https://gmepar.github.io/CurlyPlay/dl.html) · [**Live Install & Status Hub**](https://gmepar.github.io/CurlyPlay/) · [**Report Bug / Feature**](https://github.com/gmepar/CurlyPlay/issues)
 
 </div>
 
 ---
 
-## Engineering Highlights & 1 GB RAM Architecture
+## Why CurlyPlay?
 
-CurlyPlay (`io.github.gmepar.curlyplay`) is a universal Android TV, Google TV, Fire TV, and AOSP IPTV & media hub (`API 24–34`), dynamically scaling from resource-constrained **1 GB RAM AOSP Android 9 TVs** up to 4K flagship boxes and touch Android phones/tablets via `DeviceProfile`. Rather than shipping heavy cross-platform or UI frameworks, the entire application is written in **61 modular Kotlin files + native XML Views** (backed by **5 automated JUnit4 unit test suites** in CI) with only **7 runtime dependencies** (no Jetpack Compose, Glide, Coil, Retrofit, or Lottie) and R8 resource shrinking enabled in Release builds.
+Most Android TV IPTV apps either hide basic controls behind paywalls, flood low-end TVs with ads and tracking SDKs, or stutter heavily on 1GB RAM hardware because they ship bloated cross-platform UI stacks. CurlyPlay is built from scratch in native Kotlin + XML Views to run smoothly on real budget TVs and flagship boxes alike.
 
-- **Zero-Stutter IPTV Playback Engine (`player/`)**: Locks HLS `MediaItem.LiveConfiguration` playback speed at `1.0f` (`6s–8s` target offset) and disables HDMI refresh-rate flicker (`C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF`); uses 3 time-prioritized `DefaultLoadControl` profiles backed by a shared `DefaultAllocator`, smooth mixed-MIME/non-seamless ABR (with a `6.5 Mbps` Low-RAM Auto cap), exponential transient retry backoff (`800ms → 1600ms → 2800ms`, failing fast on permanent 4xx), `HlsMediaSource` (`allowChunklessPreparation = false`), resilient HTTP timeouts (`10s` connect / `15s` read), and automatic `LogoLoader` remote-fetch deferral while `STATE_BUFFERING`.
-- **Zero-Overhead Audio Bypass & Hardware-Safe DSP (`AvSyncAudioProcessor`, `NightAudioController`)**: At default `0 ms` A/V sync offset, `AvSyncAudioProcessor.onConfigure()` returns `AudioFormat.NOT_SET` for pure passthrough with zero per-frame PCM copying; `NightAudioController` (`DynamicsProcessing` on API 28+ with `LoudnessEnhancer` fallback) is never instantiated when OFF.
-- **Anti-Reload, Zero-Touch Failover & Animated Offline Recovery (`FreezeWatchdog`, `AutoStallGuard`, `FailoverManager`, `NetworkWatchdog`, `SignalPulseView`)**: Replaces aggressive black-screen reloads with calm recovery — `TopSlimLoaderView` is debounced by `750 ms` during active playback, `AutoStallGuard` ignores micro-blips (`< 2s`) and applies a session-only 720p cap in-place after 3 sustained stalls within 120 s, `FailoverManager` performs 100% automatic Zero-Touch source failover with a Session Working-URL Cache, `NetworkWatchdog` debounces transient drops (`1.2 s`) into an animated glass offline overlay (`SignalPulseView`) with 1-click retry and automatic stream resume, and `FreezeWatchdog` recovers frozen decoders after `10 s`.
-- **Cinema-Grade Minimalist Cold Start & TV-Verified UI Audio (`Theme.CurlyPlay.Splash`, `UiSoundEngine`)**: Cold launches render a pixel-locked `#07090E` + unobstructed `104 dp` vector icon handing off seamlessly to a radial obsidian splash with spaced typography and a `136 dp` gliding light beam held until `onRenderedFirstFrame()` (`4.5 s` ceiling). Native 48 kHz stereo 16-bit PCM WAV cues cached on disk route strictly via `USAGE_MEDIA` + `CONTENT_TYPE_MUSIC` (`MediaPlayer` for the 900 ms HDMI-wake startup chime and `SoundPool` for tactile focus/select/back clicks, both with `AudioTrack.MODE_STREAM` fallback).
-- **60fps Zero-Flicker RecyclerView, Animated Switches & Bounded Overlays (`SettingsHubController`, `SmoothToggleSwitch`, `SafeLinearLayoutManager`, `LogoLoader`, `MemoryHygieneManager`)**: Every `RecyclerView` enforces `SafeLinearLayoutManager`, `itemAnimator = null`, `setHasFixedSize(true)`, stable IDs + partial payload updates (driving pure-Canvas `SmoothToggleSwitch` `220 ms` sliding toggles with zero neighboring-row flicker), and strict `clipToOutline = true` bounded cards across 720p/1080p/4K and overscan modes. `LogoLoader` serves memory, bundled Georgian PNG assets, and disk caches at 0 ms while deferring remote HTTP fetches during video buffering.
-- **Enterprise Defense-in-Depth Security & 1-Click Updates (`SecureCredentialStore`, `UpdateManager`, `WebRemoteServer`, `PreferencesManager`)**: Xtream passwords are encrypted at rest with Android Keystore `AES/GCM/NoPadding`; 1-click in-app updates enforce trusted GitHub HTTPS hosts on every redirect hop, ZIP `PK` magic, constant-time SHA-256, and **APK signing certificate SHA-256 fingerprint match** (with automatic `onResume()` installer continuation after Unknown Sources permission); `network_security_config.xml` locks all GitHub endpoints to HTTPS; `WebRemoteServer` enforces LAN-only peer checks, DNS Rebinding & CSRF `Host`/`Origin` guards (`403`), 256-bit `24 h` sessions (max `10`, instant revoke/PIN rotate), `60 s` PIN lockout (`429`), strict CSP/SSRF guards, and zero `innerHTML`; and Backup/Restore enforces a `256 KB` cap with allow-listed keys.
-
----
-
-## System Architecture
-
-```mermaid
-flowchart TB
-    subgraph TV["Android TV Client — io.github.gmepar.curlyplay (61 Kotlin Files, XML Views, API 24–34)"]
-        UI["ui/ — 2-Pane Settings Hub, Drawer, EPG Grid, Quick Bar, TouchGestureHelper, Remote Guide, UiSoundEngine"]
-        PLAYER["player/ — Media3 ExoPlayer, PlayerConfigHelper, FreezeWatchdog, AutoStallGuard, FailoverManager, AvSync, SubtitleSync"]
-        DATA["data/ — PlaylistRepository, EpgManager, SecureCredentialStore (AES-GCM), LogoLoader, UpdateManager (SHA-256), CrashGuard"]
-        REMOTE["remote/ — WebRemoteServer (:8787) + MdnsAdvertiser (curlyplay.local)"]
-
-        UI --> PLAYER
-        UI --> DATA
-        REMOTE --> UI
-        REMOTE --> PLAYER
-        DATA --> PLAYER
-    end
-
-    subgraph PHONE["LAN Phone PWA Remote 4.0 (Zero-Install Standalone Web App)"]
-        PWA["http://curlyplay.local:8787 — D-Pad & Touch Trackpad, Live TV Keyboard, Voice Search, 48h EPG, VOD Queue + .srt Upload/Sync, Backup v2"]
-    end
-
-    subgraph DEVOPS["Self-Healing GitHub Actions CI/CD & Static Feeds"]
-        BUILD["build.yml — JUnit4 Tests + Signed Release APK + SHA-256 update-manifest.json"]
-        EPG_JOB["update-epg.yml — Twice-Daily Personal XMLTV Builder (epg.xml.gz + Pages Mirror, 158/196 ch)"]
-        HEALTH["health-check.yml — Weekly Stream & Stub-Loop Detector + Auto-Heal + Replacement PRs"]
-        CI["ci-validate.yml — Unified Repo Integrity, Secret Scan & JUnit4 Unit Tests"]
-        PAGES["GitHub Pages — Live Status Dashboard (docs/index.html)"]
-
-        HEALTH --> PAGES
-        EPG_JOB --> PAGES
-    end
-
-    PWA <-->|"PIN / Session Token + REST JSON over LAN"| REMOTE
-    BUILD -->|"HTTPS + Constant-Time SHA-256"| DATA
-    EPG_JOB -->|"HTTPS Streaming GZIP XMLTV"| DATA
-    HEALTH -->|"channels.json + health-status.json"| DATA
-```
+| Capability | CurlyPlay | Typical TV IPTV Apps |
+| :--- | :---: | :---: |
+| **100% Free & Open-Source (MIT)** | Yes | Closed-source / freemium |
+| **Zero Ads, Trackers, or Paywalls** | Yes | Ads or paid Pro unlock |
+| **Smooth 60fps on 1GB RAM AOSP TVs** | Yes (`DeviceProfile` RAM scaling) | Heavy memory overhead / frame drops |
+| **Install-Free Phone PWA Remote (`curlyplay.local` mDNS)** | Yes (built-in `:8787` web app) | None or separate paid companion app |
+| **1-Click Self-Updater with SHA-256 + Cert Check** | Yes (GitHub Releases verified) | Manual sideloading / Play Store only |
+| **Works with 5-Button Mini Remotes + Touchscreens** | Yes (Mi Box, Google TV, Fire TV, phones) | Often requires full numpad remote |
+| **Automated EPG & Stream Health Pipeline** | Yes (GitHub Actions CI/CD) | Manual playlist/EPG maintenance |
 
 ---
 
-## Feature Matrix
+## Core Highlights
 
-| Domain | Capabilities |
-| :--- | :--- |
-| **Live Playback & Stability** | **196** curated live-verified channels across **12** categories (`channels.json` — Georgian including Silk Universal, English & Russian, 100% verified raster logos), 3 RAM-safe buffer profiles, `1.0f` locked live-edge engine, `FailoverManager` multi-source failover, `AutoStallGuard` in-place 720p protection, `FreezeWatchdog` 10 s silent freeze recovery, `NetworkWatchdog` offline/recovery handling, per-channel aspect ratio (`Fit / Fill / Zoom / 16:9`), audio track, volume boost/trim, and `±500 ms` real-time A/V lip-sync. |
-| **TV, Mini-Remote & Touch UX** | Full 1–2 click support for minimalist 5-button remotes (`OK` Drawer, `↑` Recent Strip, `↓` Quick Controls Bar, optional `←`/`→` D-Pad zapping, `Escape` alias), in-app Remote Controls Guide with live Color Keys display, clean phone/tablet touchscreen gestures (`TouchGestureHelper` tap/edge-swipe/double-tap-seek/brightness/volume), categorized 2-pane Settings Hub (5 sections + System Health card), 3 live dark Surface Themes + 5 Accent Themes, 350 ms Smart Zapping, 1-button Recall (`0` / `LAST_CHANNEL`), Auto Top 15 `"ხშირად ნანახი"`, Hidden Channels & Categories Manager, configurable Startup Channel, Overscan calibration (`0% / 2% / 4%`), Night Dimmer + Warm Eye-Care filter, Idle Pause Screensaver (`5 / 10 / 15 min`), and universal same-key toggle behavior. |
-| **EPG, Catch-Up & VOD** | Always-on auto-updating personal XMLTV feed (**158 / 196** channels matched, `628 KB` gzipped, 60 h window, 3-mirror HTTPS failover, local `epg_cache.xml.gz`, `20s→60s→3m` retry backoff & `6 h` auto-refresh), Full EPG Grid, 1-press `→` 48-hour schedule, Program Detail Card, Global Channel + Program Search, `"რა გადის ახლა?"` Discovery Hub, Catch-Up archive playback + progressive `±10s / ±1m / ±5m` Timeshift Seek UI, VOD Continue Watching (auto-resume + restart), Multi-Playlist M3U & Xtream Codes profiles, VOD Queue (up to 20 URLs), and contextual `.srt` subtitle upload + `±0.5 s` live sync offset (`-10s..+10s`). |
-| **Phone PWA Remote 4.0** | Installable standalone mobile web app served directly from TV on `:8787` with permanent `http://curlyplay.local:8787` mDNS zero-IP discovery, QR auto-login & 4-digit PIN auth, 4-tab mobile UX (`პულტი / არხები / EPG / მედია`), D-Pad + Touch Swipe Trackpad, Live TV Keyboard typing, browser Voice Search (`ka / ru / en`), full 48h Phone EPG, drag-and-drop channel ordering, VOD Cast + `.srt` sync, and JSON Backup/Restore v2. |
-| **Security & DevOps** | Android Keystore `AES/GCM/NoPadding` for Xtream secrets, SHA-256 verified self-updater, XXE-safe EPG streaming, CSP + SSRF + bounded-socket Web Remote, `CrashGuard` log redaction, daily personal EPG workflow, weekly health check with 2-sample static-ad/stub-loop ("заглушка") detection & automated replacement PRs, PR/push CI validator, and live GitHub Pages Status Dashboard. |
+### Zero-Bloat Native Performance
+- **Pure Kotlin + XML Views + Media3 ExoPlayer `1.4.1`**: Entire client in **61 modular Kotlin files** with only **7 runtime dependencies** — zero Jetpack Compose, Glide, Coil, Retrofit, or Lottie, plus R8 minification & resource shrinking in Release builds.
+- **Dynamic Hardware Scaling (`DeviceProfile`)**: Automatically tunes `LogoLoader` bitmap cache (`3 MB → 12 MB`), `RecyclerView` view-cache pools (`8 → 14`), and stream ABR headroom (`6.5 Mbps` Low-RAM Auto cap) from 1GB RAM AOSP 9 TVs up to 4K boxes.
+- **Zero-Stutter IPTV Playback (`player/`)**: `SurfaceView` video pipeline, `MediaItem.LiveConfiguration` speed locked at `1.0f` (`6–8 s` live cushion), 3 time-prioritized `DefaultLoadControl` profiles sharing a single `DefaultAllocator`, zero-copy `AvSyncAudioProcessor` bypass at `0 ms`, `C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF` (no HDMI black-flash), video-first `LogoLoader` HTTP deferral while `STATE_BUFFERING`, and 100% automatic Zero-Touch source failover (`FailoverManager` + `AutoStallGuard` + `FreezeWatchdog`).
+
+### TV-First Ergonomics & Cinema Polish
+- **Instant Branded Launch & TV-Verified Audio**: Pixel-matched `#07090E` obsidian launch splash handing off to a hardware-accelerated gliding light beam held until `onRenderedFirstFrame()`, paired with native **48 kHz stereo PCM WAV** synthesized startup & navigation audio cues (`UiSoundEngine`) routed via `USAGE_MEDIA` + `CONTENT_TYPE_MUSIC`.
+- **Crisp, Bounded 60fps UI**: Pure-Canvas `SmoothToggleSwitch` (`220 ms` sliding toggles with zero neighbor flicker via `RecyclerView` partial payloads), animated glass offline/reconnect overlay (`SignalPulseView`), bounded `1.0f` inset focus frames, continuous non-looping `VerticalFocusStepper` scrolling, and universal same-key toggle behavior across every dialog and overlay.
+- **Channel & Schedule Mastery**: Permanent unique global channel numbers (`1..196`) across all categories/search/EPG/keypad entry, 1-press `→` 48-hour schedule with Catch-Up & `±10s / ±1m / ±5m` Timeshift seek, `"რა გადის ახლა?"` Discovery Hub, Global Channel + Program Search, 3 dark Surface Themes + 5 Accent Themes, Night Dimmer + Warm Eye-Care filter, and Overscan calibration (`0% / 2% / 4%`).
+
+### Install-Free Phone PWA Remote (`:8787`)
+- Hosted directly on your TV over LAN — open **`http://curlyplay.local:8787`** (via mDNS) or scan the TV's QR code in any mobile browser (installable as a standalone PWA, zero Play Store app required).
+- **4-Tab Mobile App**: D-Pad + Touch Swipe Trackpad + Live TV Keyboard + Voice Search, drag-and-drop Channel Manager, full 48-hour Phone EPG browser (browse schedules without interrupting TV playback), VOD Cast + `.srt` subtitle upload/live `±0.5 s` sync, Multi-Playlist (M3U & Xtream Codes) management, JSON Backup/Restore v2, and remote **1-click TV update trigger**.
+
+### Self-Healing Automation & Security
+- **Always-On Auto-Updating EPG**: Twice-daily GitHub Actions XMLTV pipeline (`15 2,14 * * *` UTC, 60-hour window, 26 feeds, **158 / 196** channels, resilient cache merge, conflict-safe push) paired with 3-mirror HTTPS failover in-app (`raw.githubusercontent.com` → `cdn.jsdelivr.net` → `gmepar.github.io`), atomic disk cache (`epg_cache.xml.gz`), `20 s → 60 s → 3 min` startup retry backoff, and `6 h` periodic refresh.
+- **6-Gate Live Stream & Stub Detector**: Weekly GitHub Actions verifier checks HTTP 200 reachability, zero DRM/ENDLIST, anti-stub/anti-promo filtering, 7-second two-pass live sequence + distinct segment SHA-256 motion, `>= 250 kbps` bitrate + MPEG-TS audio/video PMT check, and zero short-TTL expiring tokens.
+- **Defense-in-Depth Security**: Strict HTTPS enforcement in `network_security_config.xml`, Android Keystore `AES/GCM/NoPadding` for Xtream passwords, LAN-only peer checks + DNS Rebinding & CSRF `Host`/`Origin` guards (`403`) + 256-bit `24 h` sessions + `60 s` PIN lockout (`429`) + zero `innerHTML` on `:8787`, XXE-safe XMLTV parsing, and mandatory HTTPS + constant-time SHA-256 + cross-API signing certificate verification on self-updates. See [`SECURITY.md`](SECURITY.md).
 
 ---
 
-## Repository Structure
+## 30-Second Installation
+
+Works on **Android TV, Google TV, Fire TV, Nvidia Shield, Xiaomi Mi Box, and AOSP TVs/phones** (`Android 7.0–14 / API 24–34`, package `io.github.gmepar.curlyplay`).
+
+1. **Direct Link or QR Code (Easiest):**
+   - Open **[https://gmepar.github.io/CurlyPlay/dl.html](https://gmepar.github.io/CurlyPlay/dl.html)** on your TV/phone browser to download the signed `CurlyPlay-release.apk` immediately, or scan the QR code on the **[Live Install & Status Hub](https://gmepar.github.io/CurlyPlay/)**.
+2. **Using the Downloader App (Android TV / Google TV / Fire TV):**
+   - Open **Downloader** on your TV, enter **`gmepar.github.io/CurlyPlay/dl.html`**, and click **Install**.
+3. **Via ADB (1-Liner):**
+   ```bash
+   curl -L -o CurlyPlay-release.apk https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk
+   adb install -r CurlyPlay-release.apk
+   ```
+4. **Bring Your Own Playlist (M3U / Xtream Codes):**
+   - Open the Phone PWA Remote (**Settings → Remote → QR** or `http://curlyplay.local:8787`) and paste any M3U URL or Xtream Codes server/credentials from your phone — no tedious TV-remote typing required.
+
+---
+
+## Controls Reference
+
+| Action | Standard TV Remote | 5-Button Mini Remote (Mi Box / Google TV / Fire Stick) | Phone / Tablet Touch |
+| :--- | :--- | :--- | :--- |
+| **Channel / Category Drawer** | `OK` / `Enter` | `OK` / `Select` | Swipe from left edge or tap `მენიუ` |
+| **Quick Controls Bar** | `↓` (Down) | `↓` (Down) | Single tap on video |
+| **Recent Channels Strip** | `↑` (Up) | `↑` (Up) | Open via Quick Bar / Drawer |
+| **48-Hour Channel Schedule** | `→` on any channel in Drawer or EPG Grid (`←` returns) | `→` on any channel (`←` returns) | Tap channel schedule / EPG tab |
+| **Channel Context Menu** | Long-press `OK` | Long-press `OK` | Long-press channel row |
+| **Direct Number / Recall** | `1–999` global channel #, `0` / `LAST` recall | Quick Bar → Recall | Phone PWA Remote keypad |
+| **Smart Channel Zapping** | `CH+` / `CH-` (or `PgUp` / `PgDn`) | Optional `←` / `→` D-Pad zap toggle in Settings | Swipe / tap channel list |
+| **Close Active Overlay** | `Back` / `Exit` or press same shortcut key again | `Back` or press same direction key again | Tap outside dialog / scrim |
+| **VOD / Catch-Up Seek & Adjust** | `←` / `→` (`±10s / ±1m / ±5m`) | `←` / `→` progressive seek | Double-tap left/right (`±10s`); vertical swipe left (brightness) / right (volume) |
+
+---
+
+## Architecture & Build From Source
 
 ```text
 CurlyPlay/
 ├── app/
-│   ├── build.gradle.kts                  # Android TV app config (minSdk 24, targetSdk 34, R8 minify/shrink)
-│   ├── proguard-rules.pro                # Keep rules + release android.util.Log.v/d/i stripping
-│   └── src/main/
-│       ├── AndroidManifest.xml           # Theme.CurlyPlay.Splash, allowBackup=false, FileProvider, BootReceiver
-│       ├── java/io/github/gmepar/curlyplay/
-│       │   ├── MainActivity.kt           # 3-stage async lifecycle & TV playback coordinator
-│       │   ├── BootReceiver.kt           # Opt-in auto-start on TV boot
-│       │   ├── data/                     # DeviceProfile, PlaylistRepository, EpgManager, SecureCredentialStore,
-│       │   │                             # UpdateManager, PreferencesManager, PlaylistProfileManager, XtreamClient,
-│       │   │                             # LogoLoader, HealthStatusManager, MemoryHygieneManager, CrashGuard, Stats
-│       │   ├── model/                    # Channel, ChannelNumbering, CategoryItem, EpgProgram, AppUpdateInfo, VodProgressItem
-│       │   ├── player/                   # PlayerConfigHelper, AvSyncAudioProcessor, NightAudioController,
-│       │   │                             # FailoverManager, AutoStallGuard, FreezeWatchdog, NetworkWatchdog,
-│       │   │                             # CatchUpHelper, RecallManager, VodResumeManager, VodQueueManager, SubtitleSyncHelper
-│       │   ├── remote/                   # WebRemoteServer (:8787 PWA 4.0), MdnsAdvertiser, QrCodeGenerator
-│       │   └── ui/                       # SettingsHubController, SmoothToggleSwitch, DrawerController, KeyInputHandler,
-│       │                                 # TouchGestureHelper, MenuDialogs, UiSoundEngine, MonogramDrawable, TvFocusAnimator,
-│       │                                 # SurfaceTheme, AccentTheme, SafeLinearLayoutManager, TopSlimLoaderView & adapters
-│       └── res/                          # XML Views, splash launch theme, monochrome vectors & Georgian strings
-│   └── src/test/java/io/github/gmepar/curlyplay/
-│                                         # M3uParserTest, ChannelNumberingTest, SubtitleSyncHelperTest, SecurityValidationTest, EpgParserTest
-├── scripts/
-│   ├── validate_project.py               # Unified CI validator (channels, version, EPG XML, Android XML, Python, secrets)
-│   ├── health_check.py                   # Weekly stream health checker + 2-sample stub/promo-loop detector + PR proposer
-│   ├── build_personal_epg.py             # Lightweight personal XMLTV EPG aggregator (epg.xml.gz)
-│   └── generate_status_page.py           # Static GitHub Pages status dashboard generator (docs/index.html)
-├── docs/
-│   ├── index.html                        # Quick TV Install Hub (QR + 3 methods) & Live Status Dashboard
-│   ├── dl.html                           # Zero-click direct APK download redirector
-│   ├── assets/logo.png                   # Brand logo asset for README & GitHub Pages
-│   └── screenshots/                      # TV & Phone Remote screenshot gallery
-├── .github/
-│   ├── workflows/                        # build.yml, ci-validate.yml, health-check.yml, update-epg.yml
-│   ├── ISSUE_TEMPLATE/                   # Structured bug report & feature request forms
-│   └── pull_request_template.md          # Standardized PR checklist
-├── channels.json                         # Curated live channel catalog (196 channels, 12 categories)
-├── epg.xml.gz                            # Personal lightweight gzipped XMLTV schedule
-├── version.json                          # Release metadata synced with app/build.gradle.kts
-├── CHANGELOG.md                          # Version history (Keep a Changelog)
-├── CONTRIBUTING.md                       # Local dev, validation & PR guidelines
-├── SECURITY.md                           # Security architecture & vulnerability disclosure policy
-└── LICENSE                               # MIT License
+│   ├── build.gradle.kts                  # Android TV app (API 24–34, Media3 1.4.1, R8 minify/shrink)
+│   └── src/
+│       ├── main/java/io/github/gmepar/curlyplay/
+│       │   ├── MainActivity.kt           # 3-stage async startup & live playback coordinator
+│       │   ├── data/                     # EpgManager, PlaylistRepository, UpdateManager, LogoLoader,
+│       │   │                             # DeviceProfile, SecureCredentialStore, XtreamClient, CrashGuard
+│       │   ├── model/                    # Channel, ChannelNumbering, EpgProgram, AppUpdateInfo
+│       │   ├── player/                   # PlayerConfigHelper, FailoverManager, AutoStallGuard,
+│       │   │                             # FreezeWatchdog, NetworkWatchdog, AvSync, NightAudio, SubtitleSync
+│       │   ├── remote/                   # WebRemoteServer (:8787 PWA), MdnsAdvertiser, QrCodeGenerator
+│       │   └── ui/                       # SettingsHubController, SmoothToggleSwitch, DrawerController,
+│       │                                 # KeyInputHandler, TouchGestureHelper, UiSoundEngine, SignalPulseView
+│       └── test/java/io/github/gmepar/curlyplay/
+│                                         # 5 JUnit4 suites: M3uParser, ChannelNumbering, SubtitleSync,
+│                                         # SecurityValidation, EpgParser
+├── scripts/                              # Python 3 stdlib CI tools: validate_project.py, build_personal_epg.py,
+│                                         # health_check.py, generate_status_page.py
+├── docs/                                 # GitHub Pages Install & Live Status Hub (index.html, dl.html, epg.xml.gz)
+└── .github/workflows/                    # build.yml, ci-validate.yml, update-epg.yml, health-check.yml
 ```
 
----
+### Build Locally (JDK 17 + Gradle 8.7 + Android SDK 34)
 
-## Local Build & Release Signing
-
-### Prerequisites
-- **JDK 17** (Temurin / OpenJDK 17)
-- **Gradle 8.7+** and **Android SDK Platform 34**
-- **Python 3.10+** (standard library only — used for repository validation and automation scripts)
-
-### Build & Validate Locally
 ```bash
-# 1. Run unified repository integrity, XML, EPG, and secret checks
+# 1. Clone & run repository integrity checks (Python 3.10+ stdlib only)
+git clone https://github.com/gmepar/CurlyPlay.git
+cd CurlyPlay
 python3 scripts/validate_project.py
 
-# 2. Build a debug APK
+# 2. Run all 5 Kotlin JUnit4 unit test suites
+gradle testDebugUnitTest          # or ./gradlew testDebugUnitTest after `gradle wrapper`
+
+# 3. Build a debug APK
 gradle assembleDebug
 
-# 3. Build a minified, signed release APK (using environment variables — never commit keystores)
-export KEYSTORE_FILE="/path/to/curlyplay-release.p12"
-export KEYSTORE_PASSWORD="<your-store-password>"
-export KEY_ALIAS="<your-key-alias>"
-export KEY_PASSWORD="<your-key-password>"
-gradle assembleRelease
+# 4. Build a minified, signed release APK (optional — set your own keystore env vars)
+export KEYSTORE_FILE="/path/to/release.p12"
+export KEYSTORE_PASSWORD="<store-password>"
+export KEY_ALIAS="<key-alias>"
+export KEY_PASSWORD="<key-password>"
+gradle assembleRelease            # or ./gradlew assembleRelease
 ```
 
-### GitHub Actions Automated Release Secrets
-Pushes to `main` automatically run `.github/workflows/build.yml` to build, sign, hash (SHA-256), and publish `CurlyPlay-release.apk` + `update-manifest.json` under the `latest` release tag. Configure these 4 secrets in **Repository Settings → Secrets and variables → Actions**:
+---
 
-| Secret Name | Purpose |
-| :--- | :--- |
-| `KEYSTORE_BASE64` | Base64-encoded PKCS#12 (`.p12`) release signing keystore |
-| `KEYSTORE_PASSWORD` | Keystore password |
-| `KEY_ALIAS` | Signing key alias inside the keystore |
-| `KEY_PASSWORD` | Private key password |
+## Roadmap
+
+- [ ] **Full English Localization (`values/` + `values-ka/`)** with instant in-app language switch
+- [ ] **First-Run Onboarding Flow** (quick language, playlist source, and remote-type setup)
+- [ ] **Dedicated VOD & Movie Poster Grid** for Xtream VOD and custom M3U movie libraries
+- [ ] **Simple / Family Mode** (streamlined large-print channel grid for non-technical TV viewers)
+- [ ] **F-Droid / IzzyOnDroid Distribution** for reproducible open-source Android TV installs
 
 ---
 
-## Screenshots
+## Contributing & Community
 
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/tv-live-drawer.png" alt="CurlyPlay TV Live Drawer & EPG Preview" width="100%" /><br />
-      <sub><b>Main TV Drawer &amp; Live EPG Preview</b> — Bounded focus borders, 10-channel page jump &amp; monogram fallbacks</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/tv-epg-grid.png" alt="CurlyPlay Full EPG Grid & 48h Schedule" width="100%" /><br />
-      <sub><b>Full EPG Grid &amp; 1-Press 48-Hour Schedule</b> — Press <code>→</code> on any channel for full 48h listings &amp; Catch-Up</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/tv-settings-hub.png" alt="CurlyPlay 2-Pane Settings Hub & System Health" width="100%" /><br />
-      <sub><b>Categorized 2-Pane Settings Hub</b> — Surface/Accent Themes, Buffer Profiles, Sounds &amp; System Health card</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/phone-pwa-remote.png" alt="CurlyPlay Phone PWA Remote 4.0" width="100%" /><br />
-      <sub><b>Phone PWA Remote 4.0 (<code>curlyplay.local:8787</code>)</b> — Trackpad, Voice, Live Keyboard, 48h EPG &amp; VOD/SRT Cast</sub>
-    </td>
-  </tr>
-</table>
+Contributions, bug reports, and device compatibility reports are welcome! Read [`CONTRIBUTING.md`](CONTRIBUTING.md) for the low-RAM coding guardrails and PR checklist, [`SECURITY.md`](SECURITY.md) for our threat model and responsible disclosure process, and [`CHANGELOG.md`](CHANGELOG.md) for the full release history.
 
-> *Tip: Capture and drop updated TV/phone screenshots into [`docs/screenshots/`](docs/screenshots/README.md) using the filenames above to populate the gallery automatically.*
+## Disclaimer
 
----
+CurlyPlay is an open-source IPTV and media player application. It does not host, sell, or provide paid television subscriptions or copyrighted media streams. Users can load any legal M3U playlist or Xtream Codes portal they own; the bundled demo catalog in `channels.json` points exclusively to publicly accessible free-to-air broadcasts and open FAST streams.
 
-## License & Credits
+## License & Author
 
-Licensed under the [MIT License](LICENSE).  
-**CurlyPlay** is engineered and maintained by **Gigi Meparishvili** (`gmepar`).
+Released under the **[MIT License](LICENSE)** — Copyright © 2026 **Gigi Meparishvili** ([@gmepar](https://github.com/gmepar)).
+
+If CurlyPlay made an old 1GB RAM TV feel snappy again — or helped your own Android TV project — consider giving the repository a **Star**, opening an issue with your TV model, or submitting a pull request!

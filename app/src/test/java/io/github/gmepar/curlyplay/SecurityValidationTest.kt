@@ -270,4 +270,13 @@ class SecurityValidationTest {
         )
         assertTrue(UpdateManager.extractJarCertDigests(File("nonexistent-curlyplay-update.apk")).isEmpty())
     }
+
+    @Test
+    fun updateVersionCheck_comparesStrictlyByNumericVersionCodeAcrossRebaseline() {
+        // v1.5.0 (versionCode = 28) MUST be detected as newer than v4.2.0 (versionCode = 27)
+        assertTrue(UpdateManager.isUpdateNewer(remoteVersionCode = 28, currentVersionCode = 27))
+        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 28, currentVersionCode = 28))
+        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 27, currentVersionCode = 28))
+        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 0, currentVersionCode = 27))
+    }
 }

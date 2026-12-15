@@ -103,7 +103,7 @@ class UpdateManager(private val context: Context) {
             val validUrl = isAllowedUpdateUrl(apkUrl) && apkUrl.startsWith(ALLOWED_PREFIX)
             val validSha = sha256.length == 64 && sha256.all { it in '0'..'9' || it in 'a'..'f' }
 
-            if (versionCode > BuildConfig.VERSION_CODE && validUrl && validSha) {
+            if (isUpdateNewer(versionCode, BuildConfig.VERSION_CODE) && validUrl && validSha) {
                 AppUpdateInfo(
                     versionCode = versionCode,
                     versionName = versionName.ifEmpty { versionCode.toString() },
@@ -533,7 +533,7 @@ class UpdateManager(private val context: Context) {
     }
 
     companion object {
-        private const val USER_AGENT = "CurlyPlay/4.2.0 (Android TV)"
+        private const val USER_AGENT = "CurlyPlay/1.5.0 (Android TV)"
         private const val ALLOWED_PREFIX = "https://github.com/gmepar/CurlyPlay/"
         const val MANIFEST_URL =
             "https://github.com/gmepar/CurlyPlay/releases/download/latest/update-manifest.json"
@@ -655,6 +655,10 @@ class UpdateManager(private val context: Context) {
             } catch (_: Throwable) {
                 // Ignore unreadable or unsigned entries
             }
+        }
+
+        internal fun isUpdateNewer(remoteVersionCode: Int, currentVersionCode: Int): Boolean {
+            return remoteVersionCode > currentVersionCode
         }
 
         internal fun isAllowedUpdateUrl(rawUrl: String): Boolean {
