@@ -11,6 +11,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.6.1] — 2026-12-16 (`versionCode = 30`)
+
+### Fixed
+- **Broken Chunkless HLS Starts (`სილქ უნივერსალი`) & Mid-Stream Drops (`GDS`, `Setanta`) (`PlayerConfigHelper.kt`, `MainActivity.kt`, `FailoverManager.kt`)**:
+  - Disabled `setAllowChunklessPreparation(false)` on `HlsMediaSource.Factory` so regional IPTV streams with quirky `CODECS` attributes (e.g., `avc1.64081f` on `bozztv.com`) decode cleanly on AOSP 9 MediaCodec instead of hanging black.
+  - Added clean persistent HTTP headers (`Accept: */*`, `Connection: keep-alive`) and tightened `LiveConfiguration` (`6 s` target / `3–15 s` window) to stay safely inside 4-segment (`20 s`) regional Flussonic sliding windows.
+  - Implemented **silent mid-stream self-healing reconnect**: automatically recovers invisibly (zero error popups, zero black fade veil) from `BehindLiveWindowException`, transient network/container IO errors, unexpected live `STATE_ENDED`, and `>= 6 s` mid-playback stalls via up to 2 silent in-place `seekToDefaultPosition() + prepare()` reconnects (`600 ms` backoff), automatic backup rollover in `FailoverManager`, and automatic retry-counter reset after `>= 20 s` of smooth playback.
+- **Zero-Nagging Live TV Experience (`MainActivity.kt`)**:
+  - Suppressed all non-essential live banners/toasts (backup-source badge, auto-quality downgrade toast, video-freeze recovery toast, redundant reconnect toast) and removed focus-stealing from the minimal unavailable notice so `CH+`/`CH-`, `DPAD_UP/DOWN`, `OK`, and `0–9` channel switching remain 100% instantaneous.
+
+### Added
+- **100% Automatic Bandwidth & Rebuffer Adaptation (`AutoQualityController.kt`, `PlayerConfigHelper.kt`, `MainActivity.kt`)**:
+  - Continuously monitors ExoPlayer's `DefaultBandwidthMeter` estimate and mid-playback rebuffer frequency: silently steps down to `1.8 Mbps / 540p` on `< 2.2 Mbps` bandwidth or `>= 2` rebuffers in `35 s`, steps down to `1.0 Mbps / 480p` on `>= 2` further rebuffers (always with `exceedVideoConstraintsIfNecessary = true`), and automatically restores normal quality after `90 s` of smooth playback at `>= 4.5 Mbps`.
+- **Sustained Multi-Refresh Stream Health Check & Unit Tests (`scripts/health_check.py`, `SecurityValidationTest.kt`, `ChannelNumberingTest.kt`)**:
+  - Upgraded `scripts/health_check.py` to flag streams that drop or stall on consecutive playlist refreshes (`Poll #2` / `Poll #3`) and added JUnit4 unit tests covering `AutoQualityController` downgrade/recovery state transitions and strict Georgian-first contiguous catalog numbering.
+
+### Changed
+- **Setanta Inside `ქართული` & Strict `#1 .. #16` Georgian-First Numbering (`channels.json`, `DrawerController.kt`)**:
+  - Moved all live Setanta channels (`Setanta Sports 2 Georgia`, `Setanta Sports 3`) into `ქართული` right after the Georgian TV block (`#1 .. #16`), followed immediately by all foreign TV channels (`#17 .. #173`) and `რადიო` (`#174 .. #182`), with explicit `"ქართული"`-first category ordering in `DrawerController`.
+
+---
+
 ## [1.6.0] — 2026-12-16 (`versionCode = 29`)
 
 ### Fixed

@@ -533,7 +533,7 @@ class UpdateManager(private val context: Context) {
     }
 
     companion object {
-        private const val USER_AGENT = "CurlyPlay/1.6.0 (Android TV)"
+        private const val USER_AGENT = "CurlyPlay/1.6.1 (Android TV)"
         private const val ALLOWED_PREFIX = "https://github.com/gmepar/CurlyPlay/"
         const val MANIFEST_URL =
             "https://github.com/gmepar/CurlyPlay/releases/download/latest/update-manifest.json"

@@ -4,6 +4,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
 import io.github.gmepar.curlyplay.data.PreferencesManager
 import io.github.gmepar.curlyplay.data.UpdateManager
+import io.github.gmepar.curlyplay.player.AutoQualityController
 import io.github.gmepar.curlyplay.player.PlayerConfigHelper
 import io.github.gmepar.curlyplay.remote.WebRemoteServer
 import org.junit.Assert.assertEquals
@@ -278,9 +279,11 @@ class SecurityValidationTest {
         assertTrue(UpdateManager.isUpdateNewer(remoteVersionCode = 28, currentVersionCode = 27))
         // v1.6.0 (versionCode = 29) MUST be detected as newer than v1.5.0 (versionCode = 28)
         assertTrue(UpdateManager.isUpdateNewer(remoteVersionCode = 29, currentVersionCode = 28))
-        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 29, currentVersionCode = 29))
-        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 28, currentVersionCode = 29))
-        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 0, currentVersionCode = 28))
+        // v1.6.1 (versionCode = 30) MUST be detected as newer than v1.6.0 (versionCode = 29)
+        assertTrue(UpdateManager.isUpdateNewer(remoteVersionCode = 30, currentVersionCode = 29))
+        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 30, currentVersionCode = 30))
+        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 29, currentVersionCode = 30))
+        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 0, currentVersionCode = 29))
     }
 
     @Test
@@ -312,5 +315,47 @@ class SecurityValidationTest {
     @Test
     fun offlineChannelAutoHide_defaultsToEnabledForCleanCatalog() {
         assertTrue(PreferencesManager.DEFAULT_WORKING_CHANNELS_ONLY)
+    }
+
+    @Test
+    fun autoQualityController_downgradesOnRebuffersOrLowBandwidthAndRecoversCleanly() {
+        val ctrl = AutoQualityController()
+        ctrl.resetForChannel("https://example.com/live.m3u8", nowMs = 1_000L)
+        assertEquals(AutoQualityController.Tier.NORMAL, ctrl.currentTier)
+
+        // Initial tune rebuffers before first frame are ignored
+        assertFalse(ctrl.onRebufferDetected(2_000L))
+        assertFalse(ctrl.onRebufferDetected(3_000L))
+        assertEquals(AutoQualityController.Tier.NORMAL, ctrl.currentTier)
+
+        // First frame rendered -> playback smooth
+        assertFalse(ctrl.onPlaybackSmooth(5_000L))
+
+        // 2 genuine rebuffers within 35s -> silently step down to SLOW_540P (1.8 Mbps / 540p)
+        assertFalse(ctrl.onRebufferDetected(10_000L))
+        assertTrue(ctrl.onRebufferDetected(20_000L))
+        assertEquals(AutoQualityController.Tier.SLOW_540P, ctrl.currentTier)
+
+        // 2 additional rebuffers within 35s -> silently step down to ULTRA_SLOW_480P (1.0 Mbps / 480p)
+        assertFalse(ctrl.onRebufferDetected(28_000L))
+        assertTrue(ctrl.onRebufferDetected(36_000L))
+        assertEquals(AutoQualityController.Tier.ULTRA_SLOW_480P, ctrl.currentTier)
+
+        // High bandwidth alone before 90s smooth playback does NOT prematurely recover
+        assertFalse(ctrl.onPlaybackSmooth(40_000L))
+        assertFalse(ctrl.onBandwidthEstimate(6_000_000L, 100_000L))
+        assertEquals(AutoQualityController.Tier.ULTRA_SLOW_480P, ctrl.currentTier)
+
+        // Once >= 90s smooth playback AND bandwidth >= 4.5 Mbps -> silently restores NORMAL
+        assertTrue(ctrl.onBandwidthEstimate(5_000_000L, 131_000L))
+        assertEquals(AutoQualityController.Tier.NORMAL, ctrl.currentTier)
+
+        // Low measured bandwidth (< 2.2 Mbps) immediately triggers SLOW_540P
+        assertTrue(ctrl.onBandwidthEstimate(1_500_000L, 140_000L))
+        assertEquals(AutoQualityController.Tier.SLOW_540P, ctrl.currentTier)
+
+        // Channel switch resets tier back to NORMAL cleanly
+        ctrl.resetForChannel("https://example.com/other.m3u8", nowMs = 150_000L)
+        assertEquals(AutoQualityController.Tier.NORMAL, ctrl.currentTier)
     }
 }

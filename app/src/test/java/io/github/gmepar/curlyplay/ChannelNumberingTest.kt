@@ -2,10 +2,13 @@ package io.github.gmepar.curlyplay
 
 import io.github.gmepar.curlyplay.model.Channel
 import io.github.gmepar.curlyplay.model.ChannelNumbering
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class ChannelNumberingTest {
 
@@ -66,5 +69,51 @@ class ChannelNumberingTest {
         )
         val resolved = ChannelNumbering.resolveNumberedChannel(numbered, unnumberedCopy)
         assertEquals(5, resolved.number)
+    }
+
+    @Test
+    fun catalogChannelsJson_enforcesStrictGeorgianFirstContiguousNumberingIncludingSetanta() {
+        val candidates = listOf(File("channels.json"), File("../channels.json"), File("../../channels.json"))
+        val file = candidates.firstOrNull { it.isFile }
+        assertNotNull("Expected channels.json in repository root", file)
+
+        val root = JSONObject(file!!.readText(Charsets.UTF_8))
+        val arr = root.getJSONArray("channels")
+        val parsed = ArrayList<Channel>(arr.length())
+        for (i in 0 until arr.length()) {
+            val obj = arr.getJSONObject(i)
+            parsed.add(
+                Channel(
+                    name = obj.getString("name"),
+                    category = obj.getString("category"),
+                    url = obj.getString("url")
+                )
+            )
+        }
+        val numbered = ChannelNumbering.assignGlobalNumbers(parsed)
+        val georgian = numbered.filter { it.category == "ქართული" }
+        val foreignTv = numbered.filter { it.category != "ქართული" && it.category != "რადიო" }
+
+        assertTrue("Expected Georgian channels in catalog", georgian.isNotEmpty())
+        assertTrue("Expected foreign TV channels in catalog", foreignTv.isNotEmpty())
+
+        // Every Setanta channel MUST reside in "ქართული"
+        val setantaChannels = numbered.filter {
+            it.name.contains("setanta", ignoreCase = true) || it.name.contains("სეტანტა", ignoreCase = true)
+        }
+        assertTrue("Expected Setanta channels in catalog", setantaChannels.isNotEmpty())
+        for (s in setantaChannels) {
+            assertEquals("Setanta channel ${s.name} must be in ქართული", "ქართული", s.category)
+        }
+
+        // All Georgian channels MUST occupy #1 .. #K contiguously, strictly before every foreign TV channel
+        val expectedContiguous = (1..georgian.size).toList()
+        assertEquals(expectedContiguous, georgian.map { it.number })
+        val maxGeorgianNum = georgian.maxOf { it.number }
+        val minForeignNum = foreignTv.minOf { it.number }
+        assertTrue(
+            "Expected all Georgian channels (#1..#$maxGeorgianNum) strictly before foreign TV (#$minForeignNum+)",
+            maxGeorgianNum < minForeignNum
+        )
     }
 }

@@ -178,19 +178,20 @@ class PlayerConfigHelper {
     }
 
     /**
-     * Gentle live HLS drift-smoothing with a 7s safety cushion so minor segment delays
-     * never empty the buffer and catch-up stays smooth (0.97x - 1.03x) without jerky jumps.
+     * Gentle live HLS drift-smoothing with a 6s safety cushion (fitting safely inside
+     * 4-segment / 20s regional Flussonic windows like GDS & Setanta so playback never
+     * drifts off the back edge into BehindLiveWindowException).
      */
     fun buildLiveConfiguration(bufferMode: Int): MediaItem.LiveConfiguration {
         val targetOffsetMs = if (bufferMode == PreferencesManager.BUFFER_ULTRA_FAST) {
-            5_500L
+            5_000L
         } else {
-            7_000L
+            6_000L
         }
         return MediaItem.LiveConfiguration.Builder()
             .setTargetOffsetMs(targetOffsetMs)
-            .setMinOffsetMs(3_500L)
-            .setMaxOffsetMs(18_000L)
+            .setMinOffsetMs(3_000L)
+            .setMaxOffsetMs(15_000L)
             .setMinPlaybackSpeed(0.97f)
             .setMaxPlaybackSpeed(1.03f)
             .build()
@@ -223,17 +224,19 @@ class PlayerConfigHelper {
         referer: String?
     ): DefaultHttpDataSource.Factory {
         val effectiveUa = userAgent.takeIf { it.isNotBlank() } ?: IPTV_USER_AGENT
+        val defaultHeaders = LinkedHashMap<String, String>(3)
+        defaultHeaders["Accept"] = "*/*"
+        defaultHeaders["Connection"] = "keep-alive"
+        if (!referer.isNullOrBlank()) {
+            defaultHeaders["Referer"] = referer
+        }
         return DefaultHttpDataSource.Factory()
             .setConnectTimeoutMs(HTTP_CONNECT_TIMEOUT_MS)
             .setReadTimeoutMs(HTTP_READ_TIMEOUT_MS)
             .setAllowCrossProtocolRedirects(true)
             .setKeepPostFor302Redirects(true)
             .setUserAgent(effectiveUa)
-            .apply {
-                if (!referer.isNullOrBlank()) {
-                    setDefaultRequestProperties(mapOf("Referer" to referer))
-                }
-            }
+            .setDefaultRequestProperties(defaultHeaders)
     }
 
     fun preferredLanguagesForPreset(preset: Int): Array<String> = when (preset) {
@@ -251,14 +254,32 @@ class PlayerConfigHelper {
         clearAudioOverride: Boolean = false,
         sessionStallCap720p: Boolean = false,
         forceStereoFallback: Boolean = sessionStereoFallbackActive,
-        isLowRamDevice: Boolean = false
+        isLowRamDevice: Boolean = false,
+        autoQualityTier: AutoQualityController.Tier = AutoQualityController.Tier.NORMAL
     ) {
         if (selector == null) return
         val builder = selector.buildUponParameters()
             .setAllowVideoMixedMimeTypeAdaptiveness(true)
             .setAllowVideoNonSeamlessAdaptiveness(true)
             .setExceedRendererCapabilitiesIfNecessary(false)
-        if (lowInternet || sessionStallCap720p) {
+        if (autoQualityTier != AutoQualityController.Tier.NORMAL) {
+            // 100% Automatic Slow-Internet Adaptation (540p/1.8Mbps or 480p/1.0Mbps)
+            // Always keeps exceedVideoConstraintsIfNecessary=true so single-bitrate streams NEVER go black
+            val cappedHeight = if (maxHeight in 1 until autoQualityTier.maxHeight) {
+                maxHeight
+            } else {
+                autoQualityTier.maxHeight
+            }
+            val cappedWidth = if (cappedHeight == autoQualityTier.maxHeight) {
+                autoQualityTier.maxWidth
+            } else {
+                Int.MAX_VALUE
+            }
+            builder.setMaxVideoSize(cappedWidth, cappedHeight)
+            builder.setMaxVideoBitrate(autoQualityTier.maxBitrateBps)
+            builder.setMaxVideoFrameRate(autoQualityTier.maxFrameRate)
+            builder.setExceedVideoConstraintsIfNecessary(true)
+        } else if (lowInternet || sessionStallCap720p) {
             val effectiveHeight = if (maxHeight in 1..720) maxHeight else 720
             val effectiveWidth = if (effectiveHeight == 720) 1280 else Int.MAX_VALUE
             val effectiveBitrate = if (sessionStallCap720p) {

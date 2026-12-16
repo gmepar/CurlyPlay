@@ -86,6 +86,17 @@ class FailoverManager(
         }
     }
 
+    /**
+     * Called after >= 20s of uninterrupted smooth playback so long viewing sessions can
+     * transparently recover from occasional future CDN hiccups via backup rollover again.
+     */
+    fun resetFailoverHistoryForSustainedPlayback() {
+        val url = activeStreamUrl?.takeIf { it.isNotBlank() } ?: return
+        failoverAttempts = 0
+        triedUrls.clear()
+        triedUrls.add(url)
+    }
+
     fun markActiveChannelFailed() {
         val ch = activeChannel ?: return
         sessionFailedChannels.add(ch.url)

@@ -172,7 +172,7 @@ class HealthStatusManager {
             HEALTH_MIRROR_PAGES_URL
         )
 
-        private const val USER_AGENT = "CurlyPlay/1.6.0 (Android TV)"
+        private const val USER_AGENT = "CurlyPlay/1.6.1 (Android TV)"
         private const val CONNECT_TIMEOUT_MS = 8_000
         private const val READ_TIMEOUT_MS = 10_000
         private const val MAX_RESPONSE_BYTES = 512 * 1024

@@ -62,6 +62,8 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.upstream.BandwidthMeter
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.RecyclerView
 import io.github.gmepar.curlyplay.data.CrashGuard
@@ -80,6 +82,7 @@ import io.github.gmepar.curlyplay.model.AppUpdateInfo
 import io.github.gmepar.curlyplay.model.CategoryType
 import io.github.gmepar.curlyplay.model.Channel
 import io.github.gmepar.curlyplay.model.EpgProgram
+import io.github.gmepar.curlyplay.player.AutoQualityController
 import io.github.gmepar.curlyplay.player.AutoStallGuard
 import io.github.gmepar.curlyplay.player.AvSyncAudioProcessor
 import io.github.gmepar.curlyplay.player.CatchUpHelper
@@ -289,6 +292,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var keyInputHandler: KeyInputHandler
     private lateinit var recentStripAdapter: RecentStripAdapter
     private var settingsHubController: SettingsHubController? = null
+    private val autoQualityController = AutoQualityController()
     private val autoStallGuard = AutoStallGuard()
     private val healthStatusManager = HealthStatusManager()
     private val playerConfigHelper = PlayerConfigHelper()
@@ -310,6 +314,7 @@ class MainActivity : AppCompatActivity() {
 
     private var exoPlayer: ExoPlayer? = null
     private var trackSelector: DefaultTrackSelector? = null
+    private var bandwidthMeter: DefaultBandwidthMeter? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var currentAudioSessionId: Int = C.AUDIO_SESSION_ID_UNSET
 
@@ -427,6 +432,8 @@ class MainActivity : AppCompatActivity() {
     private var lastNaturalAspectRatio: Float = 16f / 9f
 
     private var retryCount: Int = 0
+    private var silentReconnectAttempts: Int = 0
+    private var midPlaybackBufferingRebufferCounted: Boolean = false
     private var isRetryPending: Boolean = false
     private var stallReconnectAttempted: Boolean = false
     private var hasTerminalPlaybackError: Boolean = false
@@ -561,14 +568,12 @@ class MainActivity : AppCompatActivity() {
             return@Runnable
         }
 
-        // First try silent backupUrl failover whenever an alternate URL exists
-        if (!isCastMode && failoverManager.hasAlternateBackup()) {
-            if (failoverManager.tryImmediateFailover()) {
-                return@Runnable
-            }
+        // First try silent live reconnect or backupUrl failover
+        if (!isCastMode && trySilentLiveSelfHeal()) {
+            return@Runnable
         }
 
-        // No working URL produced a frame within 7.5s -> stop endless spinner and show clean recovery card
+        // No working URL produced a frame -> stop endless spinner and show minimal non-blocking notice
         player.stop()
         if (!isCastMode) {
             failoverManager.markActiveChannelFailed()
@@ -582,6 +587,76 @@ class MainActivity : AppCompatActivity() {
         markIntroContentReady()
         updateKeepScreenOn(false)
         showUnavailableOverlay(channel)
+    }
+
+    private val silentReconnectRunnable = Runnable {
+        if (isFinishing || isDestroyed || wasPausedByLifecycle || networkWatchdog.isOffline()) return@Runnable
+        val player = exoPlayer ?: return@Runnable
+        val channel = currentChannel ?: return@Runnable
+        try {
+            if (player.currentMediaItem != null) {
+                player.seekToDefaultPosition()
+                player.prepare()
+                player.playWhenReady = true
+                player.play()
+                scheduleStallWatchdog()
+            } else {
+                val targetUrl = activeStreamUrl.ifEmpty { failoverManager.currentStreamUrl ?: channel.url }
+                prepareUrl(channel, targetUrl, isRecovery = true)
+            }
+        } catch (_: Throwable) {
+            val targetUrl = activeStreamUrl.ifEmpty { failoverManager.currentStreamUrl ?: channel.url }
+            prepareUrl(channel, targetUrl, isRecovery = true)
+        }
+    }
+
+    private val midPlaybackStallRunnable = Runnable {
+        if (isFinishing || isDestroyed || wasPausedByLifecycle || networkWatchdog.isOffline()) return@Runnable
+        val player = exoPlayer ?: return@Runnable
+        if (!hasRenderedFrameForCurrentTune || player.playbackState != Player.STATE_BUFFERING || !player.playWhenReady) {
+            return@Runnable
+        }
+        if (!isCastMode && !isArchiveMode && !isCurrentPlaybackVod) {
+            trySilentLiveSelfHeal()
+        }
+    }
+
+    private val sustainedPlaybackResetRunnable = Runnable {
+        if (isFinishing || isDestroyed || wasPausedByLifecycle) return@Runnable
+        val player = exoPlayer ?: return@Runnable
+        if (player.isPlaying && player.playbackState == Player.STATE_READY) {
+            silentReconnectAttempts = 0
+            retryCount = 0
+            failoverManager.resetFailoverHistoryForSustainedPlayback()
+        }
+    }
+
+    private val autoQualityRecoveryRunnable = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed || wasPausedByLifecycle) return
+            val player = exoPlayer ?: return
+            if (player.isPlaying && player.playbackState == Player.STATE_READY &&
+                autoQualityController.currentTier != AutoQualityController.Tier.NORMAL
+            ) {
+                if (autoQualityController.evaluateRecovery(SystemClock.elapsedRealtime())) {
+                    applyTrackParameters(clearAudioOverride = false)
+                } else {
+                    mainHandler.postDelayed(this, AUTO_QUALITY_RECOVERY_POLL_MS)
+                }
+            }
+        }
+    }
+
+    private val bandwidthListener = BandwidthMeter.EventListener { _, _, bitrateEstimate ->
+        if (isFinishing || isDestroyed || wasPausedByLifecycle || isCastMode || isArchiveMode) return@EventListener
+        if (bitrateEstimate <= 0L) return@EventListener
+        if (autoQualityController.onBandwidthEstimate(bitrateEstimate, SystemClock.elapsedRealtime())) {
+            applyTrackParameters(clearAudioOverride = false)
+            if (autoQualityController.currentTier != AutoQualityController.Tier.NORMAL) {
+                mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
+                mainHandler.postDelayed(autoQualityRecoveryRunnable, AUTO_QUALITY_RECOVERY_POLL_MS)
+            }
+        }
     }
 
     private val introHardCapRunnable = Runnable {
@@ -606,15 +681,8 @@ class MainActivity : AppCompatActivity() {
         if (!isCastMode && !isArchiveMode &&
             autoStallGuard.checkSustainedStall(preferencesManager.isAutoStallGuardEnabled())
         ) {
-            // Apply 720p TrackSelectionParameters cap IN-PLACE without player.prepare() or black screen
+            // Silently apply ABR TrackSelectionParameters cap IN-PLACE (zero toast, zero black screen)
             applyTrackParameters(clearAudioOverride = false)
-            if (!isAmbientMode && !isIntroVisible && !isFastSplashVisible) {
-                showBannerMessage(
-                    message = getString(R.string.msg_auto_stall_optimized),
-                    isError = false,
-                    autoHideMs = 3_500L
-                )
-            }
         }
     }
 
@@ -642,6 +710,8 @@ class MainActivity : AppCompatActivity() {
                     val isActivePlay = exoPlayer?.playWhenReady == true &&
                         !wasPausedByLifecycle &&
                         !networkWatchdog.isOffline()
+                    mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
+                    mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
                     if (!isCastMode && !isArchiveMode) {
                         autoStallGuard.onBufferingStarted(
                             enabled = preferencesManager.isAutoStallGuardEnabled(),
@@ -654,6 +724,18 @@ class MainActivity : AppCompatActivity() {
                         if (isActivePlay && !isUserSeeking && preferencesManager.isAutoStallGuardEnabled()) {
                             mainHandler.postDelayed(sustainedStallCheckRunnable, AutoStallGuard.MIN_STALL_DURATION_MS)
                         }
+                        if (isActivePlay && !isUserSeeking && hasRenderedFrameForCurrentTune) {
+                            if (!midPlaybackBufferingRebufferCounted) {
+                                midPlaybackBufferingRebufferCounted = true
+                                if (autoQualityController.onRebufferDetected(SystemClock.elapsedRealtime())) {
+                                    applyTrackParameters(clearAudioOverride = false)
+                                }
+                            }
+                            if (!isCurrentPlaybackVod) {
+                                mainHandler.removeCallbacks(midPlaybackStallRunnable)
+                                mainHandler.postDelayed(midPlaybackStallRunnable, MID_PLAYBACK_STALL_MS)
+                            }
+                        }
                     }
                     failoverManager.onBufferingStarted(
                         isPlayWhenReady = isActivePlay,
@@ -665,17 +747,12 @@ class MainActivity : AppCompatActivity() {
                 Player.STATE_READY -> {
                     if (::logoLoader.isInitialized) logoLoader.setVideoBuffering(false)
                     mainHandler.removeCallbacks(sustainedStallCheckRunnable)
+                    mainHandler.removeCallbacks(midPlaybackStallRunnable)
+                    midPlaybackBufferingRebufferCounted = false
                     if (!isCastMode && !isArchiveMode &&
                         autoStallGuard.onPlaybackReady(preferencesManager.isAutoStallGuardEnabled())
                     ) {
                         applyTrackParameters(clearAudioOverride = false)
-                        if (!isAmbientMode && !isIntroVisible && !isFastSplashVisible) {
-                            showBannerMessage(
-                                message = getString(R.string.msg_auto_stall_optimized),
-                                isError = false,
-                                autoHideMs = 3_500L
-                            )
-                        }
                     } else {
                         autoStallGuard.onPlaybackReady(false)
                     }
@@ -685,6 +762,15 @@ class MainActivity : AppCompatActivity() {
                         failoverManager.cancelBufferingMonitor()
                         if (!isCastMode && !isArchiveMode) {
                             failoverManager.markActiveUrlWorking()
+                            if (autoQualityController.onPlaybackSmooth(SystemClock.elapsedRealtime())) {
+                                applyTrackParameters(clearAudioOverride = false)
+                            }
+                            mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
+                            mainHandler.postDelayed(sustainedPlaybackResetRunnable, SUSTAINED_PLAYBACK_RESET_MS)
+                            if (autoQualityController.currentTier != AutoQualityController.Tier.NORMAL) {
+                                mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
+                                mainHandler.postDelayed(autoQualityRecoveryRunnable, AUTO_QUALITY_RECOVERY_POLL_MS)
+                            }
                         }
                         cancelStallWatchdog()
                         setTopLoaderActive(false)
@@ -759,6 +845,10 @@ class MainActivity : AppCompatActivity() {
                 Player.STATE_ENDED -> {
                     if (::logoLoader.isInitialized) logoLoader.setVideoBuffering(false)
                     mainHandler.removeCallbacks(sustainedStallCheckRunnable)
+                    mainHandler.removeCallbacks(midPlaybackStallRunnable)
+                    mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
+                    mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
+                    midPlaybackBufferingRebufferCounted = false
                     autoStallGuard.cancelActiveBuffering()
                     isPlayerPlayingSnapshot = false
                     playbackStateSnapshot = "paused"
@@ -782,6 +872,11 @@ class MainActivity : AppCompatActivity() {
                                 bannerOverride = getString(R.string.msg_vod_queue_next, nextQueued.title)
                             )
                         }
+                    } else if (!wasPausedByLifecycle && !networkWatchdog.isOffline() && currentChannel != null) {
+                        // Unexpected STATE_ENDED on a live stream -> silently reconnect in-place
+                        if (!trySilentLiveSelfHeal()) {
+                            currentChannel?.let { showUnavailableOverlay(it) }
+                        }
                     }
                 }
                 Player.STATE_IDLE -> {
@@ -804,10 +899,21 @@ class MainActivity : AppCompatActivity() {
 
         override fun onRenderedFirstFrame() {
             hasRenderedFrameForCurrentTune = true
+            midPlaybackBufferingRebufferCounted = false
+            mainHandler.removeCallbacks(midPlaybackStallRunnable)
             failoverManager.cancelBufferingMonitor()
             cancelStallWatchdog()
             if (!isCastMode && !isArchiveMode) {
                 failoverManager.markActiveUrlWorking()
+                if (autoQualityController.onPlaybackSmooth(SystemClock.elapsedRealtime())) {
+                    applyTrackParameters(clearAudioOverride = false)
+                }
+                mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
+                mainHandler.postDelayed(sustainedPlaybackResetRunnable, SUSTAINED_PLAYBACK_RESET_MS)
+                if (autoQualityController.currentTier != AutoQualityController.Tier.NORMAL) {
+                    mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
+                    mainHandler.postDelayed(autoQualityRecoveryRunnable, AUTO_QUALITY_RECOVERY_POLL_MS)
+                }
             }
             hideUnavailableOverlay(immediate = false)
             setTopLoaderActive(false)
@@ -903,6 +1009,19 @@ class MainActivity : AppCompatActivity() {
                 applyTrackParameters(clearAudioOverride = true)
                 val recoveryUrl = activeStreamUrl.ifEmpty { failoverManager.currentStreamUrl ?: ch.url }
                 prepareUrl(ch, recoveryUrl, isRecovery = true)
+                return
+            }
+            if (ch != null &&
+                !isFinishing &&
+                !isDestroyed &&
+                !wasPausedByLifecycle &&
+                !networkWatchdog.isOffline() &&
+                !isCastMode &&
+                !isArchiveMode &&
+                !isCurrentPlaybackVod &&
+                isRecoverableLiveError(error) &&
+                trySilentLiveSelfHeal()
+            ) {
                 return
             }
             handlePlaybackFailure()
@@ -1610,6 +1729,7 @@ class MainActivity : AppCompatActivity() {
             onSwitchToBackupUrl = { channel, _, url ->
                 if (!isFinishing && !isDestroyed && !wasPausedByLifecycle && currentChannel?.url == channel.url) {
                     retryCount = 0
+                    silentReconnectAttempts = 0
                     isRetryPending = false
                     stallReconnectAttempted = false
                     updateBackupSourcePill()
@@ -1642,6 +1762,10 @@ class MainActivity : AppCompatActivity() {
                 if (!isFinishing && !isDestroyed) {
                     failoverManager.cancelBufferingMonitor()
                     cancelStallWatchdog()
+                    mainHandler.removeCallbacks(silentReconnectRunnable)
+                    mainHandler.removeCallbacks(midPlaybackStallRunnable)
+                    mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
+                    mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
                     mainHandler.removeCallbacks(sustainedStallCheckRunnable)
                     autoStallGuard.cancelActiveBuffering()
                     mainHandler.removeCallbacks(retryPlaybackRunnable)
@@ -1659,18 +1783,12 @@ class MainActivity : AppCompatActivity() {
                     hideOfflineOverlay(immediate = true)
                 }
                 if (wasPausedByLifecycle) return@NetworkWatchdog
-                if (!isIntroVisible && !isFastSplashVisible && !isAmbientMode && !isOfflineOverlayShown) {
-                    showBannerMessage(
-                        message = getString(R.string.msg_network_restored),
-                        isError = false,
-                        autoHideMs = 3_000L
-                    )
-                }
                 if (rawAllChannels.size <= 1) {
                     loadPlaylist(isManualRefresh = false)
                 } else {
                     currentChannel?.let { ch ->
                         retryCount = 0
+                        silentReconnectAttempts = 0
                         stallReconnectAttempted = false
                         hasTerminalPlaybackError = false
                         prepareAndPlay(ch, failoverManager.streamUrlIndex, isRecovery = true)
@@ -1787,6 +1905,10 @@ class MainActivity : AppCompatActivity() {
         isUserSeeking = false
         mainHandler.removeCallbacks(retryPlaybackRunnable)
         mainHandler.removeCallbacks(stallWatchdogRunnable)
+        mainHandler.removeCallbacks(silentReconnectRunnable)
+        mainHandler.removeCallbacks(midPlaybackStallRunnable)
+        mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
+        mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
         mainHandler.removeCallbacks(periodicPlaylistHealthSyncRunnable)
         mainHandler.removeCallbacks(sustainedStallCheckRunnable)
         mainHandler.removeCallbacks(showTopLoaderDelayedRunnable)
@@ -2725,6 +2847,9 @@ class MainActivity : AppCompatActivity() {
         val adaptiveFactory = AdaptiveTrackSelection.Factory(15_000, 5_000, 15_000, 0.70f)
         val selector = DefaultTrackSelector(this, adaptiveFactory)
         trackSelector = selector
+        val bm = DefaultBandwidthMeter.Builder(this).build()
+        bm.addEventListener(mainHandler, bandwidthListener)
+        bandwidthMeter = bm
         playerConfigHelper.resetChannelTrackState()
         applyTrackParameters(clearAudioOverride = false)
 
@@ -2751,6 +2876,7 @@ class MainActivity : AppCompatActivity() {
         val player = ExoPlayer.Builder(this, renderersFactory)
             .setTrackSelector(selector)
             .setLoadControl(loadControl)
+            .setBandwidthMeter(bm)
             .setAudioAttributes(playerConfigHelper.buildMediaAudioAttributes(), true)
             .setHandleAudioBecomingNoisy(true)
             .build()
@@ -3035,13 +3161,7 @@ class MainActivity : AppCompatActivity() {
             layoutUnavailableOverlay.alpha = 1f
             layoutUnavailableOverlay.translationY = 0f
         }
-        if (!isDrawerOpen && !MenuDialogs.hasAnyDialogShowing()) {
-            btnUnavailableNext.post {
-                if (layoutUnavailableOverlay.visibility == View.VISIBLE) {
-                    btnUnavailableNext.requestFocus()
-                }
-            }
-        }
+        // Never steal remote focus so CH+/CH-, DPAD_UP/DOWN, OK (Drawer), and 0-9 stay 100% instant
     }
 
     private fun hideUnavailableOverlay(immediate: Boolean) {
@@ -3137,14 +3257,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleVideoFreezeRecovery(attemptNumber: Int) {
         val channel = currentChannel ?: return
-        if (!isAmbientMode && !isIntroVisible && !isFastSplashVisible) {
-            showBannerMessage(
-                message = getString(R.string.msg_video_freeze_recover),
-                isError = false,
-                autoHideMs = 3_000L
-            )
-        }
-        // Attempt 2: escalate to backupUrl if available; never trigger black-screen fade veil
+        // Silently recover without nagging banners or black-screen fade veil
         if (attemptNumber >= 2 && !isCastMode && !isArchiveMode && failoverManager.hasAlternateBackup()) {
             if (failoverManager.tryImmediateFailover()) {
                 return
@@ -3340,6 +3453,8 @@ class MainActivity : AppCompatActivity() {
         playerView.player = null
         exoPlayer?.release()
         exoPlayer = null
+        bandwidthMeter?.removeEventListener(bandwidthListener)
+        bandwidthMeter = null
         trackSelector = null
     }
 
@@ -3447,12 +3562,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateBackupSourcePill() {
         isUsingBackupSnapshot = failoverManager.isUsingBackup && !isCastMode && !isArchiveMode
-        val show = failoverManager.isUsingBackup &&
-            !isIntroVisible &&
-            !isAmbientMode &&
-            !isCastMode &&
-            !isArchiveMode
-        pillBackupSource.visibility = if (show) View.VISIBLE else View.GONE
+        // Zero-nagging HUD: source failover is 100% invisible during live viewing
+        pillBackupSource.visibility = View.GONE
     }
 
     private fun showAvSyncOverlay() {
@@ -4520,7 +4631,8 @@ class MainActivity : AppCompatActivity() {
             preferredLangPreset = preferencesManager.getPreferredLanguagePreset(),
             clearAudioOverride = clearAudioOverride,
             sessionStallCap720p = autoStallGuard.isSessionCapped,
-            isLowRamDevice = deviceProfile.isLowRamTier
+            isLowRamDevice = deviceProfile.isLowRamTier,
+            autoQualityTier = autoQualityController.currentTier
         )
     }
 
@@ -4855,9 +4967,16 @@ class MainActivity : AppCompatActivity() {
         recallManager.onChannelCommitted(resolvedChannel, recordPrevious, wasCast)
 
         currentChannel = resolvedChannel
+        autoQualityController.resetForChannel(resolvedChannel.url, SystemClock.elapsedRealtime())
         autoStallGuard.resetForChannel(resolvedChannel.url)
         if (::freezeWatchdog.isInitialized) freezeWatchdog.resetForChannel()
         hasRenderedFrameForCurrentTune = false
+        silentReconnectAttempts = 0
+        midPlaybackBufferingRebufferCounted = false
+        mainHandler.removeCallbacks(silentReconnectRunnable)
+        mainHandler.removeCallbacks(midPlaybackStallRunnable)
+        mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
+        mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
         watchStatsManager.onPlaybackPausedOrStopped()
         val initialStreamUrl = failoverManager.resetForChannel(resolvedChannel)
         stallReconnectAttempted = false
@@ -4939,9 +5058,16 @@ class MainActivity : AppCompatActivity() {
         pendingSubtitleResumePosMs = 0L
 
         currentChannel = tempChannel
+        autoQualityController.resetForChannel(null, SystemClock.elapsedRealtime())
         autoStallGuard.resetForChannel(null)
         if (::freezeWatchdog.isInitialized) freezeWatchdog.resetForChannel()
         hasRenderedFrameForCurrentTune = false
+        silentReconnectAttempts = 0
+        midPlaybackBufferingRebufferCounted = false
+        mainHandler.removeCallbacks(silentReconnectRunnable)
+        mainHandler.removeCallbacks(midPlaybackStallRunnable)
+        mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
+        mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
         watchStatsManager.onPlaybackPausedOrStopped()
         failoverManager.clear()
         stallReconnectAttempted = false
@@ -5022,9 +5148,16 @@ class MainActivity : AppCompatActivity() {
         saveActiveVodProgressIfNeeded()
         cancelPendingZap()
         currentChannel = channel
+        autoQualityController.resetForChannel(null, SystemClock.elapsedRealtime())
         autoStallGuard.resetForChannel(null)
         if (::freezeWatchdog.isInitialized) freezeWatchdog.resetForChannel()
         hasRenderedFrameForCurrentTune = false
+        silentReconnectAttempts = 0
+        midPlaybackBufferingRebufferCounted = false
+        mainHandler.removeCallbacks(silentReconnectRunnable)
+        mainHandler.removeCallbacks(midPlaybackStallRunnable)
+        mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
+        mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
         watchStatsManager.onPlaybackPausedOrStopped()
         failoverManager.clear()
         isArchiveMode = true
@@ -5082,6 +5215,9 @@ class MainActivity : AppCompatActivity() {
             vodResumeAppliedForUrl = null
         }
         cancelStallWatchdog()
+        mainHandler.removeCallbacks(silentReconnectRunnable)
+        mainHandler.removeCallbacks(midPlaybackStallRunnable)
+        mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
         mainHandler.removeCallbacks(sustainedStallCheckRunnable)
         autoStallGuard.cancelActiveBuffering()
         if (::freezeWatchdog.isInitialized) freezeWatchdog.resetCounterOnly()
@@ -5129,7 +5265,7 @@ class MainActivity : AppCompatActivity() {
             } else if (isHls) {
                 HlsMediaSource.Factory(httpDataSourceFactory)
                     .setExtractorFactory(playerConfigHelper.buildHlsExtractorFactory())
-                    .setAllowChunklessPreparation(true)
+                    .setAllowChunklessPreparation(false)
                     .setLoadErrorHandlingPolicy(loadErrorPolicy)
                     .createMediaSource(mediaItem)
             } else {
@@ -5146,6 +5282,61 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
             handlePlaybackFailure()
         }
+    }
+
+    private fun isRecoverableLiveError(error: PlaybackException): Boolean {
+        when (error.errorCode) {
+            PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW,
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+            PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
+            PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+            PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
+            PlaybackException.ERROR_CODE_IO_UNSPECIFIED -> return true
+            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> {
+                // Recover from transient 5xx or expired live-window 404 after playback had started
+                return hasRenderedFrameForCurrentTune
+            }
+        }
+        var cause: Throwable? = error.cause
+        var depth = 0
+        while (cause != null && depth < 5) {
+            val clsName = cause.javaClass.simpleName
+            if (clsName.contains("BehindLiveWindow", ignoreCase = true)) return true
+            cause = cause.cause
+            depth++
+        }
+        return false
+    }
+
+    /**
+     * Silently recovers live TV streams from BehindLiveWindow, transient TCP/IO drops,
+     * unexpected STATE_ENDED, or >= 6s mid-playback stalls without showing any error popup
+     * or black fade veil. Performs up to 2 silent in-place reconnects (600ms backoff), then
+     * silently rolls over to the next backupUrl in FailoverManager.
+     */
+    private fun trySilentLiveSelfHeal(): Boolean {
+        if (isFinishing || isDestroyed || wasPausedByLifecycle || networkWatchdog.isOffline()) return false
+        if (isCastMode || isArchiveMode || isCurrentPlaybackVod) return false
+        if (currentChannel == null || exoPlayer == null) return false
+
+        mainHandler.removeCallbacks(midPlaybackStallRunnable)
+        mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
+
+        if (silentReconnectAttempts < MAX_SILENT_RECONNECTS) {
+            silentReconnectAttempts++
+            isRetryPending = true
+            playbackStateSnapshot = "buffering"
+            mainHandler.removeCallbacks(silentReconnectRunnable)
+            mainHandler.postDelayed(silentReconnectRunnable, SILENT_RECONNECT_BACKOFF_MS)
+            return true
+        }
+
+        if (failoverManager.tryImmediateFailover()) {
+            silentReconnectAttempts = 0
+            return true
+        }
+        return false
     }
 
     private fun handlePlaybackFailure() {
@@ -8462,6 +8653,11 @@ class MainActivity : AppCompatActivity() {
 
         private const val MAX_RETRIES = 2
         private const val RETRY_DELAY_MS = 2_000L
+        private const val MAX_SILENT_RECONNECTS = 2
+        private const val SILENT_RECONNECT_BACKOFF_MS = 600L
+        private const val MID_PLAYBACK_STALL_MS = 6_000L
+        private const val SUSTAINED_PLAYBACK_RESET_MS = 20_000L
+        private const val AUTO_QUALITY_RECOVERY_POLL_MS = 15_000L
         private const val STALL_WATCHDOG_MS = FailoverManager.BUFFERING_STALL_THRESHOLD_MS
         private const val FAST_SPLASH_MAX_MS = 4_500L
         private const val SPLASH_CROSSFADE_MS = 280L

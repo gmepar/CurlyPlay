@@ -286,6 +286,16 @@ class DrawerController(
                 countsByCat[channel.category] = (countsByCat[channel.category] ?: 0) + 1
             }
         }
+        // Guarantee "ქართული" always appears strictly first among channel categories
+        val orderedCats = LinkedHashMap<String, Int>(countsByCat.size)
+        countsByCat[CATEGORY_GEORGIAN]?.let { geCount ->
+            if (geCount > 0) orderedCats[CATEGORY_GEORGIAN] = geCount
+        }
+        for ((catName, count) in countsByCat) {
+            if (catName != CATEGORY_GEORGIAN && count > 0) {
+                orderedCats[catName] = count
+            }
+        }
 
         val list = ArrayList<CategoryItem>()
         // Streamlined Left Rail: 2 crisp top utilities (EPG Grid, Search) + 1 footer utility (Settings)
@@ -321,7 +331,7 @@ class DrawerController(
         }
         list.add(CategoryItem(KEY_ALL, context.getString(R.string.category_all), CategoryType.ALL, visibleChannels.size))
 
-        for ((catName, count) in countsByCat) {
+        for ((catName, count) in orderedCats) {
             if (count <= 0) continue
             list.add(
                 CategoryItem(
@@ -846,6 +856,7 @@ class DrawerController(
         const val KEY_CONTINUE_WATCHING = "__continue__"
         const val KEY_ALL = "__all__"
         const val KEY_CATEGORY_PREFIX = "cat:"
+        const val CATEGORY_GEORGIAN = "ქართული"
         private const val CATEGORY_FOCUS_DEBOUNCE_MS = 120L
         private const val EPG_PREVIEW_DEBOUNCE_MS = 180L
         private const val MIN_PREVIEW_VIEWPORT_DP = 900

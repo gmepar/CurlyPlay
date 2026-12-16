@@ -43,7 +43,7 @@ MAX_WORKERS = 28
 DEAD_STREAK_FOR_PR = 3
 MAX_CANDIDATES_PER_CHANNEL = 5
 STUB_SAMPLE_DELAY_SEC = 6.5
-MIN_LIVE_VIDEO_KBPS = 120
+MIN_LIVE_VIDEO_KBPS = 75
 MPEGTS_MIN_SUSTAINED_BYTES = 24 * 1024
 MPEGTS_MAX_READ_SEC = 3.0
 DEFAULT_MAX_READ_SEC = 6.0
@@ -191,13 +191,22 @@ def verify_hls_live_not_stub(
     wait_sec = max(STUB_SAMPLE_DELAY_SEC, min(avg_dur + 1.0, 10.5))
     time.sleep(wait_sec)
 
-    try:
-        c2, fu2, _, _, d2 = fetch_probe(
-            media_url, headers, ssl_ctx, read_bytes=65536, timeout=timeout
-        )
-    except Exception:
-        # Don't false-fail a live channel on transient 2nd poll timeout
-        return True, "HTTP 200 (HLS Live)"
+    c2, fu2, d2 = 0, media_url, b""
+    last_pe2: Exception | None = None
+    for poll_try in range(2):
+        try:
+            c2, fu2, _, _, d2 = fetch_probe(
+                media_url, headers, ssl_ctx, read_bytes=65536, timeout=timeout
+            )
+            last_pe2 = None
+            break
+        except Exception as pe2:
+            last_pe2 = pe2
+            if poll_try == 0:
+                time.sleep(1.0)
+    if last_pe2 is not None:
+        # Short-lived / dropping stream failed twice on Poll #2 -> flag offline
+        return False, f"HLS Stalled/Dropped on Poll #2 ({type(last_pe2).__name__})"
 
     if c2 != 200:
         return False, f"HLS Poll #2 HTTP {c2}"
@@ -213,6 +222,24 @@ def verify_hls_live_not_stub(
     segs2 = extract_hls_segments(text2)
     if not segs2:
         return False, "HLS Empty Poll #2"
+
+    # If seq did not advance yet (e.g. 10-12s segments), verify a 3rd refresh before declaring frozen
+    if seq1 >= 0 and seq1 == seq2 and segs1[-1] == segs2[-1]:
+        time.sleep(min(max(avg_dur * 0.7, 4.5), 7.0))
+        try:
+            c3, fu3, _, _, d3 = fetch_probe(
+                media_url, headers, ssl_ctx, read_bytes=65536, timeout=timeout
+            )
+            if c3 == 200 and not STUB_URL_RE.search(fu3):
+                text3 = d3.decode("utf-8", errors="ignore")
+                seq3_m = MEDIA_SEQ_RE.search(text3)
+                seq3 = int(seq3_m.group(1)) if seq3_m else seq2
+                segs3 = extract_hls_segments(text3)
+                if segs3:
+                    seq2 = seq3
+                    segs2 = segs3
+        except Exception as pe3:
+            return False, f"HLS Stalled/Dropped on Poll #3 ({type(pe3).__name__})"
 
     h2 = ""
     s2_len = len(s1_data)
@@ -235,9 +262,10 @@ def verify_hls_live_not_stub(
     if h2 and h1 == h2:
         return False, "Stub/Identical Segment Loop (repeated SHA-256)"
 
-    # Static placeholder image re-encoded at ultra-low bitrate (< 120 kbps) — skip for audio-only radio HLS
+    # Static placeholder image re-encoded at ultra-low bitrate (< 75 kbps) — skip for audio-only radio HLS
+    # Only evaluate bitrate when segments finished downloading cleanly (well below the 512 KB cap)
     is_audio_track = is_audio_only or ("/tracks-a" in media_url.lower())
-    if not is_audio_track and len(s1_data) < 524288 and s2_len < 524288 and avg_dur >= 2.0:
+    if not is_audio_track and 0 < len(s1_data) < 400_000 and 0 < s2_len < 400_000 and 2.0 <= avg_dur <= 10.0:
         est_kbps = int(((len(s1_data) + s2_len) / 2.0) * 8.0 / avg_dur / 1000.0)
         if est_kbps < MIN_LIVE_VIDEO_KBPS:
             return False, f"Stub/Static Image Bitrate (~{est_kbps} kbps)"
@@ -259,6 +287,7 @@ def check_stream_url(
         "User-Agent": user_agent or USER_AGENT,
         "Icy-MetaData": "0",
         "Accept": "*/*",
+        "Connection": "keep-alive",
     }
     if referer:
         headers["Referer"] = referer
