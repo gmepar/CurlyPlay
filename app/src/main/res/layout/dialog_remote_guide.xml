@@ -92,7 +92,7 @@
             android:orientation="horizontal">
 
             <TextView
-                android:layout_width="112dp"
+                android:layout_width="136dp"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_meta_badge"
                 android:focusable="false"
@@ -128,7 +128,7 @@
             android:orientation="horizontal">
 
             <TextView
-                android:layout_width="112dp"
+                android:layout_width="136dp"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_meta_badge"
                 android:focusable="false"
@@ -164,7 +164,7 @@
             android:orientation="horizontal">
 
             <TextView
-                android:layout_width="112dp"
+                android:layout_width="136dp"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_meta_badge"
                 android:focusable="false"
@@ -200,7 +200,7 @@
             android:orientation="horizontal">
 
             <TextView
-                android:layout_width="112dp"
+                android:layout_width="136dp"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_meta_badge"
                 android:focusable="false"
@@ -236,7 +236,7 @@
             android:orientation="horizontal">
 
             <TextView
-                android:layout_width="112dp"
+                android:layout_width="136dp"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_meta_badge"
                 android:focusable="false"
@@ -272,7 +272,7 @@
             android:orientation="horizontal">
 
             <TextView
-                android:layout_width="112dp"
+                android:layout_width="136dp"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_meta_badge"
                 android:focusable="false"
@@ -344,7 +344,7 @@
             android:orientation="horizontal">
 
             <TextView
-                android:layout_width="112dp"
+                android:layout_width="136dp"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_meta_badge"
                 android:focusable="false"
@@ -380,7 +380,7 @@
             android:orientation="horizontal">
 
             <TextView
-                android:layout_width="112dp"
+                android:layout_width="136dp"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_meta_badge"
                 android:focusable="false"
@@ -416,7 +416,7 @@
             android:orientation="horizontal">
 
             <TextView
-                android:layout_width="112dp"
+                android:layout_width="136dp"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_meta_badge"
                 android:focusable="false"

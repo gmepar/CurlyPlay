@@ -1750,19 +1750,20 @@ object MenuDialogs {
         fun launchVerifiedInstaller(apkFile: File) {
             verifiedApkFile = apkFile
             setButtonsEnabled(true)
-            helperRow.visibility = View.VISIBLE
             when (updateManager.installApk(activity, apkFile)) {
                 UpdateManager.InstallResult.LAUNCHED -> {
+                    helperRow.visibility = View.GONE
                     onInstallAttempted?.invoke(apkFile, true)
                     showStatus(activity.getString(R.string.update_installer_launched), isError = false)
-                    btnSaveDownloads.post { btnSaveDownloads.requestFocus() }
+                    btnNow.post { btnNow.requestFocus() }
                 }
                 UpdateManager.InstallResult.FAILED -> {
+                    helperRow.visibility = View.VISIBLE
                     onInstallAttempted?.invoke(apkFile, false)
                     val msg = activity.getString(R.string.update_install_blocked)
                     showStatus(msg, isError = true)
                     onMessage(msg, true)
-                    btnSaveDownloads.post { btnSaveDownloads.requestFocus() }
+                    btnOpenSettings.post { btnOpenSettings.requestFocus() }
                 }
             }
         }
@@ -1888,17 +1889,37 @@ object MenuDialogs {
     fun showInstallPermissionHelperDialog(
         activity: Activity,
         accentColor: Int = 0xFFFFFFFF.toInt(),
-        onOpenSettings: () -> Unit
+        onOpenSettings: () -> Unit,
+        onSaveToDownloads: (() -> Unit)? = null
     ): Dialog {
         val dialog = createDialog(activity)
         val root = LayoutInflater.from(activity).inflate(R.layout.dialog_permission_helper, null)
         val btnLater: TextView = root.findViewById(R.id.btnPermLater)
+        val btnSaveDownloads: TextView = root.findViewById(R.id.btnPermSaveDownloads)
         val btnOpen: TextView = root.findViewById(R.id.btnPermOpenSettings)
 
         btnLater.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
+        btnSaveDownloads.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
         btnOpen.background = AccentTheme.createFocusItemDrawable(activity, accentColor, 14f, isChip = true)
         TvFocusAnimator.attach(btnLater, scale = 1.0f)
+        TvFocusAnimator.attach(btnSaveDownloads, scale = 1.0f)
         TvFocusAnimator.attach(btnOpen, scale = 1.0f)
+
+        if (onSaveToDownloads != null) {
+            btnSaveDownloads.visibility = View.VISIBLE
+            btnLater.nextFocusRightId = R.id.btnPermSaveDownloads
+            btnSaveDownloads.nextFocusLeftId = R.id.btnPermLater
+            btnSaveDownloads.nextFocusRightId = R.id.btnPermOpenSettings
+            btnOpen.nextFocusLeftId = R.id.btnPermSaveDownloads
+            btnSaveDownloads.setOnClickListener {
+                dialog.dismiss()
+                onSaveToDownloads()
+            }
+        } else {
+            btnSaveDownloads.visibility = View.GONE
+            btnLater.nextFocusRightId = R.id.btnPermOpenSettings
+            btnOpen.nextFocusLeftId = R.id.btnPermLater
+        }
 
         btnLater.setOnClickListener { dialog.dismiss() }
         btnOpen.setOnClickListener {
@@ -1906,7 +1927,7 @@ object MenuDialogs {
             onOpenSettings()
         }
 
-        val widthPx = computeClampedWidthPx(activity, targetWidthDp = 500, maxFraction = 0.84f)
+        val widthPx = computeClampedWidthPx(activity, targetWidthDp = 560, maxFraction = 0.88f)
         applySurface(activity, root)
         dialog.setContentView(root)
         dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -2058,7 +2079,6 @@ object MenuDialogs {
         colorGreenLabel: String,
         colorYellowLabel: String,
         colorBlueLabel: String,
-        miniRemoteDpadZapEnabled: Boolean,
         webRemoteEnabled: Boolean,
         accentColor: Int = 0xFFFFFFFF.toInt()
     ): Dialog {
@@ -2078,7 +2098,7 @@ object MenuDialogs {
         tvGreen.text = colorGreenLabel
         tvYellow.text = colorYellowLabel
         tvBlue.text = colorBlueLabel
-        tvMiniZapNotice.visibility = if (miniRemoteDpadZapEnabled) View.VISIBLE else View.GONE
+        tvMiniZapNotice.visibility = View.GONE
 
         val localHostUrl = "http://${io.github.gmepar.curlyplay.remote.MdnsAdvertiser.LOCAL_HOSTNAME}:${WebRemoteServer.DEFAULT_PORT}"
         if (webRemoteEnabled) {

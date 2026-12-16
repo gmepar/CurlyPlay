@@ -76,11 +76,8 @@
     {
       "name": "სილქ უნივერსალი",
       "category": "ქართული",
-      "url": "http://dvrfl05.bozztv.com/gin-silkuniversal/index.m3u8",
+      "url": "http://85.117.61.84/silkuniversal/index.m3u8",
       "epgId": "SilkUniversal.ge",
-      "backupUrls": [
-        "http://85.117.61.84/silkuniversal/index.m3u8"
-      ],
       "logo": "https://i.imgur.com/z0XHsPE.png"
     },
     {

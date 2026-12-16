@@ -26,7 +26,11 @@ class KeyInputHandler(
         fun hideTimeshiftOverlay()
         fun scheduleTimeshiftAutoHide()
         fun isSeekablePlayback(): Boolean
-        fun isMiniRemoteDpadZapEnabled(): Boolean
+        fun isUpdateBannerVisible(): Boolean
+        fun onUpdateBannerMoveFocus(delta: Int)
+        fun onUpdateBannerActivateFocused()
+        fun hideUpdateBanner()
+        fun onVolumeStep(delta: Int)
         fun isDvrVisible(): Boolean
         fun isDvrBottomRowFocused(): Boolean
         fun hideDvrOverlay()
@@ -67,9 +71,19 @@ class KeyInputHandler(
     private val numberBuffer = StringBuilder()
     private var suppressNextKeyUpCode: Int = KeyEvent.KEYCODE_UNKNOWN
     private var lastBackPressTime: Long = 0L
+    private var liveOkPressedDown: Boolean = false
+    private var liveOkLongPressed: Boolean = false
 
     private val commitNumberRunnable = Runnable {
         commitNumberEntry()
+    }
+
+    private val liveOkLongPressRunnable = Runnable {
+        if (liveOkPressedDown && !callbacks.isDrawerOpen() && !callbacks.isDvrVisible()) {
+            liveOkLongPressed = true
+            clearNumberEntry()
+            callbacks.showQuickControlsBar()
+        }
     }
 
     fun resetBackPressTimer() {
@@ -84,6 +98,9 @@ class KeyInputHandler(
 
     fun release() {
         mainHandler.removeCallbacks(commitNumberRunnable)
+        mainHandler.removeCallbacks(liveOkLongPressRunnable)
+        liveOkPressedDown = false
+        liveOkLongPressed = false
         numberBuffer.clear()
     }
 
@@ -417,83 +434,128 @@ class KeyInputHandler(
             return false
         }
 
-        // Drawer is CLOSED
-        if (event.action == KeyEvent.ACTION_DOWN) {
-            when (keyCode) {
-                KeyEvent.KEYCODE_DPAD_UP -> {
-                    if (event.repeatCount == 0) {
-                        clearNumberEntry()
-                        if (!callbacks.showRecentStrip()) {
-                            callbacks.onSwitchChannel(1)
+        // High-Priority Startup Update Banner Routing (D-Pad reachable, NEVER leaks OK to Drawer)
+        if (callbacks.isUpdateBannerVisible() &&
+            !callbacks.isDrawerOpen() &&
+            !callbacks.isDvrVisible() &&
+            !callbacks.isRecentStripVisible() &&
+            !callbacks.isTimeshiftVisible() &&
+            !callbacks.isAvSyncVisible()
+        ) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                when (resolveLiveKeyAction(keyCode, isSeekable = false, isUpdateBannerVisible = true)) {
+                    LiveKeyAction.UPDATE_BANNER_LEFT -> {
+                        if (event.repeatCount == 0) {
+                            callbacks.onUpdateBannerMoveFocus(-1)
                         }
+                        return true
                     }
-                    return true
+                    LiveKeyAction.UPDATE_BANNER_RIGHT -> {
+                        if (event.repeatCount == 0) {
+                            callbacks.onUpdateBannerMoveFocus(1)
+                        }
+                        return true
+                    }
+                    LiveKeyAction.UPDATE_BANNER_ACTIVATE -> {
+                        if (event.repeatCount == 0) {
+                            suppressNextKeyUpCode = keyCode
+                            callbacks.onUpdateBannerActivateFocused()
+                        }
+                        return true
+                    }
+                    LiveKeyAction.CHANNEL_UP -> {
+                        callbacks.hideUpdateBanner()
+                        clearNumberEntry()
+                        callbacks.onSwitchChannel(1)
+                        return true
+                    }
+                    LiveKeyAction.CHANNEL_DOWN -> {
+                        callbacks.hideUpdateBanner()
+                        clearNumberEntry()
+                        callbacks.onSwitchChannel(-1)
+                        return true
+                    }
+                    else -> {
+                        // Allow digits / hotkeys / volume keys through cleanly
+                    }
                 }
-                KeyEvent.KEYCODE_CHANNEL_UP,
-                KeyEvent.KEYCODE_PAGE_UP -> {
+            } else if (event.action == KeyEvent.ACTION_UP) {
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT,
+                    KeyEvent.KEYCODE_DPAD_RIGHT,
+                    KeyEvent.KEYCODE_DPAD_CENTER,
+                    KeyEvent.KEYCODE_ENTER,
+                    KeyEvent.KEYCODE_NUMPAD_ENTER -> return true
+                }
+            }
+        }
+
+        // Drawer is CLOSED — Classic TV Remote Controls (UP/DOWN = Channels, LEFT/RIGHT = Volume, OK = Drawer, Long OK/MENU = Quick Bar)
+        if (event.action == KeyEvent.ACTION_UP && liveOkPressedDown &&
+            (keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+                keyCode == KeyEvent.KEYCODE_ENTER ||
+                keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)
+        ) {
+            mainHandler.removeCallbacks(liveOkLongPressRunnable)
+            val wasLong = liveOkLongPressed
+            liveOkPressedDown = false
+            liveOkLongPressed = false
+            if (!wasLong) {
+                when {
+                    callbacks.hasPendingZap() -> callbacks.commitPendingZap()
+                    numberBuffer.isNotEmpty() -> commitNumberEntry()
+                    else -> callbacks.openDrawer()
+                }
+            }
+            return true
+        }
+
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            when (resolveLiveKeyAction(keyCode, callbacks.isSeekablePlayback(), isUpdateBannerVisible = false)) {
+                LiveKeyAction.CHANNEL_UP -> {
                     clearNumberEntry()
                     callbacks.onSwitchChannel(1)
                     return true
                 }
-                KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    if (event.repeatCount == 0) {
-                        clearNumberEntry()
-                        callbacks.showQuickControlsBar()
-                    }
-                    return true
-                }
-                KeyEvent.KEYCODE_CHANNEL_DOWN,
-                KeyEvent.KEYCODE_PAGE_DOWN -> {
+                LiveKeyAction.CHANNEL_DOWN -> {
                     clearNumberEntry()
                     callbacks.onSwitchChannel(-1)
                     return true
                 }
-                KeyEvent.KEYCODE_DPAD_CENTER,
-                KeyEvent.KEYCODE_ENTER,
-                KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                LiveKeyAction.VOLUME_UP -> {
+                    callbacks.onVolumeStep(1)
+                    return true
+                }
+                LiveKeyAction.VOLUME_DOWN -> {
+                    callbacks.onVolumeStep(-1)
+                    return true
+                }
+                LiveKeyAction.SEEK_FORWARD -> {
+                    clearNumberEntry()
+                    callbacks.onProgressiveSeek(1, event.repeatCount)
+                    return true
+                }
+                LiveKeyAction.SEEK_BACKWARD -> {
+                    clearNumberEntry()
+                    callbacks.onProgressiveSeek(-1, event.repeatCount)
+                    return true
+                }
+                LiveKeyAction.OK_LIVE -> {
                     if (event.repeatCount == 0) {
-                        suppressNextKeyUpCode = keyCode
-                        when {
-                            callbacks.hasPendingZap() -> callbacks.commitPendingZap()
-                            numberBuffer.isNotEmpty() -> commitNumberEntry()
-                            else -> callbacks.openDrawer()
-                        }
+                        liveOkPressedDown = true
+                        liveOkLongPressed = false
+                        mainHandler.removeCallbacks(liveOkLongPressRunnable)
+                        mainHandler.postDelayed(liveOkLongPressRunnable, OK_LONG_PRESS_MS)
                     }
                     return true
                 }
-                KeyEvent.KEYCODE_DPAD_LEFT -> {
-                    if (callbacks.isSeekablePlayback()) {
-                        clearNumberEntry()
-                        callbacks.onProgressiveSeek(-1, event.repeatCount)
-                    } else if (callbacks.isMiniRemoteDpadZapEnabled()) {
-                        clearNumberEntry()
-                        callbacks.onSwitchChannel(-1)
-                    } else if (event.repeatCount == 0) {
-                        suppressNextKeyUpCode = keyCode
-                        callbacks.openDrawer()
-                    }
-                    return true
-                }
-                KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    if (callbacks.isSeekablePlayback()) {
-                        clearNumberEntry()
-                        callbacks.onProgressiveSeek(1, event.repeatCount)
-                    } else if (callbacks.isMiniRemoteDpadZapEnabled()) {
-                        clearNumberEntry()
-                        callbacks.onSwitchChannel(1)
-                    } else if (event.repeatCount == 0) {
-                        clearNumberEntry()
-                        callbacks.onRecallPreviousChannel()
-                    }
-                    return true
-                }
-                KeyEvent.KEYCODE_MENU -> {
+                LiveKeyAction.QUICK_BAR -> {
                     if (event.repeatCount == 0) {
                         callbacks.showQuickControlsBar()
                     }
                     return true
                 }
-                KeyEvent.KEYCODE_INFO -> {
+                LiveKeyAction.INFO_BANNER -> {
                     if (event.repeatCount == 0) {
                         callbacks.toggleInfoBanner()
                     }
@@ -516,6 +578,11 @@ class KeyInputHandler(
 
     fun handleBackAction() {
         if (callbacks.exitAmbientModeIfActive()) return
+
+        if (callbacks.isUpdateBannerVisible()) {
+            callbacks.hideUpdateBanner()
+            return
+        }
 
         if (callbacks.isRecentStripVisible()) {
             callbacks.hideRecentStrip()
@@ -608,10 +675,68 @@ class KeyInputHandler(
         callbacks.onTuneChannelNumber(channelNumber)
     }
 
+    enum class LiveKeyAction {
+        NONE,
+        CHANNEL_UP,
+        CHANNEL_DOWN,
+        VOLUME_UP,
+        VOLUME_DOWN,
+        SEEK_FORWARD,
+        SEEK_BACKWARD,
+        OK_LIVE,
+        QUICK_BAR,
+        INFO_BANNER,
+        UPDATE_BANNER_LEFT,
+        UPDATE_BANNER_RIGHT,
+        UPDATE_BANNER_ACTIVATE
+    }
+
     companion object {
         private const val BACK_EXIT_WINDOW_MS = 2_000L
         private const val NUMBER_ENTRY_TIMEOUT_MS = 1_600L
         private const val SINGLE_ZERO_RECALL_MS = 600L
+        private const val OK_LONG_PRESS_MS = 500L
         private const val MAX_CHANNEL_DIGITS = 3
+
+        internal fun resolveLiveKeyAction(
+            keyCode: Int,
+            isSeekable: Boolean,
+            isUpdateBannerVisible: Boolean
+        ): LiveKeyAction {
+            if (isUpdateBannerVisible) {
+                return when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> LiveKeyAction.UPDATE_BANNER_LEFT
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> LiveKeyAction.UPDATE_BANNER_RIGHT
+                    KeyEvent.KEYCODE_DPAD_CENTER,
+                    KeyEvent.KEYCODE_ENTER,
+                    KeyEvent.KEYCODE_NUMPAD_ENTER -> LiveKeyAction.UPDATE_BANNER_ACTIVATE
+                    KeyEvent.KEYCODE_DPAD_UP,
+                    KeyEvent.KEYCODE_CHANNEL_UP,
+                    KeyEvent.KEYCODE_PAGE_UP -> LiveKeyAction.CHANNEL_UP
+                    KeyEvent.KEYCODE_DPAD_DOWN,
+                    KeyEvent.KEYCODE_CHANNEL_DOWN,
+                    KeyEvent.KEYCODE_PAGE_DOWN -> LiveKeyAction.CHANNEL_DOWN
+                    else -> LiveKeyAction.NONE
+                }
+            }
+            return when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_CHANNEL_UP,
+                KeyEvent.KEYCODE_PAGE_UP -> LiveKeyAction.CHANNEL_UP
+                KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_CHANNEL_DOWN,
+                KeyEvent.KEYCODE_PAGE_DOWN -> LiveKeyAction.CHANNEL_DOWN
+                KeyEvent.KEYCODE_DPAD_RIGHT ->
+                    if (isSeekable) LiveKeyAction.SEEK_FORWARD else LiveKeyAction.VOLUME_UP
+                KeyEvent.KEYCODE_DPAD_LEFT ->
+                    if (isSeekable) LiveKeyAction.SEEK_BACKWARD else LiveKeyAction.VOLUME_DOWN
+                KeyEvent.KEYCODE_DPAD_CENTER,
+                KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_NUMPAD_ENTER -> LiveKeyAction.OK_LIVE
+                KeyEvent.KEYCODE_MENU -> LiveKeyAction.QUICK_BAR
+                KeyEvent.KEYCODE_INFO -> LiveKeyAction.INFO_BANNER
+                else -> LiveKeyAction.NONE
+            }
+        }
     }
 }

@@ -401,6 +401,7 @@ class MainActivity : AppCompatActivity() {
     private var isOfflineOverlayShown: Boolean = false
     @Volatile
     private var latestAvailableUpdate: AppUpdateInfo? = null
+    private var pendingDeferredUpdateBanner: AppUpdateInfo? = null
     @Volatile
     private var updateDownloadState: String = "idle"
     @Volatile
@@ -2336,8 +2337,16 @@ class MainActivity : AppCompatActivity() {
                 override fun hideTimeshiftOverlay() = this@MainActivity.hideTimeshiftOverlay()
                 override fun scheduleTimeshiftAutoHide() = this@MainActivity.scheduleTimeshiftAutoHide()
                 override fun isSeekablePlayback(): Boolean = this@MainActivity.isSeekablePlaybackActive()
-                override fun isMiniRemoteDpadZapEnabled(): Boolean =
-                    preferencesManager.isMiniRemoteDpadZapEnabled()
+                override fun isUpdateBannerVisible(): Boolean =
+                    ::layoutUpdateBanner.isInitialized &&
+                        layoutUpdateBanner.visibility == View.VISIBLE &&
+                        !isOfflineOverlayShown &&
+                        !MenuDialogs.hasAnyDialogShowing()
+                override fun onUpdateBannerMoveFocus(delta: Int) = moveUpdateBannerFocus(delta)
+                override fun onUpdateBannerActivateFocused() = activateUpdateBannerFocused()
+                override fun hideUpdateBanner() = this@MainActivity.hideUpdateBanner()
+                override fun onVolumeStep(delta: Int) =
+                    adjustVolume(if (delta > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER)
                 override fun isDvrVisible(): Boolean = isDvrVisible
                 override fun isDvrBottomRowFocused(): Boolean {
                     val f = currentFocus
@@ -2996,6 +3005,7 @@ class MainActivity : AppCompatActivity() {
                     showOfflineOverlay()
                 }
                 updateBackupSourcePill()
+                flushDeferredUpdateBannerIfReady()
             }
             .start()
     }
@@ -3186,7 +3196,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showUpdateBanner(updateInfo: AppUpdateInfo) {
-        if (isFinishing || isDestroyed || isIntroVisible || isFastSplashVisible || isAmbientMode) return
+        if (isFinishing || isDestroyed || isAmbientMode) return
+        if (isIntroVisible || isFastSplashVisible) {
+            pendingDeferredUpdateBanner = updateInfo
+            return
+        }
+        pendingDeferredUpdateBanner = null
         mainHandler.removeCallbacks(hideUpdateBannerRunnable)
         tvUpdateBannerText.text = getString(R.string.update_banner_text, updateInfo.versionName)
         layoutUpdateBanner.animate().cancel()
@@ -3194,6 +3209,7 @@ class MainActivity : AppCompatActivity() {
         layoutUpdateBanner.alpha = 0f
         layoutUpdateBanner.translationY = -14f * density
         layoutUpdateBanner.visibility = View.VISIBLE
+        layoutUpdateBanner.bringToFront()
         layoutUpdateBanner.animate()
             .alpha(1f)
             .translationY(0f)
@@ -3201,7 +3217,51 @@ class MainActivity : AppCompatActivity() {
             .setInterpolator(PathInterpolator(0.22f, 1f, 0.36f, 1f))
             .setListener(null)
             .start()
+        btnUpdateBannerNow.post {
+            if (!isFinishing && !isDestroyed &&
+                layoutUpdateBanner.visibility == View.VISIBLE &&
+                !isDrawerOpen && !MenuDialogs.hasAnyDialogShowing() &&
+                !isDvrVisible && !isRecentStripVisible && !isTimeshiftVisible &&
+                !isAvSyncVisible && !isOfflineOverlayShown
+            ) {
+                btnUpdateBannerNow.requestFocus()
+            }
+        }
         mainHandler.postDelayed(hideUpdateBannerRunnable, 14_000L)
+    }
+
+    private fun flushDeferredUpdateBannerIfReady() {
+        val deferred = pendingDeferredUpdateBanner ?: return
+        if (isFinishing || isDestroyed || isFastSplashVisible || isIntroVisible) return
+        pendingDeferredUpdateBanner = null
+        mainHandler.postDelayed({
+            if (!isFinishing && !isDestroyed &&
+                !isDrawerOpen && !MenuDialogs.hasAnyDialogShowing() &&
+                !isOfflineOverlayShown &&
+                preferencesManager.getDismissedUpdateVersionCode() != deferred.versionCode
+            ) {
+                showUpdateBanner(deferred)
+            }
+        }, 350L)
+    }
+
+    private fun moveUpdateBannerFocus(delta: Int) {
+        if (!::layoutUpdateBanner.isInitialized || layoutUpdateBanner.visibility != View.VISIBLE) return
+        mainHandler.removeCallbacks(hideUpdateBannerRunnable)
+        mainHandler.postDelayed(hideUpdateBannerRunnable, 14_000L)
+        val focused = currentFocus
+        val target = when {
+            focused === btnUpdateBannerNow -> if (delta > 0) btnUpdateBannerLater else btnUpdateBannerNow
+            focused === btnUpdateBannerLater -> if (delta < 0) btnUpdateBannerNow else btnUpdateBannerLater
+            else -> btnUpdateBannerNow
+        }
+        target.requestFocus()
+    }
+
+    private fun activateUpdateBannerFocused() {
+        if (!::layoutUpdateBanner.isInitialized || layoutUpdateBanner.visibility != View.VISIBLE) return
+        val target = if (currentFocus === btnUpdateBannerLater) btnUpdateBannerLater else btnUpdateBannerNow
+        target.performClick()
     }
 
     private fun hideUpdateBanner() {
@@ -3347,6 +3407,7 @@ class MainActivity : AppCompatActivity() {
                     if (currentChannel != null && !isDrawerOpen && !isAmbientMode) {
                         showChannelInfoBanner(errorMessage = null, autoHideMs = bannerAutoHideMs())
                     }
+                    flushDeferredUpdateBannerIfReady()
                 }
             })
             .start()
@@ -6176,16 +6237,6 @@ class MainActivity : AppCompatActivity() {
                         onClick = { openColorKeysDialog() }
                     ),
                     SettingsHubController.SettingsOption(
-                        title = getString(R.string.settings_mini_remote_dpad_zap),
-                        iconRes = R.drawable.ic_remote_keys,
-                        toggleState = preferencesManager.isMiniRemoteDpadZapEnabled(),
-                        onClick = {
-                            val next = !preferencesManager.isMiniRemoteDpadZapEnabled()
-                            preferencesManager.setMiniRemoteDpadZapEnabled(next)
-                            settingsHubController?.refreshLive()
-                        }
-                    ),
-                    SettingsHubController.SettingsOption(
                         title = getString(R.string.settings_remote_guide),
                         iconRes = R.drawable.ic_info,
                         onClick = { openRemoteGuideDialog() }
@@ -7279,7 +7330,6 @@ class MainActivity : AppCompatActivity() {
             colorGreenLabel = colorKeyActionLabel(preferencesManager.getColorKeyAction(PreferencesManager.COLOR_KEY_GREEN)),
             colorYellowLabel = colorKeyActionLabel(preferencesManager.getColorKeyAction(PreferencesManager.COLOR_KEY_YELLOW)),
             colorBlueLabel = colorKeyActionLabel(preferencesManager.getColorKeyAction(PreferencesManager.COLOR_KEY_BLUE)),
-            miniRemoteDpadZapEnabled = preferencesManager.isMiniRemoteDpadZapEnabled(),
             webRemoteEnabled = preferencesManager.isWebRemoteEnabled(),
             accentColor = currentAccentColor
         )
@@ -8137,6 +8187,37 @@ class MainActivity : AppCompatActivity() {
         settingsHubController?.refreshLive()
     }
 
+    private fun exportVerifiedApkAndNotify(
+        cachedApk: File,
+        onResult: ((String, Boolean) -> Unit)? = null
+    ) {
+        requestStoragePermissionAndRun {
+            backgroundExecutor.execute {
+                val exported = updateManager.exportVerifiedApkToDownloads(
+                    this@MainActivity,
+                    cachedApk
+                )
+                mainHandler.post {
+                    if (isFinishing || isDestroyed) return@post
+                    val msg = if (exported != null) {
+                        getString(R.string.update_saved_to_downloads)
+                    } else {
+                        getString(R.string.update_save_failed)
+                    }
+                    val isErr = exported == null
+                    if (onResult != null) {
+                        onResult(msg, isErr)
+                    } else {
+                        showBannerMessage(msg, isErr, bannerAutoHideMs())
+                    }
+                    if (exported != null) {
+                        updateManager.openDownloadsViewer(this@MainActivity)
+                    }
+                }
+            }
+        }
+    }
+
     private fun handlePendingUpdateResumeIfNeeded() {
         val pendingApk = pendingUpdateApkFile ?: return
         if (!pendingApk.exists()) {
@@ -8178,6 +8259,11 @@ class MainActivity : AppCompatActivity() {
                                 autoHideMs = bannerAutoHideMs()
                             )
                         }
+                    },
+                    onSaveToDownloads = if (pendingApk.exists()) {
+                        { exportVerifiedApkAndNotify(pendingApk) }
+                    } else {
+                        null
                     }
                 )
             } else if (elapsed > 6_000L) {
@@ -8202,7 +8288,20 @@ class MainActivity : AppCompatActivity() {
                     accentColor = currentAccentColor,
                     onOpenSettings = {
                         awaitingInstallPermissionReturn = true
-                        updateManager.openHiddenInstallSettings(this)
+                        val opened = updateManager.openHiddenInstallSettings(this)
+                        if (!opened) {
+                            awaitingInstallPermissionReturn = false
+                            showBannerMessage(
+                                message = getString(R.string.update_settings_unavailable),
+                                isError = true,
+                                autoHideMs = bannerAutoHideMs()
+                            )
+                        }
+                    },
+                    onSaveToDownloads = if (apkFile.exists()) {
+                        { exportVerifiedApkAndNotify(apkFile) }
+                    } else {
+                        null
                     }
                 )
             }
@@ -8260,23 +8359,7 @@ class MainActivity : AppCompatActivity() {
                 onApkInstallAttempted(apkFile, launched)
             },
             onSaveToDownloadsRequested = { cachedApk, callback ->
-                requestStoragePermissionAndRun {
-                    backgroundExecutor.execute {
-                        val exported = updateManager.exportVerifiedApkToDownloads(
-                            this@MainActivity,
-                            cachedApk
-                        )
-                        mainHandler.post {
-                            if (isFinishing || isDestroyed) return@post
-                            if (exported != null) {
-                                callback(getString(R.string.update_saved_to_downloads), false)
-                                updateManager.openDownloadsViewer(this@MainActivity)
-                            } else {
-                                callback(getString(R.string.update_save_failed), true)
-                            }
-                        }
-                    }
-                }
+                exportVerifiedApkAndNotify(cachedApk, onResult = callback)
             },
             onMessage = { msg, isErr ->
                 showBannerMessage(msg, isErr, bannerAutoHideMs())
@@ -8344,6 +8427,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openDrawer(preferredCategoryKey: String? = null) {
         hideUnavailableOverlay(immediate = true)
+        hideUpdateBanner()
         drawerController.openDrawer(preferredCategoryKey)
     }
 
@@ -8356,7 +8440,8 @@ class MainActivity : AppCompatActivity() {
             cancelIdleScreensaverTimer()
             if (event.repeatCount == 0 && ::uiSoundEngine.isInitialized) {
                 val hasActiveOverlay = isDrawerOpen || isDvrVisible ||
-                    isRecentStripVisible || isTimeshiftVisible || isAvSyncVisible
+                    isRecentStripVisible || isTimeshiftVisible || isAvSyncVisible ||
+                    (::layoutUpdateBanner.isInitialized && layoutUpdateBanner.visibility == View.VISIBLE)
                 if (hasActiveOverlay) {
                     when (event.keyCode) {
                         KeyEvent.KEYCODE_DPAD_CENTER,

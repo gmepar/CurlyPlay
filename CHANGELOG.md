@@ -11,6 +11,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.6.2] — 2026-12-16 (`versionCode = 31`)
+
+### Fixed
+- **`სილქ უნივერსალი` SMPTE Color Bars & Visual Stream Audit (`channels.json`, `scripts/health_check.py`, `.github/workflows/health-check.yml`)**:
+  - Permanently removed `http://dvrfl05.bozztv.com/gin-silkuniversal/index.m3u8` (which broadcast static SMPTE vertical rainbow color bars) and promoted the visually verified live 1080p broadcast `http://85.117.61.84/silkuniversal/index.m3u8` to Primary.
+  - Added automated `ffmpeg` raw-RGB SMPTE vertical color-bar & solid blank-screen detection (`detect_visual_test_pattern`) to `scripts/health_check.py` (with `ffmpeg` installed in `.github/workflows/health-check.yml`) so test patterns are caught and demoted automatically every 6 hours.
+  - Visually verified all **16/16** live Georgian + Setanta channels (`#1 .. #16` in `ქართული`) with 2-frame motion checks.
+- **Unreachable Startup Update Banner on TV Remote (`activity_main.xml`, `KeyInputHandler.kt`, `MainActivity.kt`)**:
+  - Deferred `layoutUpdateBanner` display until after the cinema launch splash dissolves, elevated & focused `btnUpdateBannerNow` (`"განახლება"`) automatically on show, and added high-priority D-pad routing in `KeyInputHandler` (`←`/`→` switches between `"განახლება"` and `"მოგვიანებით"`, `OK` clicks the focused banner button without leaking to the Channel Drawer, `BACK` dismisses cleanly, and `↑`/`↓` dismisses & zaps seamlessly).
+- **Smoother Direct In-App Update Flow on AOSP 9 TVs (`MenuDialogs.kt`, `UpdateManager.kt`, `dialog_permission_helper.xml`, `MainActivity.kt`)**:
+  - Stopped prematurely revealing/focusing `"Download-ში შენახვა"` when the Android Package Installer launches cleanly (`InstallResult.LAUNCHED`); kept direct installation as the primary path and prioritized `ACTION_MANAGE_UNKNOWN_APP_SOURCES → ACTION_SECURITY_SETTINGS → ACTION_APPLICATION_DETAILS_SETTINGS → ACTION_SETTINGS` in `UpdateManager.openHiddenInstallSettings()`, surfacing `dialog_permission_helper.xml` (primary `"ნებართვის გახსნა"` + optional `"Download-ში შენახვა"`) only if AOSP actually blocks or bounces back.
+
+### Changed
+- **Classic TV Remote Arrow Keys on Live Video (`KeyInputHandler.kt`, `MainActivity.kt`, `strings.xml`, `dialog_remote_guide.xml`, `README.md`)**:
+  - Mapped unobstructed live TV arrows to classic TV ergonomics: **`↑` / `↓`** = Channel Up / Channel Down, **`←` / `→`** = Volume Down / Volume Up (`STREAM_MUSIC` with system volume UI; seekable VOD/Catch-Up still seeks `-10s` / `+10s`), short **`OK`** = Channel Drawer, and **Long-press `OK` (500 ms) / `MENU`** = Quick Controls Bar.
+  - Removed the now-redundant `"ისრებით არხების გადართვა (მინი პულტი)"` toggle from Settings Hub and updated the in-app Remote Guide.
+
+### Added
+- **Classic Arrow & Update Banner Unit Tests (`SecurityValidationTest.kt`)**: Added JUnit4 tests covering `KeyInputHandler.resolveLiveKeyAction(...)` across live TV, seekable VOD, and visible Update Banner states, plus `v1.6.1 (30) → v1.6.2 (31)` numeric upgrade detection.
+
+---
+
 ## [1.6.1] — 2026-12-16 (`versionCode = 30`)
 
 ### Fixed

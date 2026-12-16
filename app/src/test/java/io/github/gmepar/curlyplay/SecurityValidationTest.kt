@@ -1,5 +1,6 @@
 package io.github.gmepar.curlyplay
 
+import android.view.KeyEvent
 import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
 import io.github.gmepar.curlyplay.data.PreferencesManager
@@ -7,6 +8,7 @@ import io.github.gmepar.curlyplay.data.UpdateManager
 import io.github.gmepar.curlyplay.player.AutoQualityController
 import io.github.gmepar.curlyplay.player.PlayerConfigHelper
 import io.github.gmepar.curlyplay.remote.WebRemoteServer
+import io.github.gmepar.curlyplay.ui.KeyInputHandler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -281,9 +283,11 @@ class SecurityValidationTest {
         assertTrue(UpdateManager.isUpdateNewer(remoteVersionCode = 29, currentVersionCode = 28))
         // v1.6.1 (versionCode = 30) MUST be detected as newer than v1.6.0 (versionCode = 29)
         assertTrue(UpdateManager.isUpdateNewer(remoteVersionCode = 30, currentVersionCode = 29))
-        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 30, currentVersionCode = 30))
-        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 29, currentVersionCode = 30))
-        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 0, currentVersionCode = 29))
+        // v1.6.2 (versionCode = 31) MUST be detected as newer than v1.6.1 (versionCode = 30)
+        assertTrue(UpdateManager.isUpdateNewer(remoteVersionCode = 31, currentVersionCode = 30))
+        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 31, currentVersionCode = 31))
+        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 30, currentVersionCode = 31))
+        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 0, currentVersionCode = 31))
     }
 
     @Test
@@ -294,7 +298,7 @@ class SecurityValidationTest {
         )
         assertEquals(
             MimeTypes.APPLICATION_M3U8,
-            PlayerConfigHelper.resolveExplicitMimeType("http://dvrfl05.bozztv.com/gin-silkuniversal/index.m3u8?v=1")
+            PlayerConfigHelper.resolveExplicitMimeType("http://85.117.61.84/silkuniversal/index.m3u8?v=1")
         )
         assertEquals(
             MimeTypes.VIDEO_MP2T,
@@ -357,5 +361,72 @@ class SecurityValidationTest {
         // Channel switch resets tier back to NORMAL cleanly
         ctrl.resetForChannel("https://example.com/other.m3u8", nowMs = 150_000L)
         assertEquals(AutoQualityController.Tier.NORMAL, ctrl.currentTier)
+    }
+
+    @Test
+    fun classicTvArrowKeys_mapUpDownToChannelsLeftRightToVolumeAndVodSeek() {
+        // Live non-seekable TV: UP/DOWN = Channel Up/Down, LEFT/RIGHT = Volume Down/Up
+        assertEquals(
+            KeyInputHandler.LiveKeyAction.CHANNEL_UP,
+            KeyInputHandler.resolveLiveKeyAction(KeyEvent.KEYCODE_DPAD_UP, isSeekable = false, isUpdateBannerVisible = false)
+        )
+        assertEquals(
+            KeyInputHandler.LiveKeyAction.CHANNEL_DOWN,
+            KeyInputHandler.resolveLiveKeyAction(KeyEvent.KEYCODE_DPAD_DOWN, isSeekable = false, isUpdateBannerVisible = false)
+        )
+        assertEquals(
+            KeyInputHandler.LiveKeyAction.VOLUME_UP,
+            KeyInputHandler.resolveLiveKeyAction(KeyEvent.KEYCODE_DPAD_RIGHT, isSeekable = false, isUpdateBannerVisible = false)
+        )
+        assertEquals(
+            KeyInputHandler.LiveKeyAction.VOLUME_DOWN,
+            KeyInputHandler.resolveLiveKeyAction(KeyEvent.KEYCODE_DPAD_LEFT, isSeekable = false, isUpdateBannerVisible = false)
+        )
+        assertEquals(
+            KeyInputHandler.LiveKeyAction.OK_LIVE,
+            KeyInputHandler.resolveLiveKeyAction(KeyEvent.KEYCODE_DPAD_CENTER, isSeekable = false, isUpdateBannerVisible = false)
+        )
+        assertEquals(
+            KeyInputHandler.LiveKeyAction.QUICK_BAR,
+            KeyInputHandler.resolveLiveKeyAction(KeyEvent.KEYCODE_MENU, isSeekable = false, isUpdateBannerVisible = false)
+        )
+
+        // Seekable VOD / Catch-Up: LEFT/RIGHT seek backward/forward instead of volume
+        assertEquals(
+            KeyInputHandler.LiveKeyAction.SEEK_FORWARD,
+            KeyInputHandler.resolveLiveKeyAction(KeyEvent.KEYCODE_DPAD_RIGHT, isSeekable = true, isUpdateBannerVisible = false)
+        )
+        assertEquals(
+            KeyInputHandler.LiveKeyAction.SEEK_BACKWARD,
+            KeyInputHandler.resolveLiveKeyAction(KeyEvent.KEYCODE_DPAD_LEFT, isSeekable = true, isUpdateBannerVisible = false)
+        )
+    }
+
+    @Test
+    fun updateBannerKeyRouting_handlesFocusAndActivationWithoutLeakingToDrawer() {
+        assertEquals(
+            KeyInputHandler.LiveKeyAction.UPDATE_BANNER_LEFT,
+            KeyInputHandler.resolveLiveKeyAction(KeyEvent.KEYCODE_DPAD_LEFT, isSeekable = false, isUpdateBannerVisible = true)
+        )
+        assertEquals(
+            KeyInputHandler.LiveKeyAction.UPDATE_BANNER_RIGHT,
+            KeyInputHandler.resolveLiveKeyAction(KeyEvent.KEYCODE_DPAD_RIGHT, isSeekable = false, isUpdateBannerVisible = true)
+        )
+        assertEquals(
+            KeyInputHandler.LiveKeyAction.UPDATE_BANNER_ACTIVATE,
+            KeyInputHandler.resolveLiveKeyAction(KeyEvent.KEYCODE_DPAD_CENTER, isSeekable = false, isUpdateBannerVisible = true)
+        )
+        assertEquals(
+            KeyInputHandler.LiveKeyAction.UPDATE_BANNER_ACTIVATE,
+            KeyInputHandler.resolveLiveKeyAction(KeyEvent.KEYCODE_ENTER, isSeekable = false, isUpdateBannerVisible = true)
+        )
+        assertEquals(
+            KeyInputHandler.LiveKeyAction.CHANNEL_UP,
+            KeyInputHandler.resolveLiveKeyAction(KeyEvent.KEYCODE_DPAD_UP, isSeekable = false, isUpdateBannerVisible = true)
+        )
+        assertEquals(
+            KeyInputHandler.LiveKeyAction.CHANNEL_DOWN,
+            KeyInputHandler.resolveLiveKeyAction(KeyEvent.KEYCODE_DPAD_DOWN, isSeekable = false, isUpdateBannerVisible = true)
+        )
     }
 }

@@ -392,7 +392,7 @@ class PlaylistRepository {
     }
 
     companion object {
-        private const val USER_AGENT = "CurlyPlay/1.6.1 (Android TV)"
+        private const val USER_AGENT = "CurlyPlay/1.6.2 (Android TV)"
         const val PRIMARY_CHANNELS_URL =
             "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/channels.json"
         const val MIRROR_CHANNELS_JSDELIVR_URL =

@@ -6,7 +6,7 @@
 
 **Open-source, 60fps native Android TV IPTV & Media Hub engineered to fly on 1GB RAM hardware, paired with an install-free PWA phone remote and automated CI/CD.**
 
-[![Latest Release](https://img.shields.io/badge/release-v1.6.1-111827?style=for-the-badge&logo=github)](https://github.com/gmepar/CurlyPlay/releases/latest)
+[![Latest Release](https://img.shields.io/badge/release-v1.6.2-111827?style=for-the-badge&logo=github)](https://github.com/gmepar/CurlyPlay/releases/latest)
 [![MIT License](https://img.shields.io/badge/license-MIT-64748b?style=for-the-badge)](LICENSE)
 [![Signed APK Build](https://img.shields.io/github/actions/workflow/status/gmepar/CurlyPlay/build.yml?branch=main&style=for-the-badge&label=build%20%26%20tests&logo=githubactions)](https://github.com/gmepar/CurlyPlay/actions/workflows/build.yml)
 [![CI Validator](https://img.shields.io/github/actions/workflow/status/gmepar/CurlyPlay/ci-validate.yml?branch=main&style=for-the-badge&label=ci%20validate&logo=githubactions)](https://github.com/gmepar/CurlyPlay/actions/workflows/ci-validate.yml)
@@ -55,7 +55,7 @@ Most Android TV IPTV apps either hide basic controls behind paywalls, flood low-
 - **4-Tab Mobile App**: D-Pad + Touch Swipe Trackpad + Live TV Keyboard + Voice Search, drag-and-drop Channel Manager, full 48-hour Phone EPG browser (browse schedules without interrupting TV playback), VOD Cast + `.srt` subtitle upload/live `±0.5 s` sync, Multi-Playlist (M3U & Xtream Codes) management, JSON Backup/Restore v2, and remote **1-click TV update trigger**.
 
 ### Self-Healing Automation & Security
-- **Always-On Auto-Updating EPG & 6-Hourly 24/7 Health Monitoring**: Twice-daily GitHub Actions XMLTV pipeline (`15 2,14 * * *` UTC, 60-hour window, 26 feeds, resilient cache merge) AND **every-6-hour** live stream & stub verifier (`20 */6 * * *` UTC, auto-promoting live backups, syncing `docs/channels.json`, `docs/health-status.json`, and `docs/epg.xml.gz`) paired with 3-mirror HTTPS failover + silent 3-hour playlist/health refresh and automatic offline-channel hiding in-app.
+- **Always-On Auto-Updating EPG & 6-Hourly 24/7 Health Monitoring**: Twice-daily GitHub Actions XMLTV pipeline (`15 2,14 * * *` UTC, 60-hour window, 26 feeds, resilient cache merge) AND **every-6-hour** live stream, stub-loop & `ffmpeg` SMPTE color-bar verifier (`20 */6 * * *` UTC, auto-promoting live backups, syncing `docs/channels.json`, `docs/health-status.json`, and `docs/epg.xml.gz`) paired with 3-mirror HTTPS failover + silent 3-hour playlist/health refresh and automatic offline-channel hiding in-app.
 - **Defense-in-Depth Security**: Strict HTTPS enforcement in `network_security_config.xml`, Android Keystore `AES/GCM/NoPadding` for Xtream passwords, LAN-only peer checks + DNS Rebinding & CSRF `Host`/`Origin` guards (`403`) + 256-bit `24 h` sessions + `60 s` PIN lockout (`429`) + zero `innerHTML` on `:8787`, XXE-safe XMLTV parsing, and mandatory HTTPS + constant-time SHA-256 + cross-API signing certificate verification on self-updates. See [`SECURITY.md`](SECURITY.md).
 
 ---
@@ -83,13 +83,13 @@ Works on **Android TV, Google TV, Fire TV, Nvidia Shield, Xiaomi Mi Box, and AOS
 | Action | Standard TV Remote | 5-Button Mini Remote (Mi Box / Google TV / Fire Stick) | Phone / Tablet Touch |
 | :--- | :--- | :--- | :--- |
 | **Channel / Category Drawer** | `OK` / `Enter` | `OK` / `Select` | Swipe from left edge or tap `მენიუ` |
-| **Quick Controls Bar** | `↓` (Down) | `↓` (Down) | Single tap on video |
-| **Recent Channels Strip** | `↑` (Up) | `↑` (Up) | Open via Quick Bar / Drawer |
+| **Channel Up / Channel Down** | `↑` / `↓` or `CH+` / `CH-` | `↑` / `↓` (Up / Down) | Swipe / tap channel list |
+| **Volume Up / Volume Down** | `→` / `←` or `VOL+` / `VOL-` | `→` / `←` (Right / Left on live TV) | Vertical swipe on right half |
+| **Quick Controls Bar** | Long-press `OK` (500 ms) or `MENU` | Long-press `OK` (500 ms) or `MENU` | Single tap on video |
 | **48-Hour Channel Schedule** | `→` on any channel in Drawer or EPG Grid (`←` returns) | `→` on any channel (`←` returns) | Tap channel schedule / EPG tab |
-| **Channel Context Menu** | Long-press `OK` | Long-press `OK` | Long-press channel row |
+| **Channel Context Menu** | Long-press `OK` on channel row | Long-press `OK` on channel row | Long-press channel row |
 | **Direct Number / Recall** | `1–999` global channel #, `0` / `LAST` recall | Quick Bar → Recall | Phone PWA Remote keypad |
-| **Smart Channel Zapping** | `CH+` / `CH-` (or `PgUp` / `PgDn`) | Optional `←` / `→` D-Pad zap toggle in Settings | Swipe / tap channel list |
-| **Close Active Overlay** | `Back` / `Exit` or press same shortcut key again | `Back` or press same direction key again | Tap outside dialog / scrim |
+| **Close Active Overlay** | `Back` / `Exit` or press same shortcut key again | `Back` or press same shortcut key again | Tap outside dialog / scrim |
 | **VOD / Catch-Up Seek & Adjust** | `←` / `→` (`±10s / ±1m / ±5m`) | `←` / `→` progressive seek | Double-tap left/right (`±10s`); vertical swipe left (brightness) / right (volume) |
 
 ---

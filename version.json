@@ -1,6 +1,6 @@
 {
-  "versionCode": 30,
-  "versionName": "1.6.1",
+  "versionCode": 31,
+  "versionName": "1.6.2",
   "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
-  "notes": "CurlyPlay 1.6.1: სრულად ავტომატური ადაპტაცია დაბალ ინტერნეტზე, უწყვეტი აღდგენა და ქართული + სეტანტას არხები თავში"
+  "notes": "CurlyPlay 1.6.2: სილქ უნივერსალის გასწორება, კლასიკური ისრებით მართვა (არხები/ხმა) და განახლების ბანერის ფოკუსი"
 }

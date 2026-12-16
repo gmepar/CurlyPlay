@@ -433,8 +433,8 @@ class UpdateManager(private val context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             intents.add(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkgUri))
         }
-        intents.add(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri))
         intents.add(Intent(Settings.ACTION_SECURITY_SETTINGS))
+        intents.add(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri))
         intents.add(Intent(Settings.ACTION_SETTINGS))
 
         for (intent in intents) {
@@ -533,7 +533,7 @@ class UpdateManager(private val context: Context) {
     }
 
     companion object {
-        private const val USER_AGENT = "CurlyPlay/1.6.1 (Android TV)"
+        private const val USER_AGENT = "CurlyPlay/1.6.2 (Android TV)"
         private const val ALLOWED_PREFIX = "https://github.com/gmepar/CurlyPlay/"
         const val MANIFEST_URL =
             "https://github.com/gmepar/CurlyPlay/releases/download/latest/update-manifest.json"

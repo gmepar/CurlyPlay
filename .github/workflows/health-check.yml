@@ -28,6 +28,13 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Ensure ffmpeg is available for SMPTE color-bar detection
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+
       - name: Run auto-healing health check & dead-channel replacement discovery
         run: |
           python3 scripts/health_check.py \

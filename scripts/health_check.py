@@ -28,7 +28,10 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import ssl
+import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -69,6 +72,141 @@ TVG_ID_RE = re.compile(r'tvg-id="([^"]*)"', re.IGNORECASE)
 NON_ALNUM_RE = re.compile(r"[^\w\s]", re.UNICODE)
 QUALITY_TAG_RE = re.compile(r"\b(?:hd|fhd|uhd|4k|sd|tv|channel|live)\b", re.IGNORECASE)
 WS_RE = re.compile(r"\s+")
+
+
+def _find_ffmpeg_exe() -> str | None:
+    exe = shutil.which("ffmpeg")
+    if exe:
+        return exe
+    try:
+        import imageio_ffmpeg  # type: ignore
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return None
+
+
+FFMPEG_EXE = _find_ffmpeg_exe()
+
+
+def detect_visual_test_pattern(segment_bytes: bytes) -> tuple[bool, str]:
+    """
+    Optional fast 1-frame visual guard (requires ffmpeg on PATH or imageio_ffmpeg).
+    Decodes 1 scaled 160x90 RGB24 frame directly into memory (43.2 KB, zero PIL dependency)
+    and flags SMPTE/EBU vertical rainbow color bars or solid black/blue screens.
+    Returns (is_bad_pattern, reason).
+    """
+    if not FFMPEG_EXE or len(segment_bytes) < 4096:
+        return False, ""
+    ts_path: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".ts", delete=False) as tf:
+            tf.write(segment_bytes)
+            ts_path = tf.name
+        proc = subprocess.run(
+            [
+                FFMPEG_EXE,
+                "-v",
+                "error",
+                "-i",
+                ts_path,
+                "-frames:v",
+                "1",
+                "-vf",
+                "scale=160:90",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "pipe:1",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=8,
+        )
+        raw = proc.stdout
+        if len(raw) < 160 * 90 * 3:
+            return False, ""
+
+        # 1. Check solid / blank screen variance across center region
+        r_vals, g_vals, b_vals = [], [], []
+        for y in range(6, 84, 3):
+            row_off = y * 160 * 3
+            for x in range(8, 152, 4):
+                off = row_off + x * 3
+                r_vals.append(raw[off])
+                g_vals.append(raw[off + 1])
+                b_vals.append(raw[off + 2])
+        n = len(r_vals)
+        mr, mg, mb = sum(r_vals) / n, sum(g_vals) / n, sum(b_vals) / n
+        var = (
+            sum((v - mr) ** 2 for v in r_vals)
+            + sum((v - mg) ** 2 for v in g_vals)
+            + sum((v - mb) ** 2 for v in b_vals)
+        ) / (3.0 * n)
+        if var < 25.0:
+            return True, f"Stub/Solid Blank Screen (var={var:.1f})"
+
+        # 2. Check SMPTE/EBU vertical rainbow color bars (low vertical variance, high horizontal jump)
+        col_vert_vars: list[float] = []
+        col_means: list[tuple[float, float, float]] = []
+        saturated_cols = 0
+        for x in range(10, 150, 4):
+            cr, cg, cb = [], [], []
+            for y in range(10, 52, 2):
+                off = (y * 160 + x) * 3
+                cr.append(raw[off])
+                cg.append(raw[off + 1])
+                cb.append(raw[off + 2])
+            m_r = sum(cr) / len(cr)
+            m_g = sum(cg) / len(cg)
+            m_b = sum(cb) / len(cb)
+            col_means.append((m_r, m_g, m_b))
+            vv = (
+                sum((u - m_r) ** 2 for u in cr)
+                + sum((u - m_g) ** 2 for u in cg)
+                + sum((u - m_b) ** 2 for u in cb)
+            ) / (3.0 * len(cr))
+            col_vert_vars.append(vv)
+            if max(m_r, m_g, m_b) - min(m_r, m_g, m_b) > 110.0:
+                saturated_cols += 1
+
+        sorted_vv = sorted(col_vert_vars)
+        median_vv = sorted_vv[len(sorted_vv) // 2]
+        p75_vv = sorted_vv[int(len(sorted_vv) * 0.75)]
+        hmr = sum(c[0] for c in col_means) / len(col_means)
+        hmg = sum(c[1] for c in col_means) / len(col_means)
+        hmb = sum(c[2] for c in col_means) / len(col_means)
+        horiz_var = (
+            sum((c[0] - hmr) ** 2 + (c[1] - hmg) ** 2 + (c[2] - hmb) ** 2 for c in col_means)
+            / (3.0 * len(col_means))
+        )
+        sharp_jumps = 0
+        for i in range(1, len(col_means)):
+            diff = (
+                abs(col_means[i][0] - col_means[i - 1][0])
+                + abs(col_means[i][1] - col_means[i - 1][1])
+                + abs(col_means[i][2] - col_means[i - 1][2])
+            )
+            if diff > 110.0:
+                sharp_jumps += 1
+
+        if (
+            median_vv < 35.0
+            and p75_vv < 120.0
+            and horiz_var > 1800.0
+            and saturated_cols >= 12
+            and sharp_jumps >= 4
+        ):
+            return True, "Stub/SMPTE Color Bars Test Pattern"
+    except Exception:
+        return False, ""
+    finally:
+        if ts_path:
+            try:
+                os.unlink(ts_path)
+            except OSError:
+                pass
+    return False, ""
 
 
 def has_mpegts_sync(data: bytes) -> bool:
@@ -269,6 +407,12 @@ def verify_hls_live_not_stub(
         est_kbps = int(((len(s1_data) + s2_len) / 2.0) * 8.0 / avg_dur / 1000.0)
         if est_kbps < MIN_LIVE_VIDEO_KBPS:
             return False, f"Stub/Static Image Bitrate (~{est_kbps} kbps)"
+
+    # Optional 1-frame visual check (SMPTE vertical rainbow bars / solid blank test screen)
+    if not is_audio_track and FFMPEG_EXE:
+        is_bad_visual, visual_reason = detect_visual_test_pattern(s1_data)
+        if is_bad_visual:
+            return False, visual_reason
 
     return True, f"HTTP 200 (HLS Live seq {seq1}->{seq2})"
 
