@@ -8,6 +8,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
@@ -17,10 +18,14 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.hls.DefaultHlsExtractorFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import androidx.media3.extractor.ts.TsExtractor
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
@@ -110,42 +115,46 @@ class PlayerConfigHelper {
     }
 
     /**
-     * Zero-stutter, memory-tier-aware ExoPlayer buffer profiles tuned for real-world IPTV HLS
-     * across Low-RAM (<= 1.5 GB) and Standard/High-RAM Android TV / Google TV / Fire TV boxes
-     * (always prioritizing time thresholds so 1080p streams never prematurely starve on byte caps).
+     * Resilient anti-stutter ExoPlayer LoadControl tuned for jittery public IPTV streams
+     * on 1 GB RAM Android TV hardware:
+     * - Generous 15s min / 22-30s max cushion survives 3-5s CDN hiccups without freezing.
+     * - 5.0s rebuffer recovery prevents repeated micro-stuttering every 2s after a hiccup.
+     * - Zero wasted back-buffer RAM (0 ms) on live TV + prioritizeTimeOverSizeThresholds(true).
      */
     fun buildLoadControl(
         bufferMode: Int,
         deviceProfile: DeviceProfile? = null
     ): DefaultLoadControl {
-        val backExtraMs = deviceProfile?.backBufferExtraMs ?: 0
+        val isLowRam = deviceProfile?.isLowRamTier == true
         return when (bufferMode) {
             PreferencesManager.BUFFER_ULTRA_FAST -> {
-                val targetBytes = deviceProfile?.targetBufferBytesUltraFast ?: (20 * 1024 * 1024)
+                val targetBytes = deviceProfile?.targetBufferBytesUltraFast ?: (18 * 1024 * 1024)
                 DefaultLoadControl.Builder()
                     .setAllocator(sharedAllocator)
-                    .setBufferDurationsMs(10_000, 24_000, 1_500, 3_000)
-                    .setBackBuffer(3_000 + backExtraMs, false)
+                    .setBufferDurationsMs(10_000, 20_000, 1_800, 4_000)
+                    .setBackBuffer(0, false)
                     .setTargetBufferBytes(targetBytes)
                     .setPrioritizeTimeOverSizeThresholds(true)
                     .build()
             }
             PreferencesManager.BUFFER_STABLE -> {
-                val targetBytes = deviceProfile?.targetBufferBytesStable ?: (32 * 1024 * 1024)
+                val maxMs = if (isLowRam) 26_000 else 45_000
+                val targetBytes = deviceProfile?.targetBufferBytesStable ?: (30 * 1024 * 1024)
                 DefaultLoadControl.Builder()
                     .setAllocator(sharedAllocator)
-                    .setBufferDurationsMs(25_000, 50_000, 4_000, 6_500)
-                    .setBackBuffer(5_000 + backExtraMs, false)
+                    .setBufferDurationsMs(20_000, maxMs, 3_500, 6_000)
+                    .setBackBuffer(0, false)
                     .setTargetBufferBytes(targetBytes)
                     .setPrioritizeTimeOverSizeThresholds(true)
                     .build()
             }
             else -> {
-                val targetBytes = deviceProfile?.targetBufferBytesBalanced ?: (28 * 1024 * 1024)
+                val maxMs = if (isLowRam) 22_000 else 30_000
+                val targetBytes = deviceProfile?.targetBufferBytesBalanced ?: (24 * 1024 * 1024)
                 DefaultLoadControl.Builder()
                     .setAllocator(sharedAllocator)
-                    .setBufferDurationsMs(15_000, 35_000, 2_500, 4_500)
-                    .setBackBuffer(4_000 + backExtraMs, false)
+                    .setBufferDurationsMs(15_000, maxMs, 2_500, 5_000)
+                    .setBackBuffer(0, false)
                     .setTargetBufferBytes(targetBytes)
                     .setPrioritizeTimeOverSizeThresholds(true)
                     .build()
@@ -169,34 +178,57 @@ class PlayerConfigHelper {
     }
 
     /**
-     * Locks live HLS playback speed at 1.0f with comfortable offset headroom (6s-8s)
-     * so ExoPlayer never chases the live edge at 1.04x and starves its own buffer.
+     * Gentle live HLS drift-smoothing with a 7s safety cushion so minor segment delays
+     * never empty the buffer and catch-up stays smooth (0.97x - 1.03x) without jerky jumps.
      */
     fun buildLiveConfiguration(bufferMode: Int): MediaItem.LiveConfiguration {
         val targetOffsetMs = if (bufferMode == PreferencesManager.BUFFER_ULTRA_FAST) {
-            6_000L
+            5_500L
         } else {
-            8_000L
+            7_000L
         }
         return MediaItem.LiveConfiguration.Builder()
             .setTargetOffsetMs(targetOffsetMs)
-            .setMinOffsetMs(4_000L)
-            .setMaxOffsetMs(24_000L)
-            .setMinPlaybackSpeed(1.0f)
-            .setMaxPlaybackSpeed(1.0f)
+            .setMinOffsetMs(3_500L)
+            .setMaxOffsetMs(18_000L)
+            .setMinPlaybackSpeed(0.97f)
+            .setMaxPlaybackSpeed(1.03f)
             .build()
+    }
+
+    /**
+     * Resilient MPEG-TS extractor factory allowing non-IDR keyframes and explicit access-unit
+     * detection so extensionless Georgian/IPTV MPEG-TS streams (e.g. itdc.ge/.../mpegts) lock
+     * video immediately instead of hanging black waiting for a clean IDR frame.
+     */
+    fun buildExtractorsFactory(): DefaultExtractorsFactory {
+        return DefaultExtractorsFactory()
+            .setTsExtractorFlags(
+                DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
+                    DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+            )
+            .setTsExtractorTimestampSearchBytes(TsExtractor.DEFAULT_TIMESTAMP_SEARCH_BYTES)
+    }
+
+    fun buildHlsExtractorFactory(): DefaultHlsExtractorFactory {
+        return DefaultHlsExtractorFactory(
+            DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
+                DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS,
+            true
+        )
     }
 
     fun buildHttpDataSourceFactory(
         userAgent: String,
         referer: String?
     ): DefaultHttpDataSource.Factory {
+        val effectiveUa = userAgent.takeIf { it.isNotBlank() } ?: IPTV_USER_AGENT
         return DefaultHttpDataSource.Factory()
             .setConnectTimeoutMs(HTTP_CONNECT_TIMEOUT_MS)
             .setReadTimeoutMs(HTTP_READ_TIMEOUT_MS)
             .setAllowCrossProtocolRedirects(true)
             .setKeepPostFor302Redirects(true)
-            .setUserAgent(userAgent)
+            .setUserAgent(effectiveUa)
             .apply {
                 if (!referer.isNullOrBlank()) {
                     setDefaultRequestProperties(mapOf("Referer" to referer))
@@ -236,13 +268,19 @@ class PlayerConfigHelper {
             }
             builder.setMaxVideoSize(effectiveWidth, effectiveHeight)
             builder.setMaxVideoBitrate(effectiveBitrate)
+            builder.setMaxVideoFrameRate(30)
+            builder.setExceedVideoConstraintsIfNecessary(true)
+        } else if (isLowRamDevice && maxHeight == PreferencesManager.QUALITY_AUTO) {
+            // Smart 1 GB RAM Auto ABR guard: prefers silky 720p30 <= 3.8 Mbps on multi-variant HLS
+            // while still allowing single-bitrate 1080p streams cleanly via exceedVideoConstraints.
+            builder.setMaxVideoSize(1280, 720)
+            builder.setMaxVideoBitrate(LOW_RAM_MAX_VIDEO_BITRATE_BPS)
+            builder.setMaxVideoFrameRate(30)
+            builder.setExceedVideoConstraintsIfNecessary(true)
         } else {
-            val defaultBitrateCap = if (isLowRamDevice && maxHeight == PreferencesManager.QUALITY_AUTO) {
-                LOW_RAM_MAX_VIDEO_BITRATE_BPS
-            } else {
-                Int.MAX_VALUE
-            }
-            builder.setMaxVideoBitrate(defaultBitrateCap)
+            builder.setMaxVideoBitrate(Int.MAX_VALUE)
+            builder.setMaxVideoFrameRate(Int.MAX_VALUE)
+            builder.setExceedVideoConstraintsIfNecessary(true)
             if (maxHeight > 0) {
                 builder.setMaxVideoSize(Int.MAX_VALUE, maxHeight)
             } else {
@@ -502,11 +540,49 @@ class PlayerConfigHelper {
     }
 
     companion object {
+        const val IPTV_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 9; Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
         const val LOW_INTERNET_MAX_BITRATE_BPS = 3_000_000
-        const val LOW_RAM_MAX_VIDEO_BITRATE_BPS = 6_500_000
+        const val LOW_RAM_MAX_VIDEO_BITRATE_BPS = 3_800_000
         const val TRANSIENT_MAX_RETRIES = 4
-        const val HTTP_CONNECT_TIMEOUT_MS = 10_000
-        const val HTTP_READ_TIMEOUT_MS = 15_000
+        const val HTTP_CONNECT_TIMEOUT_MS = 8_000
+        const val HTTP_READ_TIMEOUT_MS = 12_000
+
+        /**
+         * Resolves explicit Media3 MIME type hints for HLS and extensionless MPEG-TS streams
+         * (e.g., Georgian itdc.ge/.../mpegts) so ExoPlayer locks containers instantaneously
+         * instead of hanging on black screens waiting for container sniffing.
+         */
+        internal fun resolveExplicitMimeType(streamUrl: String): String? {
+            val trimmed = streamUrl.trim()
+            if (trimmed.isEmpty()) return null
+            val lower = trimmed.lowercase(Locale.ROOT)
+            val pathOnly = lower.substringBefore('?').substringBefore('#')
+
+            if (pathOnly.endsWith(".m3u8") || lower.contains(".m3u8")) {
+                return MimeTypes.APPLICATION_M3U8
+            }
+            if (pathOnly.endsWith(".mpd") || lower.contains(".mpd")) {
+                return MimeTypes.APPLICATION_MPD
+            }
+            if (pathOnly.endsWith(".mp4") || pathOnly.endsWith(".mkv") || pathOnly.endsWith(".webm") ||
+                pathOnly.endsWith(".mp3") || pathOnly.endsWith(".aac") || pathOnly.endsWith(".ogg") ||
+                pathOnly.endsWith(".flac") || pathOnly.endsWith(".m4a")
+            ) {
+                return null
+            }
+            if (pathOnly.endsWith("/mpegts") ||
+                pathOnly.contains("/mpegts/") ||
+                pathOnly.endsWith(".ts") ||
+                lower.contains(".ts?") ||
+                pathOnly.endsWith("/ts") ||
+                lower.contains("format=mpegts") ||
+                lower.contains("type=mpegts")
+            ) {
+                return MimeTypes.VIDEO_MP2T
+            }
+            return null
+        }
 
         internal fun computeTransientRetryDelayMs(errorCount: Int, httpStatusCode: Int?): Long {
             if (httpStatusCode != null && httpStatusCode in setOf(401, 403, 404, 410, 451)) {

@@ -328,7 +328,7 @@ class PreferencesManager(context: Context) {
 
     // Live health-status filter ("Working Channels Only", OFF by default)
     fun isWorkingChannelsOnlyEnabled(): Boolean =
-        prefs.getBoolean(KEY_WORKING_CHANNELS_ONLY, false)
+        prefs.getBoolean(KEY_WORKING_CHANNELS_ONLY, DEFAULT_WORKING_CHANNELS_ONLY)
 
     fun setWorkingChannelsOnlyEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_WORKING_CHANNELS_ONLY, enabled).apply()
@@ -1148,7 +1148,7 @@ class PreferencesManager(context: Context) {
                 setPreferredLanguagePreset(p.optInt("preferredLanguagePreset", LANG_PRESET_AUTO))
             }
             if (p.has("workingChannelsOnly")) {
-                setWorkingChannelsOnlyEnabled(p.optBoolean("workingChannelsOnly", false))
+                setWorkingChannelsOnlyEnabled(p.optBoolean("workingChannelsOnly", DEFAULT_WORKING_CHANNELS_ONLY))
             }
             if (p.has("overscanPercent")) {
                 setOverscanPercent(p.optInt("overscanPercent", OVERSCAN_0))
@@ -1307,6 +1307,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_CHANNEL_ASPECT_RATIO_MAP = "channel_aspect_ratio_map"
         private const val KEY_CHANNEL_AUDIO_TRACK_MAP = "channel_audio_track_map"
         private const val KEY_PREFERRED_LANG_PRESET = "preferred_lang_preset"
+        const val DEFAULT_WORKING_CHANNELS_ONLY = true
         private const val KEY_WORKING_CHANNELS_ONLY = "working_channels_only"
         private const val KEY_OVERSCAN_PERCENT = "overscan_percent"
         private const val KEY_OSD_DURATION_SEC = "osd_duration_sec"

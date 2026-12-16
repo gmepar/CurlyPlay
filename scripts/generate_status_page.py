@@ -905,12 +905,17 @@ def main() -> int:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(html, encoding="utf-8")
 
-    # Keep GitHub Pages EPG mirror (docs/epg.xml.gz) synced alongside docs/index.html
-    epg_src = Path(args.epg)
-    if epg_src.is_file():
-        epg_mirror = out_path.parent / "epg.xml.gz"
-        if epg_src.resolve() != epg_mirror.resolve():
-            shutil.copyfile(epg_src, epg_mirror)
+    # Keep GitHub Pages mirrors (docs/epg.xml.gz, docs/channels.json, docs/health-status.json) synced alongside docs/index.html
+    for src_arg, mirror_name in (
+        (args.epg, "epg.xml.gz"),
+        (args.channels, "channels.json"),
+        (args.health, "health-status.json"),
+    ):
+        src_path = Path(src_arg)
+        if src_path.is_file():
+            mirror_path = out_path.parent / mirror_name
+            if src_path.resolve() != mirror_path.resolve():
+                shutil.copyfile(src_path, mirror_path)
 
     print(
         f"Generated {out_path} ({len(html)} bytes): "

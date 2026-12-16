@@ -39,7 +39,7 @@ class PlaylistRepository {
         val includePrimary = activeProfileId == PlaylistProfileManager.ACTIVE_ALL ||
             activeProfileId == PlaylistProfileManager.ACTIVE_PRIMARY
 
-        val primaryBody = fetchText(primaryJsonUrl, MAX_CHANNELS_JSON_CHARS)
+        val primaryBody = fetchPrimaryChannelsWithMirrors(primaryJsonUrl)
         if (primaryBody != null) {
             try {
                 val parsed = parseChannelsJson(primaryBody)
@@ -134,6 +134,20 @@ class PlaylistRepository {
         )
     }
 
+    private fun fetchPrimaryChannelsWithMirrors(primaryJsonUrl: String): String? {
+        val ts = System.currentTimeMillis()
+        val urls = LinkedHashSet<String>()
+        if (primaryJsonUrl.isNotBlank()) urls.add(primaryJsonUrl)
+        for (mirror in CHANNELS_JSON_MIRRORS) {
+            urls.add("$mirror?t=$ts")
+        }
+        for (candidate in urls) {
+            val body = fetchText(candidate, MAX_CHANNELS_JSON_CHARS)
+            if (!body.isNullOrBlank()) return body
+        }
+        return null
+    }
+
     private fun fetchText(requestUrl: String, maxChars: Int): String? {
         if (!WebRemoteServer.isSafeExternalStreamUrl(requestUrl)) return null
         var connection: HttpURLConnection? = null
@@ -147,7 +161,7 @@ class PlaylistRepository {
                 instanceFollowRedirects = true
                 setRequestProperty("Cache-Control", "no-cache, no-store")
                 setRequestProperty("Pragma", "no-cache")
-                setRequestProperty("User-Agent", "CurlyPlay/1.5.0 (Android TV)")
+                setRequestProperty("User-Agent", USER_AGENT)
             }
 
             if (connection.responseCode !in 200..299) {
@@ -378,8 +392,22 @@ class PlaylistRepository {
     }
 
     companion object {
-        private const val CONNECT_TIMEOUT_MS = 6_000
-        private const val READ_TIMEOUT_MS = 8_000
+        private const val USER_AGENT = "CurlyPlay/1.6.0 (Android TV)"
+        const val PRIMARY_CHANNELS_URL =
+            "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/channels.json"
+        const val MIRROR_CHANNELS_JSDELIVR_URL =
+            "https://cdn.jsdelivr.net/gh/gmepar/CurlyPlay@main/channels.json"
+        const val MIRROR_CHANNELS_PAGES_URL =
+            "https://gmepar.github.io/CurlyPlay/channels.json"
+        val CHANNELS_JSON_MIRRORS: List<String> = listOf(
+            PRIMARY_CHANNELS_URL,
+            MIRROR_CHANNELS_JSDELIVR_URL,
+            MIRROR_CHANNELS_PAGES_URL
+        )
+        const val PERIODIC_PLAYLIST_SYNC_INTERVAL_MS = 3L * 60L * 60L * 1000L
+
+        private const val CONNECT_TIMEOUT_MS = 8_000
+        private const val READ_TIMEOUT_MS = 10_000
         private const val MAX_CHANNELS_JSON_CHARS = 2 * 1024 * 1024
         private const val MAX_M3U_CHARS = 5 * 1024 * 1024
         private val M3U_ATTR_REGEX_CACHE: Map<String, Regex> = listOf(

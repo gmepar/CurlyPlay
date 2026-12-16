@@ -11,6 +11,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.6.0] — 2026-12-16 (`versionCode = 29`)
+
+### Fixed
+- **Zero-Black-Screen Playback & MPEG-TS/HLS Resilience (`PlayerConfigHelper.kt`, `FailoverManager.kt`, `MainActivity.kt`)**:
+  - Switched third-party IPTV playback to a standard Android TV Chrome `User-Agent` (keeping `CurlyPlay/1.6.0` strictly for GitHub infrastructure calls) with cross-protocol redirects and `8 s` connect / `12 s` read timeouts.
+  - Added explicit `MimeTypes.VIDEO_MP2T` detection for extensionless `/mpegts` & `.ts` streams, `FLAG_ALLOW_NON_IDR_KEYFRAMES | FLAG_DETECT_ACCESS_UNITS` on `DefaultExtractorsFactory` / `DefaultHlsExtractorFactory`, and `setAllowChunklessPreparation(true)` for faster HLS startup.
+  - Added a **7.5-second black-screen / buffering tune watchdog** that silently fails over to `backupUrls` or shows a sleek non-blocking recovery card (`"არხი დროებით მიუწვდომელია"` with 1-click `"შემდეგი არხი"` / `"თავიდან ცდა"`) instead of spinning indefinitely.
+- **Anti-Stutter 1 GB RAM Streaming Profile (`PlayerConfigHelper.kt`, `MainActivity.kt`)**:
+  - Tuned `DefaultLoadControl` (`15 s` min / `22 s` Low-RAM or `30 s` standard max / `2.5 s` start / `5.0 s` rebuffer / `0 s` back-buffer) with gentle `LiveConfiguration` (`7 s` target, `3.5–18 s` window, `0.97×–1.03×` drift correction) and Low-RAM Auto ABR guard (`1280×720`, `30 fps`, `3.8 Mbps` soft cap with `exceedVideoConstraintsIfNecessary = true`).
+  - Deferred background EPG, health, and playlist syncs until live playback has been stable for `>= 4 s` after first video frame.
+- **Live-Verified Channel Catalog Cleanup (`channels.json`, `LogoLoader.kt`)**:
+  - Promoted smooth 720p Flussonic primary (`~1.2 Mbps`) for **`სილქ უნივერსალი`** (demoting 10 Mbps source to backup so 1 GB RAM TVs never choke), replaced dead streams for **`TV 25`**, **`СТС`**, **`LiveNOW from FOX`**, **`Scares by Shudder`**, and **`ToonGoggles`** with two-pass live-verified streams, added 4 newly verified live Georgian channels (**`GDS`**, **`ობიექტივი`**, **`თრიალეთი TV`**, **`რიონი TV 2`**) with bundled `<= 15 KB` PNG logos (`28` bundled Georgian PNGs), and removed 18 persistently dead/DRM streams (including the downed `nue01-edge01.itdc.ge` endpoints) for a spotless **182-channel** live catalog.
+
+### Changed
+- **24/7 Self-Healing Channel Health & 3-Mirror Silent Sync (`.github/workflows/health-check.yml`, `scripts/health_check.py`, `PlaylistRepository.kt`, `HealthStatusManager.kt`)**:
+  - Upgraded GitHub Actions health monitoring from weekly to **every 6 hours** (`20 */6 * * *`), using standard Android TV Chrome `User-Agent`, sustained MPEG-TS checks, DRM rejection, conflict-safe `git pull --rebase` push retries, and synced GitHub Pages mirrors (`docs/channels.json`, `docs/health-status.json`, `docs/epg.xml.gz`).
+  - Added 3-mirror HTTPS failover (`raw.githubusercontent.com` → `cdn.jsdelivr.net` → `gmepar.github.io`) + silent 3-hour background playlist/health refresh in-app, with automatic hiding of offline channels (`DEFAULT_WORKING_CHANNELS_ONLY`) enabled by default.
+- **Streamlined Minimalist TV Menus (`DrawerController.kt`, `SettingsHubController.kt`, `activity_main.xml`, `MainActivity.kt`)**:
+  - Decluttered Channel Drawer left rail to 3 crisp utility entries (`EPG ცხრილი`, `ძებნა`, `პარამეტრები`) and auto-hidden empty categories.
+  - Simplified Quick Controls Bar (`DPAD_DOWN`) to 5 everyday essentials (`წინა არხი`, `EPG ცხრილი`, `ხარისხი / ხმა`, `მასშტაბი`, `პარამეტრები`) while moving power-user tools cleanly into a **4-tab Settings Hub** (`არხები და EPG`, `ეკრანი და ხმა`, `პულტი და განახლება` with a prominent accent-highlighted `"აპის განახლება"` status row, and `დამატებითი`).
+
+### Added
+- **v1.6.0 JUnit4 Unit Tests (`SecurityValidationTest.kt`)**: Added tests for `PlayerConfigHelper.resolveExplicitMimeType` (`.m3u8`, `/mpegts`, `.ts`, `.mpd`, `.mp4`), `PreferencesManager.DEFAULT_WORKING_CHANNELS_ONLY == true`, and `1.5.0 (28) → 1.6.0 (29)` numeric `versionCode` upgrade detection.
+
+---
+
 ## [1.5.0] — 2026-12-15 (`versionCode = 28`)
 
 ### Changed

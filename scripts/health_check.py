@@ -38,12 +38,15 @@ from datetime import datetime, timezone
 
 TIMEOUT = 8
 CANDIDATE_TIMEOUT = 6
-USER_AGENT = "CurlyPlay/3.2 (Android TV; ExoPlayer)"
-MAX_WORKERS = 14
+USER_AGENT = "Mozilla/5.0 (Linux; Android 9; Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+MAX_WORKERS = 28
 DEAD_STREAK_FOR_PR = 3
 MAX_CANDIDATES_PER_CHANNEL = 5
 STUB_SAMPLE_DELAY_SEC = 6.5
 MIN_LIVE_VIDEO_KBPS = 120
+MPEGTS_MIN_SUSTAINED_BYTES = 24 * 1024
+MPEGTS_MAX_READ_SEC = 3.0
+DEFAULT_MAX_READ_SEC = 6.0
 
 STUB_URL_RE = re.compile(
     r"(?:/blocked/|blocked\.m3u8|zaglushk|placeholder|stub|geo[_-]?block|"
@@ -80,14 +83,24 @@ def has_mpegts_sync(data: bytes) -> bool:
 
 def extract_first_hls_variant(playlist_text: str, base_url: str) -> str | None:
     lines = [ln.strip() for ln in playlist_text.splitlines() if ln.strip()]
-    expect_uri = False
+    variants: list[tuple[int, str]] = []
+    pending_bw: int | None = None
     for ln in lines:
         if ln.startswith("#EXT-X-STREAM-INF"):
-            expect_uri = True
+            m = re.search(r"BANDWIDTH=(\d+)", ln)
+            pending_bw = int(m.group(1)) if m else 0
             continue
-        if expect_uri and not ln.startswith("#"):
-            return urllib.parse.urljoin(base_url, ln)
-    return None
+        if pending_bw is not None and not ln.startswith("#"):
+            variants.append((pending_bw, urllib.parse.urljoin(base_url, ln)))
+            pending_bw = None
+    if not variants:
+        return None
+    variants.sort(key=lambda item: item[0])
+    # Prefer a standard 500kbps-4Mbps rendition for fast, reliable probing
+    for bw, uri in variants:
+        if 500_000 <= bw <= 4_000_000:
+            return uri
+    return variants[0][1]
 
 
 def fetch_probe(
@@ -96,6 +109,7 @@ def fetch_probe(
     ctx: ssl.SSLContext,
     read_bytes: int = 4096,
     timeout: int = TIMEOUT,
+    max_read_sec: float = DEFAULT_MAX_READ_SEC,
 ):
     req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
@@ -103,7 +117,16 @@ def fetch_probe(
         final_url = resp.geturl()
         ct = (resp.headers.get("Content-Type") or "").lower()
         icy_header = any(k.lower().startswith("icy-") for k in resp.headers.keys())
-        data = resp.read(read_bytes)
+        deadline = time.monotonic() + (max_read_sec if max_read_sec > 0.0 else float(timeout))
+        chunks: list[bytes] = []
+        total = 0
+        while total < read_bytes and time.monotonic() < deadline:
+            chunk = resp.read(min(16384, read_bytes - total))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+        data = b"".join(chunks)
         return code, final_url, ct, icy_header, data
 
 
@@ -122,9 +145,13 @@ def verify_hls_live_not_stub(
     ssl_ctx: ssl.SSLContext,
     timeout: int,
     deep_stub_check: bool = True,
+    is_audio_only: bool = False,
 ) -> tuple[bool, str]:
     if STUB_URL_RE.search(media_url):
         return False, "Stub/Blocked Redirect URL"
+    # Only flag genuine DRM / encrypted HLS — ignore #EXT-X-KEY:METHOD=NONE (clear streams)
+    if re.search(r"#EXT-X-KEY:[^\r\n]*METHOD=(?!NONE\b)", media_text, re.IGNORECASE):
+        return False, "DRM/Encrypted HLS (#EXT-X-KEY)"
     if "#EXT-X-ENDLIST" in media_text:
         return False, "Stub/VOD Loop (#EXT-X-ENDLIST on live channel)"
 
@@ -208,8 +235,9 @@ def verify_hls_live_not_stub(
     if h2 and h1 == h2:
         return False, "Stub/Identical Segment Loop (repeated SHA-256)"
 
-    # Static placeholder image re-encoded at ultra-low bitrate (< 120 kbps)
-    if len(s1_data) < 524288 and s2_len < 524288 and avg_dur >= 2.0:
+    # Static placeholder image re-encoded at ultra-low bitrate (< 120 kbps) — skip for audio-only radio HLS
+    is_audio_track = is_audio_only or ("/tracks-a" in media_url.lower())
+    if not is_audio_track and len(s1_data) < 524288 and s2_len < 524288 and avg_dur >= 2.0:
         est_kbps = int(((len(s1_data) + s2_len) / 2.0) * 8.0 / avg_dur / 1000.0)
         if est_kbps < MIN_LIVE_VIDEO_KBPS:
             return False, f"Stub/Static Image Bitrate (~{est_kbps} kbps)"
@@ -224,6 +252,7 @@ def check_stream_url(
     ctx: ssl.SSLContext | None = None,
     timeout: int = TIMEOUT,
     deep_stub_check: bool = True,
+    is_audio_only: bool = False,
 ) -> tuple[bool, str]:
     ssl_ctx = ctx or ssl.create_default_context()
     headers = {
@@ -236,7 +265,7 @@ def check_stream_url(
 
     try:
         code, final_url, ct, icy_header, data = fetch_probe(
-            url, headers, ssl_ctx, read_bytes=65536, timeout=timeout
+            url, headers, ssl_ctx, read_bytes=65536, timeout=timeout, max_read_sec=MPEGTS_MAX_READ_SEC
         )
         if code != 200:
             return False, f"HTTP {code}"
@@ -247,7 +276,7 @@ def check_stream_url(
         if "#EXTM3U" in text:
             if "#EXTINF" in text or "#EXT-X-TARGETDURATION" in text or "#EXT-X-PART" in text:
                 return verify_hls_live_not_stub(
-                    final_url, text, headers, ssl_ctx, timeout, deep_stub_check
+                    final_url, text, headers, ssl_ctx, timeout, deep_stub_check, is_audio_only
                 )
             if "#EXT-X-STREAM-INF" in text:
                 variant_url = extract_first_hls_variant(text, final_url)
@@ -261,7 +290,7 @@ def check_stream_url(
                         v_text = v_data.decode("utf-8", errors="ignore")
                         if v_code == 200 and "#EXTM3U" in v_text:
                             return verify_hls_live_not_stub(
-                                v_final, v_text, headers, ssl_ctx, timeout, deep_stub_check
+                                v_final, v_text, headers, ssl_ctx, timeout, deep_stub_check, is_audio_only
                             )
                         return False, f"HLS Variant HTTP {v_code}"
                     except urllib.error.HTTPError as ve:
@@ -271,7 +300,9 @@ def check_stream_url(
             return False, "HLS Unrecognized Manifest"
 
         if has_mpegts_sync(data):
-            return True, "HTTP 200 (MPEG-TS)"
+            if len(data) < MPEGTS_MIN_SUSTAINED_BYTES:
+                return False, f"MPEG-TS Stalled ({len(data)}B)"
+            return True, f"HTTP 200 (MPEG-TS {len(data) // 1024}KB)"
 
         is_audio = (
             icy_header
@@ -455,18 +486,19 @@ def main() -> int:
     channels: list[dict] = raw if is_list_root else raw.get("channels", [])
     ssl_ctx = ssl.create_default_context()
 
-    tasks: list[tuple[int, int, str, str, str | None, str | None]] = []
+    tasks: list[tuple[int, int, str, str, str | None, str | None, bool]] = []
     for ch_idx, ch in enumerate(channels):
         ua = ch.get("userAgent")
         ref = ch.get("referer")
-        tasks.append((ch_idx, 0, "Primary", ch["url"], ua, ref))
+        is_radio = (ch.get("category") or "").strip() == "რადიო"
+        tasks.append((ch_idx, 0, "Primary", ch["url"], ua, ref, is_radio))
         for b_idx, b_url in enumerate(ch.get("backupUrls") or [], start=1):
             if isinstance(b_url, str) and b_url.strip():
-                tasks.append((ch_idx, b_idx, f"Backup #{b_idx}", b_url.strip(), ua, ref))
+                tasks.append((ch_idx, b_idx, f"Backup #{b_idx}", b_url.strip(), ua, ref, is_radio))
 
     def run_task(task):
-        ch_idx, role_idx, role_label, url, ua, ref = task
-        ok, detail = check_stream_url(url, ua, ref, ssl_ctx)
+        ch_idx, role_idx, role_label, url, ua, ref, is_radio = task
+        ok, detail = check_stream_url(url, ua, ref, ssl_ctx, is_audio_only=is_radio)
         return ch_idx, role_idx, role_label, url, ok, detail
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:

@@ -1080,7 +1080,7 @@ class EpgManager(private val cacheDir: File? = null) {
         const val CACHE_MAX_AGE_MS = 4L * 60L * 60L * 1000L
         const val PERIODIC_REFRESH_INTERVAL_MS = 6L * 60L * 60L * 1000L
 
-        private const val USER_AGENT = "CurlyPlay/1.5.0 (Android TV)"
+        private const val USER_AGENT = "CurlyPlay/1.6.0 (Android TV)"
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 25_000
         private const val MAX_REDIRECT_HOPS = 4

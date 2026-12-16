@@ -71,39 +71,44 @@ class HealthStatusManager {
     }
 
     private fun fetchBlocking(): Snapshot? {
-        var connection: HttpURLConnection? = null
-        return try {
-            val requestUrl = "$HEALTH_STATUS_URL?t=${System.currentTimeMillis()}"
-            connection = (URL(requestUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                useCaches = false
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "CurlyPlay/3.2 (Android TV)")
-                setRequestProperty("Accept", "application/json")
-            }
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
-
-            val bodyBytes = connection.inputStream.use { input ->
-                val out = ByteArrayOutputStream()
-                val buf = ByteArray(8 * 1024)
-                var total = 0
-                while (true) {
-                    val read = input.read(buf)
-                    if (read <= 0) break
-                    total += read
-                    if (total > MAX_RESPONSE_BYTES) return null
-                    out.write(buf, 0, read)
+        val ts = System.currentTimeMillis()
+        for (baseUrl in HEALTH_STATUS_MIRRORS) {
+            var connection: HttpURLConnection? = null
+            try {
+                val requestUrl = "$baseUrl?t=$ts"
+                connection = (URL(requestUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = CONNECT_TIMEOUT_MS
+                    readTimeout = READ_TIMEOUT_MS
+                    useCaches = false
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", USER_AGENT)
+                    setRequestProperty("Accept", "application/json")
                 }
-                out.toByteArray()
+                if (connection.responseCode != HttpURLConnection.HTTP_OK) continue
+
+                val bodyBytes = connection.inputStream.use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(8 * 1024)
+                    var total = 0
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        total += read
+                        if (total > MAX_RESPONSE_BYTES) return@use null
+                        out.write(buf, 0, read)
+                    }
+                    out.toByteArray()
+                } ?: continue
+                val parsed = parseHealthJson(String(bodyBytes, Charsets.UTF_8))
+                if (parsed != null) return parsed
+            } catch (_: Throwable) {
+                // Fail over silently to next mirror
+            } finally {
+                connection?.disconnect()
             }
-            parseHealthJson(String(bodyBytes, Charsets.UTF_8))
-        } catch (_: Throwable) {
-            null
-        } finally {
-            connection?.disconnect()
         }
+        return null
     }
 
     private fun parseHealthJson(rawJson: String): Snapshot? {
@@ -156,8 +161,20 @@ class HealthStatusManager {
     companion object {
         const val HEALTH_STATUS_URL =
             "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/health-status.json"
-        private const val CONNECT_TIMEOUT_MS = 5_000
-        private const val READ_TIMEOUT_MS = 6_000
+        const val HEALTH_MIRROR_JSDELIVR_URL =
+            "https://cdn.jsdelivr.net/gh/gmepar/CurlyPlay@main/health-status.json"
+        const val HEALTH_MIRROR_PAGES_URL =
+            "https://gmepar.github.io/CurlyPlay/health-status.json"
+
+        val HEALTH_STATUS_MIRRORS: List<String> = listOf(
+            HEALTH_STATUS_URL,
+            HEALTH_MIRROR_JSDELIVR_URL,
+            HEALTH_MIRROR_PAGES_URL
+        )
+
+        private const val USER_AGENT = "CurlyPlay/1.6.0 (Android TV)"
+        private const val CONNECT_TIMEOUT_MS = 8_000
+        private const val READ_TIMEOUT_MS = 10_000
         private const val MAX_RESPONSE_BYTES = 512 * 1024
 
         fun buildChannelKey(name: String, category: String): String =

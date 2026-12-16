@@ -117,6 +117,14 @@ object MenuDialogs {
         return activeDialogs.any { it.surface == surface }
     }
 
+    fun hasAnyDialogShowing(): Boolean {
+        activeDialogs.removeAll { entry ->
+            val d = entry.ref.get()
+            d == null || !d.isShowing
+        }
+        return activeDialogs.isNotEmpty()
+    }
+
     fun dismissAllDialogs() {
         val snapshot = activeDialogs.toList()
         activeDialogs.clear()

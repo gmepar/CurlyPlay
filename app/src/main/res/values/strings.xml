@@ -482,4 +482,23 @@
     <string name="health_epg_empty">EPG: მონაცემები არ არის</string>
     <string name="msg_epg_refresh_success">პროგრამა (EPG) განახლდა (%1$d არხი)</string>
     <string name="msg_epg_refresh_failed">პროგრამა (EPG) ვერ განახლდა — ავტომატური ცდა გაგრძელდება</string>
+
+    <!-- v1.6.0 Channel Unavailable Card, Streamlined Quick Bar & 4-Tab Settings Hub -->
+    <string name="channel_unavailable_title">არხი დროებით მიუწვდომელია</string>
+    <string name="channel_unavailable_subtitle">სიგნალი არ პასუხობს — აირჩიეთ შემდეგი არხი ან სცადეთ თავიდან</string>
+    <string name="btn_next_channel">შემდეგი არხი</string>
+    <string name="btn_retry_channel">თავიდან ცდა</string>
+    <string name="quick_epg_short">EPG ცხრილი</string>
+    <string name="settings_cat_channels_epg">არხები და EPG</string>
+    <string name="settings_cat_display_audio">ეკრანი და ხმა</string>
+    <string name="settings_cat_remote_update">პულტი და განახლება</string>
+    <string name="settings_cat_advanced">დამატებითი</string>
+    <string name="settings_app_update">აპის განახლება</string>
+    <string name="settings_update_available_badge">განახლება ხელმისაწვდომია (v%1$s)</string>
+    <string name="settings_update_latest_badge">ბოლო ვერსიაა (%1$s)</string>
+    <string name="settings_about_app">აპის შესახებ</string>
+    <string name="settings_av_sync">A/V სინქრონიზაცია</string>
+    <string name="settings_backup_restore">Backup / Restore</string>
+    <string name="settings_hide_offline_channels">გათიშული არხების დამალვა</string>
+    <string name="settings_custom_playlists">საკუთარი პლეილისტი (M3U / Xtream)</string>
 </resources>

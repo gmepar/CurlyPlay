@@ -1,6 +1,6 @@
 {
-  "versionCode": 28,
-  "versionName": "1.5.0",
+  "versionCode": 29,
+  "versionName": "1.6.0",
   "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
-  "notes": "CurlyPlay 1.5.0: სტაბილური 1.X.X რელიზი და განახლებული დოკუმენტაცია"
+  "notes": "CurlyPlay 1.6.0: სტაბილური არხები გაჭედვის გარეშე, ავტომატური მონიტორინგი და გამარტივებული მენიუ"
 }

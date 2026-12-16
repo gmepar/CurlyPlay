@@ -56,6 +56,7 @@ class SettingsHubController(
         val isToggle: Boolean = toggleState != null,
         val isChecked: Boolean = toggleState == true,
         val swatchColor: Int? = null,
+        val highlightValue: Boolean = false,
         val dismissHubOnClick: Boolean = false,
         val onClick: () -> Unit
     )
@@ -568,7 +569,8 @@ class SettingsHubController(
                 if (a.value != b.value ||
                     a.isToggle != b.isToggle ||
                     a.isChecked != b.isChecked ||
-                    a.swatchColor != b.swatchColor
+                    a.swatchColor != b.swatchColor ||
+                    a.highlightValue != b.highlightValue
                 ) {
                     changedIndices.add(i)
                 }
@@ -645,9 +647,13 @@ class SettingsHubController(
                     if (pos == RecyclerView.NO_POSITION || pos !in items.indices) return@attach
                     val ctx = itemView.context
                     tvTitle.setTypeface(null, if (hasFocus) Typeface.BOLD else Typeface.NORMAL)
+                    val opt = items[pos]
                     tvValue.setTextColor(
-                        if (hasFocus) ContextCompat.getColor(ctx, R.color.text_primary)
-                        else ContextCompat.getColor(ctx, R.color.text_secondary)
+                        when {
+                            opt.highlightValue -> accentColor
+                            hasFocus -> ContextCompat.getColor(ctx, R.color.text_primary)
+                            else -> ContextCompat.getColor(ctx, R.color.text_secondary)
+                        }
                     )
                     if (hasFocus) onFocused(pos)
                 }
@@ -713,9 +719,13 @@ class SettingsHubController(
                         tvValue.visibility = View.VISIBLE
                         tvValue.text = opt.value
                         tvValue.setTextColor(
-                            if (itemView.hasFocus()) ContextCompat.getColor(ctx, R.color.text_primary)
-                            else ContextCompat.getColor(ctx, R.color.text_secondary)
+                            when {
+                                opt.highlightValue -> accentColor
+                                itemView.hasFocus() -> ContextCompat.getColor(ctx, R.color.text_primary)
+                                else -> ContextCompat.getColor(ctx, R.color.text_secondary)
+                            }
                         )
+                        tvValue.setTypeface(null, if (opt.highlightValue) Typeface.BOLD else Typeface.NORMAL)
                         if (animate && changed) {
                             val density = ctx.resources.displayMetrics.density
                             tvValue.animate().cancel()
@@ -751,10 +761,16 @@ class SettingsHubController(
         private const val VALUE_CHANGE_ANIM_MS = 140L
         private val VALUE_EASE = PathInterpolator(0.22f, 1f, 0.36f, 1f)
 
-        const val CAT_DISPLAY = 0
-        const val CAT_AUDIO = 1
-        const val CAT_PLAYER = 2
-        const val CAT_REMOTE = 3
-        const val CAT_SYSTEM = 4
+        const val CAT_CHANNELS_EPG = 0
+        const val CAT_DISPLAY_AUDIO = 1
+        const val CAT_REMOTE_UPDATE = 2
+        const val CAT_ADVANCED = 3
+
+        // Legacy aliases kept for internal compatibility
+        const val CAT_DISPLAY = CAT_DISPLAY_AUDIO
+        const val CAT_AUDIO = CAT_DISPLAY_AUDIO
+        const val CAT_PLAYER = CAT_CHANNELS_EPG
+        const val CAT_REMOTE = CAT_REMOTE_UPDATE
+        const val CAT_SYSTEM = CAT_ADVANCED
     }
 }

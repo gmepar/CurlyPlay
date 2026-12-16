@@ -1,6 +1,7 @@
 package io.github.gmepar.curlyplay
 
 import androidx.media3.common.C
+import androidx.media3.common.MimeTypes
 import io.github.gmepar.curlyplay.data.PreferencesManager
 import io.github.gmepar.curlyplay.data.UpdateManager
 import io.github.gmepar.curlyplay.player.PlayerConfigHelper
@@ -275,8 +276,41 @@ class SecurityValidationTest {
     fun updateVersionCheck_comparesStrictlyByNumericVersionCodeAcrossRebaseline() {
         // v1.5.0 (versionCode = 28) MUST be detected as newer than v4.2.0 (versionCode = 27)
         assertTrue(UpdateManager.isUpdateNewer(remoteVersionCode = 28, currentVersionCode = 27))
-        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 28, currentVersionCode = 28))
-        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 27, currentVersionCode = 28))
-        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 0, currentVersionCode = 27))
+        // v1.6.0 (versionCode = 29) MUST be detected as newer than v1.5.0 (versionCode = 28)
+        assertTrue(UpdateManager.isUpdateNewer(remoteVersionCode = 29, currentVersionCode = 28))
+        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 29, currentVersionCode = 29))
+        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 28, currentVersionCode = 29))
+        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 0, currentVersionCode = 28))
+    }
+
+    @Test
+    fun streamMimeDetection_identifiesHlsDashAndExtensionlessMpegTs() {
+        assertEquals(
+            MimeTypes.APPLICATION_M3U8,
+            PlayerConfigHelper.resolveExplicitMimeType("https://tv.cdn.xsg.ge/gpb-1tv/index.m3u8")
+        )
+        assertEquals(
+            MimeTypes.APPLICATION_M3U8,
+            PlayerConfigHelper.resolveExplicitMimeType("http://dvrfl05.bozztv.com/gin-silkuniversal/index.m3u8?v=1")
+        )
+        assertEquals(
+            MimeTypes.VIDEO_MP2T,
+            PlayerConfigHelper.resolveExplicitMimeType("http://example.ge/channel/mpegts")
+        )
+        assertEquals(
+            MimeTypes.VIDEO_MP2T,
+            PlayerConfigHelper.resolveExplicitMimeType("http://example.ge/live/stream.ts")
+        )
+        assertEquals(
+            MimeTypes.APPLICATION_MPD,
+            PlayerConfigHelper.resolveExplicitMimeType("https://cdn.example.com/live/manifest.mpd")
+        )
+        assertNull(PlayerConfigHelper.resolveExplicitMimeType("https://cdn.example.com/vod/movie.mp4"))
+        assertNull(PlayerConfigHelper.resolveExplicitMimeType(""))
+    }
+
+    @Test
+    fun offlineChannelAutoHide_defaultsToEnabledForCleanCatalog() {
+        assertTrue(PreferencesManager.DEFAULT_WORKING_CHANNELS_ONLY)
     }
 }

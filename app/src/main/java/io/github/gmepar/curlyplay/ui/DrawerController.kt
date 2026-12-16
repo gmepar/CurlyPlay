@@ -288,10 +288,12 @@ class DrawerController(
         }
 
         val list = ArrayList<CategoryItem>()
-        list.add(CategoryItem(KEY_SEARCH, context.getString(R.string.action_search), CategoryType.SEARCH, null))
-        list.add(CategoryItem(KEY_ON_NOW, context.getString(R.string.action_on_now), CategoryType.ON_NOW, null))
+        // Streamlined Left Rail: 2 crisp top utilities (EPG Grid, Search) + 1 footer utility (Settings)
         list.add(CategoryItem(KEY_GUIDE, context.getString(R.string.action_epg_guide), CategoryType.GUIDE, null))
-        list.add(CategoryItem(KEY_FAVORITES, context.getString(R.string.category_favorites), CategoryType.FAVORITES, favCount))
+        list.add(CategoryItem(KEY_SEARCH, context.getString(R.string.action_search), CategoryType.SEARCH, null))
+        if (favCount > 0) {
+            list.add(CategoryItem(KEY_FAVORITES, context.getString(R.string.category_favorites), CategoryType.FAVORITES, favCount))
+        }
         val topWatched = watchStatsManager.getTopWatchedChannels(visibleChannels)
         if (topWatched.size >= WatchStatsManager.MIN_CHANNELS_TO_SHOW) {
             list.add(
@@ -303,7 +305,9 @@ class DrawerController(
                 )
             )
         }
-        list.add(CategoryItem(KEY_RECENT, context.getString(R.string.category_recent), CategoryType.RECENT, recentCount))
+        if (recentCount > 0) {
+            list.add(CategoryItem(KEY_RECENT, context.getString(R.string.category_recent), CategoryType.RECENT, recentCount))
+        }
         val vodItems = vodResumeManager.getAllItems()
         if (vodItems.isNotEmpty()) {
             list.add(
@@ -318,6 +322,7 @@ class DrawerController(
         list.add(CategoryItem(KEY_ALL, context.getString(R.string.category_all), CategoryType.ALL, visibleChannels.size))
 
         for ((catName, count) in countsByCat) {
+            if (count <= 0) continue
             list.add(
                 CategoryItem(
                     key = "$KEY_CATEGORY_PREFIX$catName",
@@ -656,7 +661,12 @@ class DrawerController(
         return when {
             focus === btnDrawerSettings -> {
                 categoriesStepper.reset()
-                btnDrawerRefresh.requestFocus()
+                if (btnDrawerRefresh.visibility == View.VISIBLE) {
+                    btnDrawerRefresh.requestFocus()
+                } else {
+                    val lastCat = (categoryAdapter.itemCount - 1).coerceAtLeast(0)
+                    focusRecyclerViewPosition(rvCategories, lastCat)
+                }
                 true
             }
             focus === btnDrawerRefresh -> {
@@ -693,7 +703,11 @@ class DrawerController(
                     delta = 1,
                     isRepeating = isRepeating,
                     onEscapeBottom = {
-                        btnDrawerRefresh.requestFocus()
+                        if (btnDrawerRefresh.visibility == View.VISIBLE) {
+                            btnDrawerRefresh.requestFocus()
+                        } else {
+                            btnDrawerSettings.requestFocus()
+                        }
                         true
                     }
                 )

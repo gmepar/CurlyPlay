@@ -2,7 +2,7 @@ name: Channel Playlist Health Check
 
 on:
   schedule:
-    - cron: '0 6 * * 1'
+    - cron: '20 */6 * * *'
   workflow_dispatch:
 
 permissions:
@@ -45,14 +45,20 @@ jobs:
             --epg epg.xml.gz \
             --output docs/index.html
 
-      - name: Commit auto-healed channels.json, health-status.json, and docs/index.html on main
+      - name: Commit auto-healed channels.json, health-status.json, and docs mirrors on main
         run: |
-          if [ -n "$(git status --porcelain channels.json health-status.json docs/index.html)" ]; then
+          if [ -n "$(git status --porcelain channels.json health-status.json docs/channels.json docs/health-status.json docs/index.html)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add channels.json health-status.json docs/index.html
-            git commit -m "chore(health): update health status and live status dashboard [skip ci]"
-            git push origin HEAD:main
+            git add channels.json health-status.json docs/channels.json docs/health-status.json docs/index.html
+            git commit -m "chore(health): update 6h health status and live mirrors [skip ci]"
+            for attempt in 1 2 3; do
+              if git push origin HEAD:main; then
+                break
+              fi
+              echo "Push attempt $attempt failed; rebasing onto origin/main..."
+              git pull --rebase origin main
+            done
           else
             echo "No main playlist, health-status, or dashboard changes to commit."
           fi

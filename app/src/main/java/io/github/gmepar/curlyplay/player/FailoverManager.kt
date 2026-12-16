@@ -22,6 +22,7 @@ class FailoverManager(
 ) {
 
     private val sessionWorkingUrlCache = ConcurrentHashMap<String, String>()
+    private val sessionFailedChannels = ConcurrentHashMap.newKeySet<String>()
     private val triedUrls = LinkedHashSet<String>()
 
     private var activeChannel: Channel? = null
@@ -77,6 +78,7 @@ class FailoverManager(
     fun markActiveUrlWorking() {
         val ch = activeChannel ?: return
         val url = activeStreamUrl?.takeIf { it.isNotBlank() } ?: return
+        sessionFailedChannels.remove(ch.url)
         if (url == ch.url) {
             sessionWorkingUrlCache.remove(ch.url)
         } else {
@@ -84,8 +86,18 @@ class FailoverManager(
         }
     }
 
+    fun markActiveChannelFailed() {
+        val ch = activeChannel ?: return
+        sessionFailedChannels.add(ch.url)
+    }
+
+    fun isChannelTemporarilyFailed(primaryUrl: String): Boolean {
+        return sessionFailedChannels.contains(primaryUrl)
+    }
+
     fun clearSessionCache() {
         sessionWorkingUrlCache.clear()
+        sessionFailedChannels.clear()
     }
 
     fun clear() {
@@ -167,7 +179,7 @@ class FailoverManager(
     }
 
     companion object {
-        private const val BUFFERING_STALL_THRESHOLD_MS = 10_000L
+        const val BUFFERING_STALL_THRESHOLD_MS = 7_500L
         private const val MAX_ATTEMPTS_PER_SESSION = 4
     }
 }
