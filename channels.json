@@ -640,9 +640,12 @@
     {
       "name": "Motorvision",
       "category": "სპორტი",
-      "url": "https://mvg-mv.otteravision.com/mvg/mv/mv_1080p.m3u8",
+      "url": "https://r.eu.cdn-redge.media/livehls/oeu/mt/live/motorvision_en/live.livx/playlist.m3u8",
       "epgId": "Motorvision.de@SD",
-      "logo": "https://i.imgur.com/v4kj8pI.png"
+      "logo": "https://i.imgur.com/v4kj8pI.png",
+      "backupUrls": [
+        "https://mvg-mv.otteravision.com/mvg/mv/mv_1080p.m3u8"
+      ]
     },
     {
       "name": "Stadium",
