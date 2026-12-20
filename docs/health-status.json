@@ -1,13 +1,13 @@
 {
-  "lastRunUtc": "2026-12-20T05:06:45Z",
+  "lastRunUtc": "2026-12-20T12:22:44Z",
   "summary": {
     "totalChannels": 182,
-    "onlineChannels": 178,
-    "offlineChannels": 4,
+    "onlineChannels": 179,
+    "offlineChannels": 3,
     "autoHealed": 0,
-    "chronicOffline": 1,
+    "chronicOffline": 3,
     "verifiedReplacementCandidates": 1,
-    "onlinePercent": 97.8
+    "onlinePercent": 98.4
   },
   "channels": {
     "პირველი არხი|ქართული": {
@@ -16,8 +16,8 @@
       "url": "https://tv.cdn.xsg.ge/gpb-1tv/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 2805936->2805938)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 2810298->2810299)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "მეორე არხი|ქართული": {
       "name": "მეორე არხი",
@@ -25,8 +25,8 @@
       "url": "https://tv.cdn.xsg.ge/gpb-2tv/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 934237->934239)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 938599->938600)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "იმედი|ქართული": {
       "name": "იმედი",
@@ -34,8 +34,8 @@
       "url": "https://tv.cdn.xsg.ge/imedihd/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 677796->677799)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 682157->682159)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "ფორმულა|ქართული": {
       "name": "ფორმულა",
@@ -43,8 +43,8 @@
       "url": "https://c4635.cdn.xsg.ge/c4635/TVFormula/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 14208266->14208270)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 14221349->14221353)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "პალიტრა News|ქართული": {
       "name": "პალიტრა News",
@@ -52,8 +52,8 @@
       "url": "https://live.palitranews.ge/hls/palitratv/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 412999->413002)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 417419->417421)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "BMG TV|ქართული": {
       "name": "BMG TV",
@@ -61,8 +61,8 @@
       "url": "https://tv.nucast.tv/lb/ge/bmg/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 1902722->1902723)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 1907077->1907079)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "ერთსულოვნება|ქართული": {
       "name": "ერთსულოვნება",
@@ -70,8 +70,8 @@
       "url": "https://stream.sstv.ge/live/sstv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 5170->5172)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 458->459)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "რიონი TV|ქართული": {
       "name": "რიონი TV",
@@ -79,8 +79,8 @@
       "url": "https://video.rionitv.com/hls/live/rioni.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 80849->80854)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 93936->93941)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "TV 25|ქართული": {
       "name": "TV 25",
@@ -88,8 +88,8 @@
       "url": "http://85.117.61.84/tv25/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 3979934->3979935)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 3984884->3984886)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "სილქ უნივერსალი|ქართული": {
       "name": "სილქ უნივერსალი",
@@ -97,8 +97,8 @@
       "url": "http://85.117.61.84/silkuniversal/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 4113333->4113334)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 4118139->4118141)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "GDS|ქართული": {
       "name": "GDS",
@@ -106,17 +106,17 @@
       "url": "http://85.117.61.84/gds/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 4800819->4800821)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 4805440->4805442)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "ობიექტივი|ქართული": {
       "name": "ობიექტივი",
       "category": "ქართული",
       "url": "http://dvrfl05.bozztv.com/gin-obieqtivitv/index.m3u8",
       "online": false,
-      "consecutiveFailures": 1,
+      "consecutiveFailures": 2,
       "detail": "Stub/SMPTE Color Bars Test Pattern",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "თრიალეთი TV|ქართული": {
       "name": "თრიალეთი TV",
@@ -124,8 +124,8 @@
       "url": "http://85.117.61.84/trialeti/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 1200201->1200202)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 1204563->1204564)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "რიონი TV 2|ქართული": {
       "name": "რიონი TV 2",
@@ -133,8 +133,8 @@
       "url": "https://video.rionitv.com/hls/live2/rioni2.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 26945->26947)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 31307->31309)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Setanta Sports 2 Georgia|ქართული": {
       "name": "Setanta Sports 2 Georgia",
@@ -142,8 +142,8 @@
       "url": "http://85.117.61.84/setanta2/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 984676->984677)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 989554->989556)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Setanta Sports 3|ქართული": {
       "name": "Setanta Sports 3",
@@ -151,8 +151,8 @@
       "url": "http://85.117.61.84/setanta3/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 4501737->4501738)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 4506359->4506360)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "BBC Earth|დოკუმენტური": {
       "name": "BBC Earth",
@@ -160,8 +160,8 @@
       "url": "https://amg00793-amg00793c6-vizio-us-2670.playouts.now.amagi.tv/playlist/amg00793-bbcstudios-bbcearthaall-vizious/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 260137->260138)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 264567->264569)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "WildEarth|დოკუმენტური": {
       "name": "WildEarth",
@@ -169,8 +169,8 @@
       "url": "https://dqga3jatxofgx.cloudfront.net/WildEarth.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 11761575->11761576)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 11765989->11765990)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "NatureTime|დოკუმენტური": {
       "name": "NatureTime",
@@ -178,8 +178,8 @@
       "url": "https://bamusa-naturetime-emea-eng-rakuten.amagi.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 5665302->5665303)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 5669727->5669729)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Adventure Earth|დოკუმენტური": {
       "name": "Adventure Earth",
@@ -187,8 +187,8 @@
       "url": "https://a57e9c69976649b582a8d7604c00e69a.mediatailor.us-east-1.amazonaws.com/v1/master/44f73ba4d03e9607dcd9bebdcb8494d86964f1d8/RlaxxTV-eu_AdventureEarth/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 2925918->2925920)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 2930346->2930347)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "INWILD|დოკუმენტური": {
       "name": "INWILD",
@@ -196,8 +196,8 @@
       "url": "https://amg00861-terninternation-inwild-samsunguk-w5wic.amagi.tv/playlist/amg00861-terninternation-inwild-samsunguk/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 377575->377577)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 382030->382031)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Love The Planet|დოკუმენტური": {
       "name": "Love The Planet",
@@ -205,8 +205,8 @@
       "url": "https://amg01821-lovetvchannels-lovetheplanetuksamsung-samsunguk-apopw.amagi.tv/playlist/amg01821-lovetvchannels-lovetheplanetuksamsung-samsunguk/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 372624->372626)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 377016->377017)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "WaterBear|დოკუმენტური": {
       "name": "WaterBear",
@@ -214,8 +214,8 @@
       "url": "https://amg01415-waterbearnetwor-waterbear-samsunguk-1h0y8.amagi.tv/playlist/amg01415-waterbearnetwor-waterbear-samsunguk/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 7992791->7992792)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 7997212->7997213)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "History Hit|დოკუმენტური": {
       "name": "History Hit",
@@ -223,8 +223,8 @@
       "url": "https://lds-timeline-rakuten.amagi.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 2810841->2810842)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 2815263->2815264)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Autentic History|დოკუმენტური": {
       "name": "Autentic History",
@@ -232,8 +232,8 @@
       "url": "https://9e754fa707344ccca6d84955c8fcaf36.mediatailor.us-east-1.amazonaws.com/v1/master/44f73ba4d03e9607dcd9bebdcb8494d86964f1d8/RlaxxTV-eu_AutenticHistory/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 2942221->2942222)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 2946658->2946659)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Curiosity NOW|დოკუმენტური": {
       "name": "Curiosity NOW",
@@ -241,8 +241,8 @@
       "url": "https://eafbca58.wurl.com/master/319dc4325e352117ff2ba16d22f2fb8968990c39/U2VsZWN0VFZfQ3VyaW9zaXR5Tk9XVVNfSExT/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 12580->12581)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 15224->15225)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Documentary+|დოკუმენტური": {
       "name": "Documentary+",
@@ -250,8 +250,8 @@
       "url": "https://ef79b15c8c7c46c7a9de9d33001dbd07.mediatailor.us-west-2.amazonaws.com/v1/master/ba62fe743df0fe93366eba3a257d792884136c7f/LINEAR-859-DOCUMENTARYPLUS-DOCUMENTARYPLUS/mt/documentaryplus/859/hls/master/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 355152->355153)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 359583->359584)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "DocuBox|დოკუმენტური": {
       "name": "DocuBox",
@@ -259,8 +259,8 @@
       "url": "https://dash3.antik.sk/live/test_docubox_medium_atk/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 420972->420973)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 426207->426209)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "DocuBay TV|დოკუმენტური": {
       "name": "DocuBay TV",
@@ -268,8 +268,8 @@
       "url": "https://cc-mgr91yrk4pehy.akamaized.net/v1/master/3722c60a815c199d9c0ef36c5b73da68a62b09d1/cc-mgr91yrk4pehy/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 307878->307879)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 314446->314448)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Bloomberg Originals|დოკუმენტური": {
       "name": "Bloomberg Originals",
@@ -277,8 +277,8 @@
       "url": "https://86fdc85a.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/TEctZ2JfQmxvb21iZXJnT3JpZ2luYWxzX0hMUw/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 36651053->36651054)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 36655446->36655448)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Get.factual|დოკუმენტური": {
       "name": "Get.factual",
@@ -286,8 +286,8 @@
       "url": "https://d1nhni5l2n8hjt.cloudfront.net/gf.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 362005->362007)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 366398->366399)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "InWonder|დოკუმენტური": {
       "name": "InWonder",
@@ -295,8 +295,8 @@
       "url": "https://amg00861-terninternation-inwonder-samsungau-1k63k.amagi.tv/playlist/amg00861-terninternation-inwonder-samsungau/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 373383->373384)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 377792->377793)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Outside TV|დოკუმენტური": {
       "name": "Outside TV",
@@ -304,8 +304,8 @@
       "url": "https://outsidetv-firetv.amagi.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 377195->377196)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 381718->381720)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "True Crime|დოკუმენტური": {
       "name": "True Crime",
@@ -313,8 +313,8 @@
       "url": "https://b6cca454.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/U2Ftc3VuZy1nYl9UcnVlQ3JpbWVVS2Zyb21DQlNSZWFsaXR5X0hMUw/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 14475903->14475904)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 14480301->14480303)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Unsolved Mysteries|დოკუმენტური": {
       "name": "Unsolved Mysteries",
@@ -322,8 +322,8 @@
       "url": "https://d31z96rdrmwfsp.cloudfront.net/master.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 21618101->21618102)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 21622685->21622687)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Outdoor Channel HD|დოკუმენტური": {
       "name": "Outdoor Channel HD",
@@ -331,8 +331,8 @@
       "url": "http://23.237.104.106:8080/USA_OUTDOOR/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 34235->34237)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 45436->45441)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "CGTN Documentary|დოკუმენტური": {
       "name": "CGTN Documentary",
@@ -340,8 +340,8 @@
       "url": "https://amg00405-rakutentv-cgtndocumentary-rakuten-0ql8j.amagi.tv/master.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 14669063->14669064)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 14673425->14673426)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "MovieSphere|კინო და სერიალები": {
       "name": "MovieSphere",
@@ -349,8 +349,8 @@
       "url": "https://moviesphereuk-samsunguk.amagi.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 2844625->2844626)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 2849053->2849053)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "30A Classic Movies|კინო და სერიალები": {
       "name": "30A Classic Movies",
@@ -358,8 +358,8 @@
       "url": "https://30a-tv.com/feeds/pzaz/30atvmovies.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 13924876->13924878)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 13929370->13929372)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Sony Movies|კინო და სერიალები": {
       "name": "Sony Movies",
@@ -367,8 +367,8 @@
       "url": "https://a-cdn.klowdtv.com/live1/smc_720p/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 64294->64295)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 68667->68668)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "MovieSphere Gold|კინო და სერიალები": {
       "name": "MovieSphere Gold",
@@ -376,8 +376,8 @@
       "url": "https://cdn-uw2-prod.tsv2.amagi.tv/linear/amg01438-ewscrippscompan-ionmystery-tablo/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 993135->993136)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 997618->997620)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "AMC Thrillers|კინო და სერიალები": {
       "name": "AMC Thrillers",
@@ -385,8 +385,8 @@
       "url": "https://amc-rushbyamc-1-us.vizio.wurl.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 709050->709051)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 713436->713437)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Scares by Shudder|კინო და სერიალები": {
       "name": "Scares by Shudder",
@@ -394,8 +394,8 @@
       "url": "https://wurlrainbowmedia.global.transmit.live/hls/68c49e4709574e8405506cb3/v1/amc_scaresbyshudder_1/lg_us/latest/main/hls/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 169031->169033)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 173458->173460)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "OuterSphere|კინო და სერიალები": {
       "name": "OuterSphere",
@@ -403,8 +403,8 @@
       "url": "https://d3o593mz1glx8d.cloudfront.net/OuterSphere_US.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 2842611->2842612)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 2847038->2847038)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Gravitas Movies|კინო და სერიალები": {
       "name": "Gravitas Movies",
@@ -412,8 +412,8 @@
       "url": "https://d6dg3ebeih71x.cloudfront.net/Gravitas_Movies.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 248861->248862)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 253275->253276)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Hallmark Movies & More|კინო და სერიალები": {
       "name": "Hallmark Movies & More",
@@ -421,8 +421,8 @@
       "url": "https://dbrb49pjoymg4.cloudfront.net/v1/master/3fec3e5cac39a52b2132f9c66c83dae043dc17d4/prod_default_xumo-ams-aws/master.m3u8?ads.xumo_channelId=99991709",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 834955->834957)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 839519->839520)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "MyTime Movie Network|კინო და სერიალები": {
       "name": "MyTime Movie Network",
@@ -430,8 +430,8 @@
       "url": "https://appletree-mytimeuk-rakuten.amagi.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 375130->375132)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 379547->379548)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "24 Hour Free Movies|კინო და სერიალები": {
       "name": "24 Hour Free Movies",
@@ -439,8 +439,8 @@
       "url": "https://d1j2u714xk898n.cloudfront.net/scheduler/scheduleMaster/145.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 9862971->9862972)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 9867403->9867405)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "ARTFLIX Movie Classics|კინო და სერიალები": {
       "name": "ARTFLIX Movie Classics",
@@ -448,8 +448,8 @@
       "url": "https://amogonetworx-artflix-1-nl.samsung.wurl.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 815544->815545)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 819944->819945)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Movies Action|კინო და სერიალები": {
       "name": "Movies Action",
@@ -457,8 +457,8 @@
       "url": "https://shd-amg-fast.edgenextcdn.net/tx011/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 85223->85225)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 89600->89602)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Movies Thriller|კინო და სერიალები": {
       "name": "Movies Thriller",
@@ -466,8 +466,8 @@
       "url": "https://shd-amg-fast.edgenextcdn.net/tx012/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 85316->85318)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 89708->89710)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Grjngo Western Movies|კინო და სერიალები": {
       "name": "Grjngo Western Movies",
@@ -475,8 +475,8 @@
       "url": "https://amogonetworx-grjngo-3-dk.samsung.wurl.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 3413103->3413105)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 3417505->3417506)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Wu Tang Collection|კინო და სერიალები": {
       "name": "Wu Tang Collection",
@@ -484,8 +484,8 @@
       "url": "https://dbrb49pjoymg4.cloudfront.net/10001/99991745/hls/master.m3u8?ads.xumo_channelId=99991745",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 17079199->17079200)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 17083628->17083629)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "NOST Classic Cinema|კინო და სერიალები": {
       "name": "NOST Classic Cinema",
@@ -493,8 +493,8 @@
       "url": "https://a-cdn.klowdtv.com/live2/nost_720p/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 24793->24795)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 29287->29288)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Dark Matter TV|კინო და სერიალები": {
       "name": "Dark Matter TV",
@@ -502,8 +502,8 @@
       "url": "https://wurltricoast.global.transmit.live/hls/67f032bce3ed1615e41629bf/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 723764->723765)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 728150->728152)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Doctor Who Classic|კინო და სერიალები": {
       "name": "Doctor Who Classic",
@@ -511,8 +511,8 @@
       "url": "https://bbc-classicdrwho-1-us.roku.wurl.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 710724->710725)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 715117->715119)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Midnight Pulp|კინო და სერიალები": {
       "name": "Midnight Pulp",
@@ -520,8 +520,8 @@
       "url": "https://linear-897.frequency.stream/dist/cineverse/897/hls/master/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 392509->392510)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 396919->396921)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "RetroCrush|კინო და სერიალები": {
       "name": "RetroCrush",
@@ -529,8 +529,8 @@
       "url": "https://linear-899.frequency.stream/dist/cineverse/899/hls/master/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 367334->367336)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 371748->371749)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "AsianCrush|კინო და სერიალები": {
       "name": "AsianCrush",
@@ -538,8 +538,8 @@
       "url": "https://linear-900.frequency.stream/dist/cineverse/900/hls/master/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 438961->438962)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 443370->443372)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Euronews English|სიახლეები": {
       "name": "Euronews English",
@@ -547,8 +547,8 @@
       "url": "https://cdn-euronews.akamaized.net/live/eds/euronews-en/25002/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 62995326->62995328)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 62999707->62999708)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "France 24 English|სიახლეები": {
       "name": "France 24 English",
@@ -556,8 +556,8 @@
       "url": "https://live.france24.com/hls/live/2037218-b/F24_EN_HI_HLS/master_5000.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 179774305->179774306)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 158502->158503)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "DW English|სიახლეები": {
       "name": "DW English",
@@ -565,8 +565,8 @@
       "url": "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/master.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 299627189->299627190)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 299631620->299631622)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Al Jazeera English|სიახლეები": {
       "name": "Al Jazeera English",
@@ -574,8 +574,8 @@
       "url": "https://live-hls-apps-aje-fa.getaj.net/AJE/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 246697242->246697244)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 246701605->246701607)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Sky News|სიახლეები": {
       "name": "Sky News",
@@ -583,8 +583,8 @@
       "url": "https://dash4.antik.sk/live/test_skynews/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 409665->409666)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 414899->414901)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "ABC News Live|სიახლეები": {
       "name": "ABC News Live",
@@ -592,8 +592,8 @@
       "url": "https://abcnews-livestreams.akamaized.net/out/v1/42a9b78d0a1f4b6599bbdfb1ae512bc4/abcn-live-01-cmaf-manifest/abcn-live-01-index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 6402569->6402571)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 6406927->6406929)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "CNN International|სიახლეები": {
       "name": "CNN International",
@@ -601,8 +601,8 @@
       "url": "https://d3bp6dwmpbdajl.cloudfront.net/v1/master/3722c60a815c199d9c0ef36c5b73da68a62b09d1/cc-ury0meh5m4nzm/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 15512532->15512533)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 15517001->15517003)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "CNBC UK|სიახლეები": {
       "name": "CNBC UK",
@@ -610,8 +610,8 @@
       "url": "https://amg01079-nbcuuk-amg01079c2-samsung-gb-1258.playouts.now.amagi.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 1168447->1168449)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 1172956->1172958)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "LiveNOW from FOX|სიახლეები": {
       "name": "LiveNOW from FOX",
@@ -619,8 +619,8 @@
       "url": "https://amg00488-foxdigital-livenowbyfox-lgus-y0a81.amagi.tv/playlist/amg00488-foxdigital-livenowbyfox-lgus/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 1672606->1672607)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 1677023->1677024)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Africanews English|სიახლეები": {
       "name": "Africanews English",
@@ -628,8 +628,8 @@
       "url": "https://cdn-euronews.akamaized.net/live/eds/africanews-en/25049/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 62954777->62954779)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 62959161->62959163)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "BBC News|სიახლეები": {
       "name": "BBC News",
@@ -637,8 +637,8 @@
       "url": "http://23.237.104.106:8080/USA_BBC_NEWS/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 37921->37922)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 46591->46593)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Bloomberg TV|სიახლეები": {
       "name": "Bloomberg TV",
@@ -646,8 +646,8 @@
       "url": "http://23.237.104.106:8080/USA_BLOOMBERG/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 43960->43961)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 51945->51946)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "GB News|სიახლეები": {
       "name": "GB News",
@@ -655,8 +655,8 @@
       "url": "https://live-gbnews.simplestreamcdn.com/live5/gbnews/bitrate1.isml/manifest.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 299623837->299623839)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 299628199->299628200)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "TRT World|სიახლეები": {
       "name": "TRT World",
@@ -664,8 +664,8 @@
       "url": "https://dash2.antik.sk/live/test_trt_world_atktv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 420679->420681)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 425914->425916)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Arirang TV|სიახლეები": {
       "name": "Arirang TV",
@@ -673,8 +673,8 @@
       "url": "http://amdlive-ch01.ctnd.com.edgesuite.net/arirang_1ch/smil:arirang_1ch.smil/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 235943->235947)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 249029->249033)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Red Bull TV|სპორტი": {
       "name": "Red Bull TV",
@@ -682,8 +682,8 @@
       "url": "https://3ea22335.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/UmFrdXRlblRWLWdiX1JlZEJ1bGxUVl9ITFM/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 450773->450774)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 455183->455184)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "FIFA+|სპორტი": {
       "name": "FIFA+",
@@ -691,8 +691,8 @@
       "url": "https://95cedebd.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/Vml6aW9fRklGQVBsdXNFbmdsaXNoX0hMUw/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 81539->81540)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 85939->85940)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "FIFA+ Women|სპორტი": {
       "name": "FIFA+ Women",
@@ -700,8 +700,8 @@
       "url": "https://cffda8ff.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/U2Ftc3VuZy1nYl9GSUZBUGx1c3dvbWVuX0hMUw/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 81512->81513)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 85917->85918)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "beIN SPORTS XTRA|სპორტი": {
       "name": "beIN SPORTS XTRA",
@@ -709,8 +709,8 @@
       "url": "https://bein-xtra-bein.amagi.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 968470->968471)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 972891->972892)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "NBC Sports NOW|სპორტი": {
       "name": "NBC Sports NOW",
@@ -718,8 +718,8 @@
       "url": "https://d4whmvwm0rdvi.cloudfront.net/10007/99993008/hls/master.m3u8?ads.xumo_channelId=99993008",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 1999768->1999770)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 2004216->2004217)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Eurovision Sport|სპორტი": {
       "name": "Eurovision Sport",
@@ -727,8 +727,8 @@
       "url": "https://amg26268-amg26268c34-amgplt0018.playout.now3.amagi.tv/ts-us-e2-n1/playlist/amg26268-amg26268c34-amgplt0018/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 841212->841213)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 845621->845622)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "FUEL TV|სპორტი": {
       "name": "FUEL TV",
@@ -736,8 +736,8 @@
       "url": "https://amg01074-fueltv-fueltvemeaen-rakuten-b6j62.amagi.tv/hls/amagi_hls_data_rakutenAA-fueltvemeaen/CDN/master.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 1358406->1358408)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 1362844->1362845)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Fast&FunBox|სპორტი": {
       "name": "Fast&FunBox",
@@ -745,8 +745,8 @@
       "url": "https://dash3.antik.sk/live/test_fast_and_funbox_medium_atk/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 420888->420890)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 426122->426124)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Rally TV|სპორტი": {
       "name": "Rally TV",
@@ -754,8 +754,8 @@
       "url": "https://rally-tv-live.akamaized.net/hls/live/2117704/RallyTV-Pri/master.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 256434->256435)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 260796->260797)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Tennis Channel|სპორტი": {
       "name": "Tennis Channel",
@@ -763,8 +763,8 @@
       "url": "https://cdn-ue1-prod.tsv2.amagi.tv/linear/amg01444-tennischannelth-tennischannelnl-samsungnl/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 3318558->3318559)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 3322962->3322963)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Trace Sport Stars|სპორტი": {
       "name": "Trace Sport Stars",
@@ -772,8 +772,8 @@
       "url": "https://lightning-tracesport-samsungau.amagi.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 3639826->3639827)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 3644247->3644249)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "NHL Network|სპორტი": {
       "name": "NHL Network",
@@ -781,8 +781,8 @@
       "url": "https://nhl-firetv.amagi.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 2860403->2860404)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 2864820->2864821)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "PGA Tour|სპორტი": {
       "name": "PGA Tour",
@@ -790,17 +790,17 @@
       "url": "https://d11k1mnrgfposz.cloudfront.net/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 437426->437427)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 441837->441838)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Motorvision|სპორტი": {
       "name": "Motorvision",
       "category": "სპორტი",
       "url": "https://mvg-mv.otteravision.com/mvg/mv/mv_1080p.m3u8",
       "online": false,
-      "consecutiveFailures": 6,
+      "consecutiveFailures": 7,
       "detail": "Error (URLError)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Stadium|სპორტი": {
       "name": "Stadium",
@@ -808,8 +808,8 @@
       "url": "https://wurl120sports.global.transmit.live/hls/6865b0ce3b41686108809e5a/v1/stadium_gracenote/vizio_us/latest/main/hls/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 10338769->10338770)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 10343174->10343175)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "SportsGrid|სპორტი": {
       "name": "SportsGrid",
@@ -817,8 +817,8 @@
       "url": "https://sportsgrid-tribal.amagi.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 3014343->3014344)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 3020965->3020967)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Outdoor America|სპორტი": {
       "name": "Outdoor America",
@@ -826,8 +826,8 @@
       "url": "https://d1e354daam8g5r.cloudfront.net/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 418653->418654)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 423096->423098)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Матч! Премьер|სპორტი": {
       "name": "Матч! Премьер",
@@ -835,8 +835,8 @@
       "url": "http://185.23.80.23:8080/MATCH_PREMIER/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 25149->25151)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 29801->29802)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Anger Management|გასართობი": {
       "name": "Anger Management",
@@ -844,8 +844,8 @@
       "url": "https://amg00353-lionsgatestudio-angermgmt-samsungau-o9jg9.amagi.tv/playlist/amg00353-lionsgatestudio-angermgmt-samsungau/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 655329->655331)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 659761->659764)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Antiques Roadshow UK|გასართობი": {
       "name": "Antiques Roadshow UK",
@@ -853,8 +853,8 @@
       "url": "https://bbc-antiquesroadshowuk-1-us.roku.wurl.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 709812->709813)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 714201->714202)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Game Show Central|გასართობი": {
       "name": "Game Show Central",
@@ -862,8 +862,8 @@
       "url": "https://d56be438.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/Vml6aW9fR2FtZVNob3dDZW50cmFsX0hMUw/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 184605->184606)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 189049->189050)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Best of Dr Phil|გასართობი": {
       "name": "Best of Dr Phil",
@@ -871,8 +871,8 @@
       "url": "https://44afb29d.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/Vml6aW9fRHJQaGlsX0hMUw/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 163264->163265)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 167667->167668)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Bounce XL|გასართობი": {
       "name": "Bounce XL",
@@ -880,8 +880,8 @@
       "url": "https://cdn-uw2-prod.tsv2.amagi.tv/linear/amg01438-ewscrippscompan-bouncexl-tablo/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 5827851->5827852)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 5832311->5832312)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Mystery TV|გასართობი": {
       "name": "Mystery TV",
@@ -889,8 +889,8 @@
       "url": "https://aenetworks-mysterytv-rakuten.amagi.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 263577->263579)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 267999->268001)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Pets.TV|გასართობი": {
       "name": "Pets.TV",
@@ -898,8 +898,8 @@
       "url": "https://a-cdn.klowdtv.com/live2/petstv_720p/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 220647->220648)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 225009->225010)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "FailArmy|გასართობი": {
       "name": "FailArmy",
@@ -907,8 +907,8 @@
       "url": "https://failarmy-international-gb.samsung.wurl.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 821716->821717)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 826150->826152)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Dry Bar Comedy|გასართობი": {
       "name": "Dry Bar Comedy",
@@ -916,8 +916,8 @@
       "url": "https://drybar-drybarcomedy-1-us.samsung.wurl.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 710541->710542)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 714936->714937)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Deal or No Deal|გასართობი": {
       "name": "Deal or No Deal",
@@ -925,8 +925,8 @@
       "url": "https://amg00627-banijaygroup-dealornodeal-samsungau-si7xg.amagi.tv/playlist/amg00627-banijaygroup-dealornodeal-samsungau/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 376150->376151)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 380575->380576)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Fear Factor|გასართობი": {
       "name": "Fear Factor",
@@ -934,8 +934,8 @@
       "url": "https://amg00627-banijaygroup-fearfactor-samsungau-9vdod.amagi.tv/playlist/amg00627-banijaygroup-fearfactor-samsungau/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 376828->376830)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 381261->381263)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Just for Laughs Gags|გასართობი": {
       "name": "Just for Laughs Gags",
@@ -943,8 +943,8 @@
       "url": "https://streams2.sofast.tv/ptnr-yupptv/title-JUST_FOR_LAUGHS_GAGS_YUPPTV/v1/master/611d79b11b77e2f571934fd80ca1413453772ac7/2790d143-5874-4146-bf91-9063c52b2f15/manifest.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 33318399->33318400)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 33322836->33322838)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "SNL Vault|გასართობი": {
       "name": "SNL Vault",
@@ -952,8 +952,8 @@
       "url": "https://d4whmvwm0rdvi.cloudfront.net/10007/99993017/hls/master.m3u8?ads.xumo_channelId=99993017",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 1077295->1077297)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 1081746->1081748)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Trace Urban|მუსიკა": {
       "name": "Trace Urban",
@@ -961,8 +961,8 @@
       "url": "https://lightning-traceurban-samsungau.amagi.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 2081374->2081376)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 2085822->2085823)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Deluxe Music|მუსიკა": {
       "name": "Deluxe Music",
@@ -970,8 +970,8 @@
       "url": "https://sdn-global-live-streaming-packager-cache.3qsdn.com/13456/13456_264_live.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 49602->49604)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 56144->56146)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Deluxe Dance|მუსიკა": {
       "name": "Deluxe Dance",
@@ -979,8 +979,8 @@
       "url": "https://sdn-global-live-streaming-packager-cache.3qsdn.com/64733/64733_264_live.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 463->464)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 7005->7007)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Deluxe Rap|მუსიკა": {
       "name": "Deluxe Rap",
@@ -988,8 +988,8 @@
       "url": "https://sdn-global-live-streaming-packager-cache.3qsdn.com/65183/65183_264_live.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 463->465)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 749->751)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Clubbing TV|მუსიკა": {
       "name": "Clubbing TV",
@@ -997,8 +997,8 @@
       "url": "https://a-cdn.klowdtv.com/live3/clubbingtv_720p/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 50730->50731)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 54447->54448)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Qello Concerts|მუსიკა": {
       "name": "Qello Concerts",
@@ -1006,8 +1006,8 @@
       "url": "https://lotus.stingray.com/manifest/qello-qello001-montreal/samsungtvplus/master.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 1845718->1845719)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 1850102->1850103)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Qwest TV|მუსიკა": {
       "name": "Qwest TV",
@@ -1015,8 +1015,8 @@
       "url": "https://qwestjazz-rakuten.amagi.tv/hls/amagi_hls_data_rakutenAA-qwestjazz-rakuten/CDN/master.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 2718158->2718160)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 2722580->2722581)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Stingray DJAZZ|მუსიკა": {
       "name": "Stingray DJAZZ",
@@ -1024,8 +1024,8 @@
       "url": "https://lotus.stingray.com/manifest/djazz-djaads-montreal/samsungtvplus/master.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 1850949->1850951)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 1855342->1855343)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Stingray Classic Rock|მუსიკა": {
       "name": "Stingray Classic Rock",
@@ -1033,8 +1033,8 @@
       "url": "https://lotus.stingray.com/manifest/ose-101ads-montreal/samsungtvplus/master.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 6226651->6226652)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 6231077->6231079)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Now 70s|მუსიკა": {
       "name": "Now 70s",
@@ -1042,8 +1042,8 @@
       "url": "https://lightning-now70s-samsungnz.amagi.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 3414030->3414031)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 3418479->3418480)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Now 80s|მუსიკა": {
       "name": "Now 80s",
@@ -1051,8 +1051,8 @@
       "url": "https://lightning-now80s-samsunguk.amagi.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 4474459->4474460)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 4478908->4478909)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Now Rock|მუსიკა": {
       "name": "Now Rock",
@@ -1060,8 +1060,8 @@
       "url": "https://lightning-now90s-samsungnz.amagi.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 4476527->4476529)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 4480976->4480978)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Stingray Classica|მუსიკა": {
       "name": "Stingray Classica",
@@ -1069,8 +1069,8 @@
       "url": "https://lotus.stingray.com/manifest/classica-cla008-montreal/samsungtvplus/master.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 1858265->1858266)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 1862678->1862679)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Movie Music by Stingray|მუსიკა": {
       "name": "Movie Music by Stingray",
@@ -1078,8 +1078,8 @@
       "url": "https://lotus.stingray.com/manifest/cmusic-cme004-montreal/samsungtvplus/master.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 1915424->1915425)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 1919897->1919898)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "BRIDGE TV|მუსიკა": {
       "name": "BRIDGE TV",
@@ -1087,8 +1087,8 @@
       "url": "http://178.134.1.158:8081/BRIDGE/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 9822835->9822836)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 9828069->9828071)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "BRIDGE Rock|მუსიკა": {
       "name": "BRIDGE Rock",
@@ -1096,8 +1096,8 @@
       "url": "http://178.134.1.158:8081/BRIDGEROCK/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 9822558->9822560)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 9827792->9827794)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Hit FM|მუსიკა": {
       "name": "Hit FM",
@@ -1105,8 +1105,8 @@
       "url": "https://hitfm.nfthost.net/hls/hitfm/live_all/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 5524->5529)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 18610->18615)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "ZooMoo|ანიმაცია": {
       "name": "ZooMoo",
@@ -1114,8 +1114,8 @@
       "url": "https://zoomoo-samsungau.amagi.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 188817->188818)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 193234->193235)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Lego Channel|ანიმაცია": {
       "name": "Lego Channel",
@@ -1123,8 +1123,8 @@
       "url": "https://dltiqboxjw21d.cloudfront.net/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 13570644->13570645)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 13575005->13575007)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Moonbug Kids|ანიმაცია": {
       "name": "Moonbug Kids",
@@ -1132,8 +1132,8 @@
       "url": "https://moonbug-rokuus.amagi.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 651080->651081)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 655471->655472)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "ducktv HD|ანიმაცია": {
       "name": "ducktv HD",
@@ -1141,8 +1141,8 @@
       "url": "https://dash3.antik.sk/live/duck_tv/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 403169->403171)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 408404->408405)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Smurf TV|ანიმაცია": {
       "name": "Smurf TV",
@@ -1150,8 +1150,8 @@
       "url": "https://stream.ads.ottera.tv/playlist.m3u8?network_id=4065",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 99086->99087)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 103494->103495)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "MeTV Toons|ანიმაცია": {
       "name": "MeTV Toons",
@@ -1159,8 +1159,8 @@
       "url": "https://sr-live-weigel1.akamaized.net/out/v1/0d1dbf29e64e47bc991796cc24fbeb97/index_2.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 19772136->19772137)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 19778731->19778732)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Yu-Gi-Oh!|ანიმაცია": {
       "name": "Yu-Gi-Oh!",
@@ -1168,8 +1168,8 @@
       "url": "https://amg01796-amg01796c19-rakuten-gb-7486.playouts.now.amagi.tv/playlist/amg01796-fastmediafast-yugioh2en-rakutengb/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 89188->89190)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 93567->93569)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "PBS Kids|ანიმაცია": {
       "name": "PBS Kids",
@@ -1177,8 +1177,8 @@
       "url": "https://livestream.pbskids.org/out/v1/14507d931bbe48a69287e4850e53443c/est.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 24693110->24693112)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 24697483->24697484)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Kartoon Channel!|ანიმაცია": {
       "name": "Kartoon Channel!",
@@ -1186,8 +1186,8 @@
       "url": "https://lightning-fnf-samsungaus.amagi.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 3617239->3617240)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 3621642->3621643)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Baby Shark TV|ანიმაცია": {
       "name": "Baby Shark TV",
@@ -1195,8 +1195,8 @@
       "url": "https://newidco-babysharktv-1-us.roku.wurl.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 709962->709963)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 714361->714362)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Super Simple Songs|ანიმაცია": {
       "name": "Super Simple Songs",
@@ -1204,8 +1204,8 @@
       "url": "https://janson-supersimplesongs-1-us.roku.wurl.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 708296->708297)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 712689->712690)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "ToonGoggles|ანიმაცია": {
       "name": "ToonGoggles",
@@ -1213,8 +1213,8 @@
       "url": "https://d1eg24xrsfr6kv.cloudfront.net/v1/master/3722c60a815c199d9c0ef36c5b73da68a62b09d1/cc-b4b1bzxkt1uzo-prod/tg/tg/tg.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 259995->259997)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 264418->264419)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Teletubbies|ანიმაცია": {
       "name": "Teletubbies",
@@ -1222,8 +1222,8 @@
       "url": "https://dv8lsrd8fecw9.cloudfront.net/master.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 18306451->18306453)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 18311054->18311056)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Карусель|ანიმაცია": {
       "name": "Карусель",
@@ -1231,8 +1231,8 @@
       "url": "https://stream.russian-tv.com/stream?channel=karusel",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 831133->831135)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 835495->835497)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Смотрим 100% Мультики|ანიმაცია": {
       "name": "Смотрим 100% Мультики",
@@ -1240,8 +1240,8 @@
       "url": "https://stream.smotrim.ru/hls2/fasttv08/playlist_3.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 328235->328236)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 332599->332601)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Baby Time|ანიმაცია": {
       "name": "Baby Time",
@@ -1249,8 +1249,8 @@
       "url": "http://178.134.1.158:8081/babytime/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 9822480->9822482)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 9827714->9827716)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "viju TV1000 Русское|რუსული კინო": {
       "name": "viju TV1000 Русское",
@@ -1259,16 +1259,16 @@
       "online": true,
       "consecutiveFailures": 0,
       "detail": "HTTP 200 (MPEG-TS 64KB)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Киномикс|რუსული კინო": {
       "name": "Киномикс",
       "category": "რუსული კინო",
       "url": "http://93.170.254.17/Kinomiks/index.m3u8",
       "online": false,
-      "consecutiveFailures": 1,
+      "consecutiveFailures": 2,
       "detail": "HLS Segment Error (TimeoutError)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Киноман|რუსული კინო": {
       "name": "Киноман",
@@ -1276,8 +1276,8 @@
       "url": "http://185.121.1.163:8083/Kinoman/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 122863->122865)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 127225->127227)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "TV XXI|რუსული კინო": {
       "name": "TV XXI",
@@ -1285,8 +1285,8 @@
       "url": "http://178.134.1.158:8081/TVXXI/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 8666238->8666240)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 8670928->8670930)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     ".red HD|რუსული კინო": {
       "name": ".red HD",
@@ -1294,8 +1294,8 @@
       "url": "http://178.134.1.158:8081/red/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 8676364->8676365)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 8681031->8681033)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "FilmUADrama|რუსული კინო": {
       "name": "FilmUADrama",
@@ -1303,8 +1303,8 @@
       "url": "https://dash2.antik.sk/live/test_film_drama_atktv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 414738->414740)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 419970->419971)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Bollywood HD|რუსული კინო": {
       "name": "Bollywood HD",
@@ -1312,8 +1312,8 @@
       "url": "http://185.121.1.163:8083/Bollywood/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 122631->122633)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 126993->126996)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Смотрим 100% Классика|რუსული კინო": {
       "name": "Смотрим 100% Классика",
@@ -1321,8 +1321,8 @@
       "url": "https://stream.smotrim.ru/hls2/fasttv03/playlist_3.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 384301->384302)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 388666->388667)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Смотрим 100% Горького|რუსული კინო": {
       "name": "Смотрим 100% Горького",
@@ -1330,8 +1330,8 @@
       "url": "https://stream.smotrim.ru/hls2/fasttv07/playlist_3.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 328243->328245)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 332609->332610)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Смотрим 100% Любовь|რუსული კინო": {
       "name": "Смотрим 100% Любовь",
@@ -1339,8 +1339,8 @@
       "url": "https://stream.smotrim.ru/hls2/fasttv01/playlist_2.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 384317->384319)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 388685->388686)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Смотрим 100% Мужское|რუსული კინო": {
       "name": "Смотрим 100% Мужское",
@@ -1348,8 +1348,8 @@
       "url": "https://stream.smotrim.ru/hls2/fasttv02/playlist_3.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 384317->384318)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 388682->388683)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Смотрим Честный Детектив|რუსული კინო": {
       "name": "Смотрим Честный Детектив",
@@ -1357,8 +1357,8 @@
       "url": "https://live-vgtrksmotrim.cdnvideo.ru/vgtrksmotrim/smotrim-live-01.smil/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 1420807->1420808)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 1426041->1426043)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "НТВ-Хит|რუსული კინო": {
       "name": "НТВ-Хит",
@@ -1366,8 +1366,8 @@
       "url": "http://178.134.1.158:8081/ntvhit/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 1253833->1253835)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 1258585->1258587)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Хорошее Кино|რუსული კინო": {
       "name": "Хорошее Кино",
@@ -1375,8 +1375,8 @@
       "url": "https://live-rian.cdnvideo.ru/rian/rus-radio/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 1218106->1218107)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 1222468->1222469)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Смотрим 100% Комедия|რუსული კინო": {
       "name": "Смотрим 100% Комедия",
@@ -1384,8 +1384,8 @@
       "url": "https://stream.smotrim.ru/hls2/fasttv04/playlist_3.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 340249->340251)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 344615->344616)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Смотрим 100% Детектив|რუსული კინო": {
       "name": "Смотрим 100% Детектив",
@@ -1393,8 +1393,8 @@
       "url": "https://stream.smotrim.ru/hls2/fasttv05/playlist_3.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 340259->340260)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 344625->344627)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "НТВ Сериал|რუსული კინო": {
       "name": "НТВ Сериал",
@@ -1402,17 +1402,17 @@
       "url": "https://cdn.ntv.ru/th_serial/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 692150->692153)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 705236->705240)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "A2|რუსული კინო": {
       "name": "A2",
       "category": "რუსული კინო",
       "url": "http://58.147.140.106:8000/play/a0jj/index.m3u8",
-      "online": false,
-      "consecutiveFailures": 1,
-      "detail": "HTTP 404",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "online": true,
+      "consecutiveFailures": 0,
+      "detail": "HTTP 200 (HLS Live seq 819->824)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Nano HD|რუსული დოკუმენტური": {
       "name": "Nano HD",
@@ -1420,8 +1420,8 @@
       "url": "http://185.23.80.23:8080/NANO_HD/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 22356->22357)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 26718->26719)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Неизвестная Россия|რუსული დოკუმენტური": {
       "name": "Неизвестная Россия",
@@ -1429,8 +1429,8 @@
       "url": "http://185.23.80.23:8080/NeizvestnayaRossia/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 22446->22447)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 26808->26809)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "RTG TV|რუსული დოკუმენტური": {
       "name": "RTG TV",
@@ -1439,7 +1439,7 @@
       "online": true,
       "consecutiveFailures": 0,
       "detail": "HTTP 200 (MPEG-TS 64KB)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Большая Азия|რუსული დოკუმენტური": {
       "name": "Большая Азия",
@@ -1447,8 +1447,8 @@
       "url": "http://live-bigasia.cdnvideo.ru/bigasia/bigasia.smil/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 143259->143260)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 148493->148495)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Смотрим 100% Факты|რუსული დოკუმენტური": {
       "name": "Смотрим 100% Факты",
@@ -1456,8 +1456,8 @@
       "url": "https://stream.smotrim.ru/hls2/fasttv06/playlist_3.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 340250->340251)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 344614->344615)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Просвещение|რუსული დოკუმენტური": {
       "name": "Просвещение",
@@ -1465,8 +1465,8 @@
       "url": "http://cdn-01.bonus-tv.ru/prosveschenie_edge/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 1669872->1669874)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 1674234->1674235)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Министерство идей|რუსული დოკუმენტური": {
       "name": "Министерство идей",
@@ -1474,8 +1474,8 @@
       "url": "https://live-minidey.cdnvideo.ru/minidey-srt/minidey/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 1588135->1588136)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 1593247->1593249)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Home 4K|რუსული დოკუმენტური": {
       "name": "Home 4K",
@@ -1483,8 +1483,8 @@
       "url": "http://88.212.7.14/live/test_home_uhd_tizen/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 414398->414400)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 419633->419634)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "НТВ Стиль|რუსული დოკუმენტური": {
       "name": "НТВ Стиль",
@@ -1492,8 +1492,8 @@
       "url": "https://cdn.ntv.ru/th_style/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 301296->301297)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 305658->305659)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Кулинар ТВ|რუსული დოკუმენტური": {
       "name": "Кулинар ТВ",
@@ -1501,8 +1501,8 @@
       "url": "https://api.alpaca.t62a.com/hls/9110/stream0.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 1424295->1424297)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 1430839->1430841)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "СТС|რუსული": {
       "name": "СТС",
@@ -1510,8 +1510,8 @@
       "url": "http://tshift-1.telecoma.tv/sts/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 1499207->1499208)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 1503884->1503886)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Культура|რუსული": {
       "name": "Культура",
@@ -1519,8 +1519,8 @@
       "url": "https://live.smotrim.ru/vgtrk/0/kultura-hd/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 1749016->1749018)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 1753378->1753380)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Мир|რუსული": {
       "name": "Мир",
@@ -1528,8 +1528,8 @@
       "url": "http://tvcdn01.esilnet.kz/tv/mir/index.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 76757->76758)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 80028->80029)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "RTVi|რუსული": {
       "name": "RTVi",
@@ -1537,8 +1537,8 @@
       "url": "https://amg17233-amg17233c1-wisptv-us-6409.playouts.now.amagi.tv/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 11115288->11115289)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 11119670->11119671)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "НТВ|რუსული": {
       "name": "НТВ",
@@ -1546,8 +1546,8 @@
       "url": "https://cdn.ntv.ru/ntv1/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 429340->429341)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 433702->433704)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Москва. Доверие|რუსული": {
       "name": "Москва. Доверие",
@@ -1555,8 +1555,8 @@
       "url": "https://stream.smotrim.ru/hls2/doverie/playlist_3.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 831115->831116)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 835477->835478)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Мир 24|რუსული": {
       "name": "Мир 24",
@@ -1564,8 +1564,8 @@
       "url": "http://hls.mirtv.cdnvideo.ru/mirtv-parampublish/mir24_2500/playlist.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 3082724->3082725)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 3087086->3087087)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "რადიო ფორტუნა|რადიო": {
       "name": "რადიო ფორტუნა",
@@ -1573,8 +1573,8 @@
       "url": "https://tv.cdn.xsg.ge/cld9-0386/fortuna/tracks-a1/mono.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 2273346->2273348)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 2278565->2278566)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "არ დაიდარდო|რადიო": {
       "name": "არ დაიდარდო",
@@ -1582,8 +1582,8 @@
       "url": "https://tv.cdn.xsg.ge/cld9-0386/ardaidardo/tracks-a1/mono.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 2284129->2284131)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 2289349->2289350)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "ავტორადიო|რადიო": {
       "name": "ავტორადიო",
@@ -1591,8 +1591,8 @@
       "url": "https://tv.cdn.xsg.ge/cld9-0386/avtoradio/tracks-a1/mono.m3u8",
       "online": true,
       "consecutiveFailures": 0,
-      "detail": "HTTP 200 (HLS Live seq 2284143->2284144)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "detail": "HTTP 200 (HLS Live seq 2289362->2289363)",
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "რადიო იმედი|რადიო": {
       "name": "რადიო იმედი",
@@ -1601,7 +1601,7 @@
       "online": true,
       "consecutiveFailures": 0,
       "detail": "HTTP 200 (Radio/audio/aacp)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "რადიო პოზიტივი|რადიო": {
       "name": "რადიო პოზიტივი",
@@ -1610,7 +1610,7 @@
       "online": true,
       "consecutiveFailures": 0,
       "detail": "HTTP 200 (Radio/audio/mpeg)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "ჰერეთი FM|რადიო": {
       "name": "ჰერეთი FM",
@@ -1619,7 +1619,7 @@
       "online": true,
       "consecutiveFailures": 0,
       "detail": "HTTP 200 (Radio/audio/mpeg)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Radio Paradise|რადიო": {
       "name": "Radio Paradise",
@@ -1628,7 +1628,7 @@
       "online": true,
       "consecutiveFailures": 0,
       "detail": "HTTP 200 (Radio/audio/aac)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "Radio Paradise Mellow|რადიო": {
       "name": "Radio Paradise Mellow",
@@ -1637,7 +1637,7 @@
       "online": true,
       "consecutiveFailures": 0,
       "detail": "HTTP 200 (Radio/audio/aac)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     },
     "SomaFM Groove Salad|რადიო": {
       "name": "SomaFM Groove Salad",
@@ -1646,7 +1646,7 @@
       "online": true,
       "consecutiveFailures": 0,
       "detail": "HTTP 200 (Radio/audio/aac)",
-      "lastCheckedUtc": "2026-12-20T05:06:45Z"
+      "lastCheckedUtc": "2026-12-20T12:22:44Z"
     }
   }
 }
