@@ -505,9 +505,9 @@
     {
       "name": "BBC News",
       "category": "სიახლეები",
-      "url": "http://23.237.104.106:8080/USA_BBC_NEWS/index.m3u8",
+      "url": "https://vs-hls-push-ww-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_news_channel_hd/t=3840/v=pv14/b=5070016/main.m3u8",
       "backupUrls": [
-        "https://vs-hls-push-ww-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_news_channel_hd/t=3840/v=pv14/b=5070016/main.m3u8"
+        "http://23.237.104.106:8080/USA_BBC_NEWS/index.m3u8"
       ],
       "epgId": "BBCNews.uk",
       "logo": "https://dtil.tmsimg.com/assets/s158142_ld_h15_aa.png?lock=720x540"
