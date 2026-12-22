@@ -244,7 +244,7 @@ class EpgManager(private val cacheDir: File? = null) {
         var sawNetworkError = false
 
         for (epgUrl in resolvedUrls) {
-            if (epgUrl.isBlank() || !WebRemoteServer.isSafeExternalStreamUrl(epgUrl)) continue
+            if (epgUrl.isBlank() || !UrlSecurityValidator.isSafeExternalPlaylistUrl(epgUrl)) continue
             val tempFile = cacheDir?.let { dir ->
                 if (!dir.exists()) dir.mkdirs()
                 File(dir, "$CACHE_FILE_NAME.tmp")
