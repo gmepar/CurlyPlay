@@ -1232,9 +1232,9 @@
     {
       "name": "НТВ",
       "category": "რუსული",
-      "url": "https://cdn.ntv.ru/ntv1/playlist.m3u8",
+      "url": "https://cdn.ntv.ru/ntv4/playlist.m3u8",
       "backupUrls": [
-        "https://cdn.ntv.ru/ntv4/playlist.m3u8"
+        "https://cdn.ntv.ru/ntv1/playlist.m3u8"
       ],
       "epgId": "NTV.ru@SD",
       "logo": "https://i.imgur.com/9r1BKzK.png"
