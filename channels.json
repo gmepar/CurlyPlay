@@ -88,13 +88,6 @@
       "epgId": "GDSTV.ge"
     },
     {
-      "name": "ობიექტივი",
-      "category": "ქართული",
-      "url": "http://dvrfl05.bozztv.com/gin-obieqtivitv/index.m3u8",
-      "logo": "https://i.imgur.com/Kqc8H8X.png",
-      "epgId": "ObieqtiviTV.ge"
-    },
-    {
       "name": "თრიალეთი TV",
       "category": "ქართული",
       "url": "http://85.117.61.84/trialeti/index.m3u8",
@@ -640,7 +633,7 @@
     {
       "name": "Motorvision",
       "category": "სპორტი",
-      "url": "https://mvg-mv.otteravision.com/mvg/mv/mv_1080p.m3u8",
+      "url": "https://r.eu.cdn-redge.media/livehls/oeu/mt/live/motorvision_en/live.livx/playlist.m3u8",
       "epgId": "Motorvision.de@SD",
       "logo": "https://i.imgur.com/v4kj8pI.png"
     },

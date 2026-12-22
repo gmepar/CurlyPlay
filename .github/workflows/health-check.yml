@@ -24,7 +24,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
@@ -64,7 +64,10 @@ jobs:
                 break
               fi
               echo "Push attempt $attempt failed; rebasing onto origin/main..."
-              git pull --rebase origin main
+              git pull --rebase origin main || {
+                git rebase --abort 2>/dev/null || true
+                git pull --rebase -X theirs origin main
+              }
             done
           else
             echo "No main playlist, health-status, or dashboard changes to commit."
@@ -79,32 +82,67 @@ jobs:
             exit 0
           fi
 
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          BRANCH="auto/replace-dead-channels"
-          git checkout -B "$BRANCH"
-          cp /tmp/channels-replacements.json channels.json
-
-          if [ -z "$(git status --porcelain channels.json)" ]; then
+          if cmp -s channels.json /tmp/channels-replacements.json; then
             echo "Proposed replacements produced no diff against main."
             exit 0
           fi
 
-          git add channels.json
-          git commit -m "chore(channels): propose live-verified replacements for dead streams [skip ci]"
-          git push --force-with-lease origin "$BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          EXISTING_PR=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          BRANCH="auto/replace-dead-channels"
+          git fetch origin "$BRANCH" 2>/dev/null || true
+
+          BRANCH_UP_TO_DATE=false
+          if git rev-parse --verify "origin/$BRANCH" >/dev/null 2>&1; then
+            if git show "origin/$BRANCH:channels.json" > /tmp/remote-branch-channels.json 2>/dev/null && \
+               cmp -s /tmp/remote-branch-channels.json /tmp/channels-replacements.json; then
+              BRANCH_UP_TO_DATE=true
+              echo "Remote branch $BRANCH already contains identical replacement proposals."
+            fi
+          fi
+
+          if [ "$BRANCH_UP_TO_DATE" != "true" ]; then
+            git checkout -B "$BRANCH"
+            cp /tmp/channels-replacements.json channels.json
+            git add channels.json
+            git commit -m "chore(channels): propose live-verified replacements for dead streams [skip ci]"
+            if ! git push --force origin "$BRANCH"; then
+              echo "::warning::Could not push replacement branch $BRANCH; skipping PR step."
+              if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+                printf '\n> **Warning:** Could not push replacement branch `%s`. Main health check and live mirrors still succeeded.\n' "$BRANCH" >> "$GITHUB_STEP_SUMMARY"
+              fi
+              exit 0
+            fi
+          fi
+
+          EXISTING_PR=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty' 2>/dev/null || true)
           if [ -n "$EXISTING_PR" ]; then
-            gh pr edit "$EXISTING_PR" \
+            if gh pr edit "$EXISTING_PR" \
               --title "chore(channels): replace dead streams with live-verified candidates" \
-              --body-file /tmp/dead-channel-pr.md
-            echo "Updated existing PR #$EXISTING_PR"
+              --body-file /tmp/dead-channel-pr.md; then
+              echo "Updated existing PR #$EXISTING_PR"
+            else
+              echo "::warning::Could not update existing PR #$EXISTING_PR (continuing without failing job)."
+            fi
           else
-            gh pr create \
+            if PR_OUTPUT=$(gh pr create \
               --base main \
               --head "$BRANCH" \
               --title "chore(channels): replace dead streams with live-verified candidates" \
-              --body-file /tmp/dead-channel-pr.md
+              --body-file /tmp/dead-channel-pr.md 2>&1); then
+              echo "Created replacement PR: $PR_OUTPUT"
+            else
+              echo "::warning::Skipping automatic PR creation (branch $BRANCH is ready for review): $PR_OUTPUT"
+              if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+                {
+                  echo ""
+                  echo "### Dead-Channel Replacement Proposal (Manual PR Link)"
+                  echo ""
+                  echo "> **Note:** GitHub Actions could not open a PR automatically (\`Allow GitHub Actions to create and approve pull requests\` may be disabled in Repository Settings → Actions → General)."
+                  echo "> Review and merge the prepared branch directly: https://github.com/${GITHUB_REPOSITORY}/compare/main...${BRANCH}"
+                } >> "$GITHUB_STEP_SUMMARY"
+              fi
+            fi
           fi
+          exit 0

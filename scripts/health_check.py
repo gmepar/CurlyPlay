@@ -766,7 +766,10 @@ def main() -> int:
     # Search & live-verify replacements for channels offline 3+ consecutive runs
     verified_replacements: list[dict] = []
     if dead_for_replacement and (args.replacement_channels_out or args.pr_body_out):
-        verified_replacements = find_verified_replacements(channels, dead_for_replacement, ssl_ctx)
+        try:
+            verified_replacements = find_verified_replacements(channels, dead_for_replacement, ssl_ctx)
+        except Exception as exc:
+            print(f"::warning::Replacement candidate discovery skipped due to error: {exc}", file=sys.stderr)
 
     total_channels = len(channels)
     offline_channels = total_channels - channels_online
@@ -926,6 +929,20 @@ def main() -> int:
     if summary_path:
         with open(summary_path, "a", encoding="utf-8") as sf:
             sf.write(summary_md)
+
+    min_probed_streams = 50
+    min_healthy_online_pct = 75.0
+    if len(stream_results) < min_probed_streams or online_pct < min_healthy_online_pct:
+        err_msg = (
+            f"Critical health drop: online rate {online_pct:.1f}% "
+            f"({channels_online}/{total_channels} channels, {len(stream_results)} streams probed; "
+            f"threshold >= {min_healthy_online_pct:.0f}% and >= {min_probed_streams} streams)."
+        )
+        print(f"::error::{err_msg}", file=sys.stderr)
+        if summary_path:
+            with open(summary_path, "a", encoding="utf-8") as sf:
+                sf.write(f"\n> **Error:** {err_msg}\n")
+        return 1
 
     return 0
 
