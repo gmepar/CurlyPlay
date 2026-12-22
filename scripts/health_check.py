@@ -32,6 +32,7 @@ import shutil
 import ssl
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -42,10 +43,11 @@ from datetime import datetime, timezone
 TIMEOUT = 8
 CANDIDATE_TIMEOUT = 6
 USER_AGENT = "Mozilla/5.0 (Linux; Android 9; Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-MAX_WORKERS = 28
+MAX_WORKERS = 30
+FFMPEG_CONCURRENCY = 8
 DEAD_STREAK_FOR_PR = 3
 MAX_CANDIDATES_PER_CHANNEL = 5
-STUB_SAMPLE_DELAY_SEC = 6.5
+STUB_SAMPLE_DELAY_SEC = 5.5
 MIN_LIVE_VIDEO_KBPS = 75
 MPEGTS_MIN_SUSTAINED_BYTES = 24 * 1024
 MPEGTS_MAX_READ_SEC = 3.0
@@ -86,13 +88,50 @@ def _find_ffmpeg_exe() -> str | None:
 
 
 FFMPEG_EXE = _find_ffmpeg_exe()
+_FFMPEG_SEM = threading.Semaphore(FFMPEG_CONCURRENCY)
+
+
+def _decode_rgb_frame(ts_path: str, seek_sec: float = 0.0) -> bytes:
+    cmd = [FFMPEG_EXE, "-v", "error"]
+    if seek_sec > 0.0:
+        cmd.extend(["-ss", f"{seek_sec:.1f}"])
+    cmd.extend([
+        "-i", ts_path,
+        "-frames:v", "1",
+        "-vf", "scale=160:90",
+        "-f", "rawvideo",
+        "-pix_fmt", "rgb24",
+        "pipe:1",
+    ])
+    with _FFMPEG_SEM:
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=8)
+    return proc.stdout
+
+
+def _frame_variance(raw: bytes) -> float:
+    r_vals, g_vals, b_vals = [], [], []
+    for y in range(6, 84, 3):
+        row_off = y * 160 * 3
+        for x in range(8, 152, 4):
+            off = row_off + x * 3
+            r_vals.append(raw[off])
+            g_vals.append(raw[off + 1])
+            b_vals.append(raw[off + 2])
+    n = len(r_vals)
+    mr, mg, mb = sum(r_vals) / n, sum(g_vals) / n, sum(b_vals) / n
+    return (
+        sum((v - mr) ** 2 for v in r_vals)
+        + sum((v - mg) ** 2 for v in g_vals)
+        + sum((v - mb) ** 2 for v in b_vals)
+    ) / (3.0 * n)
 
 
 def detect_visual_test_pattern(segment_bytes: bytes) -> tuple[bool, str]:
     """
-    Optional fast 1-frame visual guard (requires ffmpeg on PATH or imageio_ffmpeg).
-    Decodes 1 scaled 160x90 RGB24 frame directly into memory (43.2 KB, zero PIL dependency)
-    and flags SMPTE/EBU vertical rainbow color bars or solid black/blue screens.
+    Optional fast visual guard (requires ffmpeg on PATH or imageio_ffmpeg).
+    Decodes a scaled 160x90 RGB24 frame directly into memory (43.2 KB, zero PIL dependency)
+    and flags SMPTE/EBU vertical rainbow color bars or sustained solid black/blue screens
+    (double-checking at +2s to avoid false positives on brief commercial fade-to-black cuts).
     Returns (is_bad_pattern, reason).
     """
     if not FFMPEG_EXE or len(segment_bytes) < 4096:
@@ -102,49 +141,21 @@ def detect_visual_test_pattern(segment_bytes: bytes) -> tuple[bool, str]:
         with tempfile.NamedTemporaryFile(suffix=".ts", delete=False) as tf:
             tf.write(segment_bytes)
             ts_path = tf.name
-        proc = subprocess.run(
-            [
-                FFMPEG_EXE,
-                "-v",
-                "error",
-                "-i",
-                ts_path,
-                "-frames:v",
-                "1",
-                "-vf",
-                "scale=160:90",
-                "-f",
-                "rawvideo",
-                "-pix_fmt",
-                "rgb24",
-                "pipe:1",
-            ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            timeout=8,
-        )
-        raw = proc.stdout
+        raw = _decode_rgb_frame(ts_path, seek_sec=0.0)
         if len(raw) < 160 * 90 * 3:
             return False, ""
 
-        # 1. Check solid / blank screen variance across center region
-        r_vals, g_vals, b_vals = [], [], []
-        for y in range(6, 84, 3):
-            row_off = y * 160 * 3
-            for x in range(8, 152, 4):
-                off = row_off + x * 3
-                r_vals.append(raw[off])
-                g_vals.append(raw[off + 1])
-                b_vals.append(raw[off + 2])
-        n = len(r_vals)
-        mr, mg, mb = sum(r_vals) / n, sum(g_vals) / n, sum(b_vals) / n
-        var = (
-            sum((v - mr) ** 2 for v in r_vals)
-            + sum((v - mg) ** 2 for v in g_vals)
-            + sum((v - mb) ** 2 for v in b_vals)
-        ) / (3.0 * n)
+        # 1. Check solid / blank screen variance across center region (confirm at +2s to ignore fades)
+        var = _frame_variance(raw)
         if var < 25.0:
-            return True, f"Stub/Solid Blank Screen (var={var:.1f})"
+            raw2 = _decode_rgb_frame(ts_path, seek_sec=2.0)
+            if len(raw2) >= 160 * 90 * 3:
+                var2 = _frame_variance(raw2)
+                if var2 < 25.0:
+                    return True, f"Stub/Solid Blank Screen (var={var:.1f}/{var2:.1f})"
+                raw = raw2
+            else:
+                return True, f"Stub/Solid Blank Screen (var={var:.1f})"
 
         # 2. Check SMPTE/EBU vertical rainbow color bars (low vertical variance, high horizontal jump)
         col_vert_vars: list[float] = []
@@ -325,8 +336,8 @@ def verify_hls_live_not_stub(
         return False, "Stub/Blocked Segment Redirect"
 
     h1 = hashlib.sha256(s1_data).hexdigest()[:16]
-    # Measure 2nd sample after ~6.5s to detect frozen static-ad ("заглушка") loops
-    wait_sec = max(STUB_SAMPLE_DELAY_SEC, min(avg_dur + 1.0, 10.5))
+    # Measure 2nd sample after ~5.5-8.5s to detect frozen static-ad ("заглушка") loops
+    wait_sec = max(STUB_SAMPLE_DELAY_SEC, min(avg_dur + 0.5, 8.5))
     time.sleep(wait_sec)
 
     c2, fu2, d2 = 0, media_url, b""
@@ -669,13 +680,32 @@ def main() -> int:
             if isinstance(b_url, str) and b_url.strip():
                 tasks.append((ch_idx, b_idx, f"Backup #{b_idx}", b_url.strip(), ua, ref, is_radio))
 
+    # Spread tasks round-robin across hostnames so CDNs (e.g. lotus.stingray.com, smotrim.ru)
+    # are never hit by a burst of 15 simultaneous probes in the same millisecond.
+    host_buckets: dict[str, list[tuple[int, int, str, str, str | None, str | None, bool]]] = {}
+    for t in tasks:
+        host = (urllib.parse.urlparse(t[3]).hostname or "").lower()
+        host_buckets.setdefault(host, []).append(t)
+    spread_tasks: list[tuple[int, int, str, str, str | None, str | None, bool]] = []
+    bucket_lists = list(host_buckets.values())
+    idx_in_bucket = 0
+    while len(spread_tasks) < len(tasks):
+        for bl in bucket_lists:
+            if idx_in_bucket < len(bl):
+                spread_tasks.append(bl[idx_in_bucket])
+        idx_in_bucket += 1
+
     def run_task(task):
         ch_idx, role_idx, role_label, url, ua, ref, is_radio = task
         ok, detail = check_stream_url(url, ua, ref, ssl_ctx, is_audio_only=is_radio)
+        if not ok and ("TimeoutError" in detail or "URLError" in detail):
+            time.sleep(1.5)
+            ok, detail = check_stream_url(url, ua, ref, ssl_ctx, is_audio_only=is_radio)
         return ch_idx, role_idx, role_label, url, ok, detail
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
-        stream_results = list(pool.map(run_task, tasks))
+        stream_results = list(pool.map(run_task, spread_tasks))
+    stream_results.sort(key=lambda r: (r[0], r[1]))
 
     by_channel: dict[int, list[tuple[int, str, str, bool, str]]] = {}
     for ch_idx, role_idx, role_label, url, ok, detail in stream_results:
