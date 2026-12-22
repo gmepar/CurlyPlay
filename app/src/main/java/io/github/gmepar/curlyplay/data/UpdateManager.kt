@@ -16,6 +16,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import io.github.gmepar.curlyplay.AppConfig
 import io.github.gmepar.curlyplay.BuildConfig
 import io.github.gmepar.curlyplay.model.AppUpdateInfo
 import org.json.JSONObject
@@ -76,7 +77,7 @@ class UpdateManager(private val context: Context) {
                 useCaches = false
                 instanceFollowRedirects = true
                 setRequestProperty("Cache-Control", "no-cache")
-                setRequestProperty("User-Agent", USER_AGENT)
+                setRequestProperty("User-Agent", AppConfig.GITHUB_USER_AGENT)
             }
             if (connection.responseCode !in 200..299) return null
 
@@ -216,7 +217,7 @@ class UpdateManager(private val context: Context) {
             conn.readTimeout = DOWNLOAD_READ_TIMEOUT_MS
             conn.useCaches = false
             conn.instanceFollowRedirects = false
-            conn.setRequestProperty("User-Agent", USER_AGENT)
+            conn.setRequestProperty("User-Agent", AppConfig.GITHUB_USER_AGENT)
 
             val code = conn.responseCode
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
@@ -591,7 +592,6 @@ class UpdateManager(private val context: Context) {
     }
 
     companion object {
-        private const val USER_AGENT = "CurlyPlay/1.7.0 (Android TV)"
         private const val STALE_PENDING_APK_MS = 7L * 24L * 60L * 60L * 1000L
         private const val ALLOWED_PREFIX = "https://github.com/gmepar/CurlyPlay/"
         const val MANIFEST_URL =

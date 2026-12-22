@@ -1,6 +1,7 @@
 package io.github.gmepar.curlyplay.data
 
 import android.util.Xml
+import io.github.gmepar.curlyplay.AppConfig
 import io.github.gmepar.curlyplay.model.Channel
 import io.github.gmepar.curlyplay.model.EpgProgram
 import org.xml.sax.Attributes
@@ -565,7 +566,7 @@ class EpgManager(private val cacheDir: File? = null) {
             conn.readTimeout = READ_TIMEOUT_MS
             conn.useCaches = false
             conn.instanceFollowRedirects = false
-            conn.setRequestProperty("User-Agent", USER_AGENT)
+            conn.setRequestProperty("User-Agent", AppConfig.GITHUB_USER_AGENT)
             conn.setRequestProperty("Accept-Encoding", "identity")
 
             val code = conn.responseCode
@@ -1116,7 +1117,6 @@ class EpgManager(private val cacheDir: File? = null) {
         const val CACHE_MAX_AGE_MS = 4L * 60L * 60L * 1000L
         const val PERIODIC_REFRESH_INTERVAL_MS = 6L * 60L * 60L * 1000L
 
-        private const val USER_AGENT = "CurlyPlay/1.7.0 (Android TV)"
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 25_000
         private const val MAX_REDIRECT_HOPS = 4

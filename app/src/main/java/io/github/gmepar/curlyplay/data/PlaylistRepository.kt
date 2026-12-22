@@ -1,5 +1,6 @@
 package io.github.gmepar.curlyplay.data
 
+import io.github.gmepar.curlyplay.AppConfig
 import io.github.gmepar.curlyplay.model.Channel
 import org.json.JSONArray
 import org.json.JSONObject
@@ -162,7 +163,7 @@ class PlaylistRepository {
                     instanceFollowRedirects = false
                     setRequestProperty("Cache-Control", "no-cache, no-store")
                     setRequestProperty("Pragma", "no-cache")
-                    setRequestProperty("User-Agent", USER_AGENT)
+                    setRequestProperty("User-Agent", AppConfig.GITHUB_USER_AGENT)
                 }
 
                 val code = connection.responseCode
@@ -410,7 +411,6 @@ class PlaylistRepository {
     }
 
     companion object {
-        private const val USER_AGENT = "CurlyPlay/1.7.0 (Android TV)"
         private const val MAX_REDIRECT_HOPS = 4
         const val PRIMARY_CHANNELS_URL =
             "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/channels.json"

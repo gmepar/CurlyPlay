@@ -8,6 +8,7 @@ import android.os.Looper
 import android.util.LruCache
 import android.view.View
 import android.widget.ImageView
+import io.github.gmepar.curlyplay.AppConfig
 import io.github.gmepar.curlyplay.ui.MonogramDrawable
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -367,7 +368,7 @@ class LogoLoader(
                     connectTimeout = CONNECT_TIMEOUT_MS
                     readTimeout = READ_TIMEOUT_MS
                     instanceFollowRedirects = false
-                    setRequestProperty("User-Agent", LOGO_USER_AGENT)
+                    setRequestProperty("User-Agent", AppConfig.GITHUB_USER_AGENT)
                     setRequestProperty("Accept", "image/webp,image/png,image/jpeg,*/*")
                 }
 
@@ -502,7 +503,6 @@ class LogoLoader(
 
     companion object {
         private const val ASSET_URL_PREFIX = "asset://"
-        private const val LOGO_USER_AGENT = "CurlyPlay/1.7.0 (Android TV)"
         private const val MAX_MEMORY_BYTES = 3 * 1024 * 1024
         private const val MAX_DISK_CACHE_BYTES = 25L * 1024L * 1024L
         private const val DISK_CACHE_TRIM_TARGET_BYTES = 20L * 1024L * 1024L

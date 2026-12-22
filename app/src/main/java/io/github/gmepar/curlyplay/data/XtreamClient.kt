@@ -1,5 +1,6 @@
 package io.github.gmepar.curlyplay.data
 
+import io.github.gmepar.curlyplay.AppConfig
 import io.github.gmepar.curlyplay.model.Channel
 import org.json.JSONArray
 import java.io.BufferedReader
@@ -135,7 +136,7 @@ class XtreamClient {
                     readTimeout = READ_TIMEOUT_MS
                     useCaches = false
                     instanceFollowRedirects = false
-                    setRequestProperty("User-Agent", USER_AGENT)
+                    setRequestProperty("User-Agent", AppConfig.XTREAM_USER_AGENT)
                 }
                 val code = conn.responseCode
                 if (code == HttpURLConnection.HTTP_MOVED_PERM ||
@@ -182,7 +183,6 @@ class XtreamClient {
     }
 
     companion object {
-        private const val USER_AGENT = "CurlyPlay/1.7.0 (Android TV)"
         private const val CONNECT_TIMEOUT_MS = 6_000
         private const val READ_TIMEOUT_MS = 10_000
         private const val MAX_REDIRECT_HOPS = 4

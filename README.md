@@ -6,7 +6,7 @@
 
 **Open-source, 60fps native Android TV IPTV & Media Hub engineered to fly on 1GB RAM hardware, paired with an install-free PWA phone remote and automated CI/CD.**
 
-[![Latest Release](https://img.shields.io/badge/release-v1.7.0-111827?style=for-the-badge&logo=github)](https://github.com/gmepar/CurlyPlay/releases/latest)
+[![Latest Release](https://img.shields.io/badge/release-v1.7.1-111827?style=for-the-badge&logo=github)](https://github.com/gmepar/CurlyPlay/releases/latest)
 [![MIT License](https://img.shields.io/badge/license-MIT-64748b?style=for-the-badge)](LICENSE)
 [![Signed APK Build](https://img.shields.io/github/actions/workflow/status/gmepar/CurlyPlay/build.yml?branch=main&style=for-the-badge&label=build%20%26%20tests&logo=githubactions)](https://github.com/gmepar/CurlyPlay/actions/workflows/build.yml)
 [![CI Validator](https://img.shields.io/github/actions/workflow/status/gmepar/CurlyPlay/ci-validate.yml?branch=main&style=for-the-badge&label=ci%20validate&logo=githubactions)](https://github.com/gmepar/CurlyPlay/actions/workflows/ci-validate.yml)
@@ -41,7 +41,7 @@ Most Android TV IPTV apps either hide basic controls behind paywalls, flood low-
 ## Core Highlights
 
 ### Zero-Bloat Native Performance
-- **Pure Kotlin + XML Views + Media3 ExoPlayer `1.4.1`**: Entire client in **61 modular Kotlin files** with only **7 runtime dependencies** — zero Jetpack Compose, Glide, Coil, Retrofit, or Lottie, plus R8 minification & resource shrinking in Release builds.
+- **Pure Kotlin + XML Views + Media3 ExoPlayer `1.4.1`**: Entire client in **68 modular Kotlin files** with only **7 runtime dependencies** — zero Jetpack Compose, Glide, Coil, Retrofit, or Lottie, plus R8 minification & resource shrinking in Release builds.
 - **Dynamic Hardware Scaling (`DeviceProfile`)**: Automatically tunes `LogoLoader` bitmap cache (`3 MB → 12 MB`), `RecyclerView` view-cache pools (`8 → 14`), and stream ABR headroom (`1280×720 / 30 fps / 3.8 Mbps` soft Low-RAM Auto cap with fallback) from 1GB RAM AOSP 9 TVs up to 4K boxes.
 - **Zero-Stutter & Self-Healing IPTV Playback (`player/`)**: `SurfaceView` video pipeline, `setAllowChunklessPreparation(false)` for regional IPTV codec compatibility, gentle `MediaItem.LiveConfiguration` (`6 s` cushion inside 20 s Flussonic windows), anti-jitter `DefaultLoadControl` (`15 s` min / `22–30 s` max / `2.5 s` start / `5 s` rebuffer / `0 s` back-buffer), **100% automatic bandwidth & rebuffer ABR adaptation (`AutoQualityController`: `720p → 540p → 480p` + auto-recovery)**, **silent mid-stream self-healing reconnect** (`BehindLiveWindow`, IO drops, unexpected live `STATE_ENDED`, `>= 6 s` stalls), explicit MPEG-TS MIME & non-IDR keyframe handling, **7.5 s tune watchdog**, zero-copy `AvSyncAudioProcessor` bypass at `0 ms`, and 100% invisible Zero-Touch source failover (`FailoverManager` + `FreezeWatchdog`).
 
@@ -102,16 +102,19 @@ CurlyPlay/
 │   ├── build.gradle.kts                  # Android TV app (API 24–34, Media3 1.4.1, R8 minify/shrink)
 │   └── src/
 │       ├── main/java/io/github/gmepar/curlyplay/
+│       │   ├── AppConfig.kt              # Centralized BuildConfig version & HTTP User-Agent constants
 │       │   ├── MainActivity.kt           # 3-stage async startup & live playback coordinator
 │       │   ├── data/                     # EpgManager, PlaylistRepository, UpdateManager, LogoLoader,
 │       │   │                             # DeviceProfile, SecureCredentialStore, UrlSecurityValidator,
 │       │   │                             # XtreamClient, CrashLogManager, CrashGuard, MemoryHygieneManager
 │       │   ├── model/                    # Channel, ChannelNumbering, EpgProgram, AppUpdateInfo
-│       │   ├── player/                   # PlayerConfigHelper, FailoverManager, AutoStallGuard,
-│       │   │                             # FreezeWatchdog, NetworkWatchdog, AvSync, NightAudio, SubtitleSync
+│       │   ├── player/                   # PlaybackController, PlayerConfigHelper, FailoverManager,
+│       │   │                             # AutoQualityController, AutoStallGuard, FreezeWatchdog,
+│       │   │                             # NetworkWatchdog, AvSync, NightAudio, SubtitleSync
 │       │   ├── remote/                   # WebRemoteServer (:8787 PWA), MdnsAdvertiser, QrCodeGenerator
-│       │   └── ui/                       # SettingsHubController, SmoothToggleSwitch, DrawerController,
-│       │                                 # KeyInputHandler, TouchGestureHelper, UiSoundEngine, SignalPulseView
+│       │   └── ui/                       # OverlayCoordinator, UpdateFlowController, SettingsHubController,
+│       │                                 # SmoothToggleSwitch, DrawerController, KeyInputHandler,
+│       │                                 # TouchGestureHelper, UiSoundEngine, SignalPulseView
 │       └── test/java/io/github/gmepar/curlyplay/
 │                                         # 5 JUnit4 suites: M3uParser, ChannelNumbering, SubtitleSync,
 │                                         # SecurityValidation, EpgParser

@@ -5,6 +5,7 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
+import android.app.Activity
 import android.app.Dialog
 import android.content.Context
 import android.content.pm.PackageManager
@@ -91,6 +92,7 @@ import io.github.gmepar.curlyplay.player.FailoverManager
 import io.github.gmepar.curlyplay.player.FreezeWatchdog
 import io.github.gmepar.curlyplay.player.NetworkWatchdog
 import io.github.gmepar.curlyplay.player.NightAudioController
+import io.github.gmepar.curlyplay.player.PlaybackController
 import io.github.gmepar.curlyplay.player.PlayerConfigHelper
 import io.github.gmepar.curlyplay.player.RecallManager
 import io.github.gmepar.curlyplay.player.SubtitleSyncHelper
@@ -106,6 +108,7 @@ import io.github.gmepar.curlyplay.ui.DrawerController
 import io.github.gmepar.curlyplay.ui.EqualizerIndicatorView
 import io.github.gmepar.curlyplay.ui.KeyInputHandler
 import io.github.gmepar.curlyplay.ui.MenuDialogs
+import io.github.gmepar.curlyplay.ui.OverlayCoordinator
 import io.github.gmepar.curlyplay.ui.RecentStripAdapter
 import io.github.gmepar.curlyplay.ui.SafeLinearLayoutManager
 import io.github.gmepar.curlyplay.ui.SettingsHubController
@@ -113,6 +116,7 @@ import io.github.gmepar.curlyplay.ui.SignalPulseView
 import io.github.gmepar.curlyplay.ui.SurfaceTheme
 import io.github.gmepar.curlyplay.ui.TopSlimLoaderView
 import io.github.gmepar.curlyplay.ui.TouchGestureHelper
+import io.github.gmepar.curlyplay.ui.UpdateFlowController
 import io.github.gmepar.curlyplay.ui.TvFocusAnimator
 import io.github.gmepar.curlyplay.ui.UiSoundEngine
 import org.json.JSONArray
@@ -291,9 +295,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var vodResumeManager: VodResumeManager
     private lateinit var drawerController: DrawerController
     private lateinit var keyInputHandler: KeyInputHandler
+    private lateinit var updateFlowController: UpdateFlowController
+    private lateinit var overlayCoordinator: OverlayCoordinator
+    private lateinit var playbackController: PlaybackController
     private lateinit var recentStripAdapter: RecentStripAdapter
     private var settingsHubController: SettingsHubController? = null
-    private val autoQualityController = AutoQualityController()
     private val autoStallGuard = AutoStallGuard()
     private val healthStatusManager = HealthStatusManager()
     private val playerConfigHelper = PlayerConfigHelper()
@@ -313,9 +319,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var categoryAdapter: CategoryAdapter
     private lateinit var channelAdapter: ChannelAdapter
 
-    private var exoPlayer: ExoPlayer? = null
-    private var trackSelector: DefaultTrackSelector? = null
-    private var bandwidthMeter: DefaultBandwidthMeter? = null
+    private val exoPlayer: ExoPlayer?
+        get() = if (::playbackController.isInitialized) playbackController.exoPlayer else null
+
+    private val trackSelector: DefaultTrackSelector?
+        get() = if (::playbackController.isInitialized) playbackController.trackSelector else null
+
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var currentAudioSessionId: Int = C.AUDIO_SESSION_ID_UNSET
 
@@ -330,6 +339,12 @@ class MainActivity : AppCompatActivity() {
 
     private val isDrawerOpen: Boolean
         get() = ::drawerController.isInitialized && drawerController.isDrawerOpen
+
+    private val isOfflineOverlayShown: Boolean
+        get() = ::overlayCoordinator.isInitialized && overlayCoordinator.isOfflineOverlayShown
+
+    private val isDvrVisible: Boolean
+        get() = ::overlayCoordinator.isInitialized && overlayCoordinator.isDvrVisible
 
     @Volatile
     private var currentChannel: Channel? = null
@@ -398,43 +413,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
     private var splashBeamAnimator: ObjectAnimator? = null
-    private var offlineShimmerAnimator: ObjectAnimator? = null
-    private var isOfflineOverlayShown: Boolean = false
-    @Volatile
-    private var latestAvailableUpdate: AppUpdateInfo? = null
-    private var pendingDeferredUpdateBanner: AppUpdateInfo? = null
-    @Volatile
-    private var updateDownloadState: String = "idle"
-    @Volatile
-    private var updateDownloadProgress: Int = 0
-    private var pendingUpdateApkFile: File? = null
-    private var pendingInstallLaunchedAtMs: Long = 0L
-    private var awaitingInstallPermissionReturn: Boolean = false
-
-    private val hideOfflineRecoveredRunnable = Runnable {
-        if (!isFinishing && !isDestroyed) {
-            hideOfflineOverlay(immediate = false)
-        }
-    }
-
-    private val resetOfflineSubtitleRunnable = Runnable {
-        if (!isFinishing && !isDestroyed && isOfflineOverlayShown && networkWatchdog.isOffline()) {
-            tvOfflineSubtitle.text = getString(R.string.offline_subtitle_reconnecting)
-        }
-    }
-
-    private val hideUpdateBannerRunnable = Runnable {
-        if (!isFinishing && !isDestroyed) {
-            hideUpdateBanner()
-        }
-    }
 
     private var currentResolutionBadge: String? = null
     private var currentAudioBadge: String? = null
     private var lastNaturalAspectRatio: Float = 16f / 9f
 
     private var retryCount: Int = 0
-    private var silentReconnectAttempts: Int = 0
     private var midPlaybackBufferingRebufferCounted: Boolean = false
     private var isRetryPending: Boolean = false
     private var stallReconnectAttempted: Boolean = false
@@ -445,7 +429,6 @@ class MainActivity : AppCompatActivity() {
     private var isIntroDismissing: Boolean = false
     private var introCoreFinished: Boolean = false
     private var introContentReady: Boolean = false
-    private var isDvrVisible: Boolean = false
     private var isRecentStripVisible: Boolean = false
     private var isTimeshiftVisible: Boolean = false
     private var isAvSyncVisible: Boolean = false
@@ -465,12 +448,6 @@ class MainActivity : AppCompatActivity() {
             scrim = bottomScrim,
             keepScrimVisible = isDvrVisible || isAvSyncVisible || isRecentStripVisible || isTimeshiftVisible
         )
-    }
-
-    private val hideDvrRunnable = Runnable {
-        if (exoPlayer?.isPlaying == true) {
-            hideDvrOverlay()
-        }
     }
 
     private val hideRecentStripRunnable = Runnable {
@@ -508,15 +485,6 @@ class MainActivity : AppCompatActivity() {
         commitPendingZap()
     }
 
-    private val dvrProgressTickRunnable = object : Runnable {
-        override fun run() {
-            if (isDvrVisible) {
-                updateDvrUi()
-                mainHandler.postDelayed(this, 500L)
-            }
-        }
-    }
-
     private val statsTickRunnable = object : Runnable {
         override fun run() {
             if (preferencesManager.isStatsEnabled() && !isFinishing && !isDestroyed) {
@@ -544,120 +512,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private var isDvrOpenedByTouch: Boolean = false
-
     private val hideTouchAdjustPillRunnable = Runnable {
         if (::pillTouchAdjust.isInitialized) {
             pillTouchAdjust.visibility = View.GONE
-        }
-    }
-
-    private val stallWatchdogRunnable = Runnable {
-        if (isFinishing || isDestroyed || wasPausedByLifecycle || networkWatchdog.isOffline()) return@Runnable
-        val player = exoPlayer ?: return@Runnable
-        val channel = currentChannel ?: return@Runnable
-        if (!player.playWhenReady) return@Runnable
-        val isStuckBuffering = player.playbackState == Player.STATE_BUFFERING
-        val isBlackScreenReady = player.playbackState == Player.STATE_READY &&
-            !hasRenderedFrameForCurrentTune &&
-            channel.category != "რადიო"
-        if (!isStuckBuffering && !isBlackScreenReady) return@Runnable
-
-        if (isArchiveMode) {
-            isArchiveMode = false
-            archiveTitle = null
-            prepareAndPlay(channel, 0)
-            return@Runnable
-        }
-
-        // First try silent live reconnect or backupUrl failover
-        if (!isCastMode && trySilentLiveSelfHeal()) {
-            return@Runnable
-        }
-
-        // No working URL produced a frame -> stop endless spinner and show minimal non-blocking notice
-        player.stop()
-        if (!isCastMode) {
-            failoverManager.markActiveChannelFailed()
-        }
-        isRetryPending = false
-        hasTerminalPlaybackError = true
-        playbackStateSnapshot = "paused"
-        setTopLoaderActive(false)
-        dissolveSwitchFadeVeil()
-        dismissFastSplashOverlay()
-        markIntroContentReady()
-        updateKeepScreenOn(false)
-        showUnavailableOverlay(channel)
-    }
-
-    private val silentReconnectRunnable = Runnable {
-        if (isFinishing || isDestroyed || wasPausedByLifecycle || networkWatchdog.isOffline()) return@Runnable
-        val player = exoPlayer ?: return@Runnable
-        val channel = currentChannel ?: return@Runnable
-        try {
-            if (player.currentMediaItem != null) {
-                player.seekToDefaultPosition()
-                player.prepare()
-                player.playWhenReady = true
-                player.play()
-                scheduleStallWatchdog()
-            } else {
-                val targetUrl = activeStreamUrl.ifEmpty { failoverManager.currentStreamUrl ?: channel.url }
-                prepareUrl(channel, targetUrl, isRecovery = true)
-            }
-        } catch (_: Throwable) {
-            val targetUrl = activeStreamUrl.ifEmpty { failoverManager.currentStreamUrl ?: channel.url }
-            prepareUrl(channel, targetUrl, isRecovery = true)
-        }
-    }
-
-    private val midPlaybackStallRunnable = Runnable {
-        if (isFinishing || isDestroyed || wasPausedByLifecycle || networkWatchdog.isOffline()) return@Runnable
-        val player = exoPlayer ?: return@Runnable
-        if (!hasRenderedFrameForCurrentTune || player.playbackState != Player.STATE_BUFFERING || !player.playWhenReady) {
-            return@Runnable
-        }
-        if (!isCastMode && !isArchiveMode && !isCurrentPlaybackVod) {
-            trySilentLiveSelfHeal()
-        }
-    }
-
-    private val sustainedPlaybackResetRunnable = Runnable {
-        if (isFinishing || isDestroyed || wasPausedByLifecycle) return@Runnable
-        val player = exoPlayer ?: return@Runnable
-        if (player.isPlaying && player.playbackState == Player.STATE_READY) {
-            silentReconnectAttempts = 0
-            retryCount = 0
-            failoverManager.resetFailoverHistoryForSustainedPlayback()
-        }
-    }
-
-    private val autoQualityRecoveryRunnable = object : Runnable {
-        override fun run() {
-            if (isFinishing || isDestroyed || wasPausedByLifecycle) return
-            val player = exoPlayer ?: return
-            if (player.isPlaying && player.playbackState == Player.STATE_READY &&
-                autoQualityController.currentTier != AutoQualityController.Tier.NORMAL
-            ) {
-                if (autoQualityController.evaluateRecovery(SystemClock.elapsedRealtime())) {
-                    applyTrackParameters(clearAudioOverride = false)
-                } else {
-                    mainHandler.postDelayed(this, AUTO_QUALITY_RECOVERY_POLL_MS)
-                }
-            }
-        }
-    }
-
-    private val bandwidthListener = BandwidthMeter.EventListener { _, _, bitrateEstimate ->
-        if (isFinishing || isDestroyed || wasPausedByLifecycle || isCastMode || isArchiveMode) return@EventListener
-        if (bitrateEstimate <= 0L) return@EventListener
-        if (autoQualityController.onBandwidthEstimate(bitrateEstimate, SystemClock.elapsedRealtime())) {
-            applyTrackParameters(clearAudioOverride = false)
-            if (autoQualityController.currentTier != AutoQualityController.Tier.NORMAL) {
-                mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
-                mainHandler.postDelayed(autoQualityRecoveryRunnable, AUTO_QUALITY_RECOVERY_POLL_MS)
-            }
         }
     }
 
@@ -712,8 +569,7 @@ class MainActivity : AppCompatActivity() {
                     val isActivePlay = exoPlayer?.playWhenReady == true &&
                         !wasPausedByLifecycle &&
                         !networkWatchdog.isOffline()
-                    mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
-                    mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
+                    if (::playbackController.isInitialized) playbackController.onBufferingTimersReset()
                     if (!isCastMode && !isArchiveMode) {
                         autoStallGuard.onBufferingStarted(
                             enabled = preferencesManager.isAutoStallGuardEnabled(),
@@ -729,13 +585,12 @@ class MainActivity : AppCompatActivity() {
                         if (isActivePlay && !isUserSeeking && hasRenderedFrameForCurrentTune) {
                             if (!midPlaybackBufferingRebufferCounted) {
                                 midPlaybackBufferingRebufferCounted = true
-                                if (autoQualityController.onRebufferDetected(SystemClock.elapsedRealtime())) {
-                                    applyTrackParameters(clearAudioOverride = false)
+                                if (::playbackController.isInitialized) {
+                                    playbackController.onMidPlaybackRebufferDetected()
                                 }
                             }
-                            if (!isCurrentPlaybackVod) {
-                                mainHandler.removeCallbacks(midPlaybackStallRunnable)
-                                mainHandler.postDelayed(midPlaybackStallRunnable, MID_PLAYBACK_STALL_MS)
+                            if (!isCurrentPlaybackVod && ::playbackController.isInitialized) {
+                                playbackController.scheduleMidPlaybackStallCheck()
                             }
                         }
                     }
@@ -749,7 +604,7 @@ class MainActivity : AppCompatActivity() {
                 Player.STATE_READY -> {
                     if (::logoLoader.isInitialized) logoLoader.setVideoBuffering(false)
                     mainHandler.removeCallbacks(sustainedStallCheckRunnable)
-                    mainHandler.removeCallbacks(midPlaybackStallRunnable)
+                    if (::playbackController.isInitialized) playbackController.cancelMidPlaybackStallCheck()
                     midPlaybackBufferingRebufferCounted = false
                     if (!isCastMode && !isArchiveMode &&
                         autoStallGuard.onPlaybackReady(preferencesManager.isAutoStallGuardEnabled())
@@ -762,17 +617,8 @@ class MainActivity : AppCompatActivity() {
                     val isAudioOnlyReady = !hasSelectedVideo && currentChannel?.category == "რადიო"
                     if (hasRenderedFrameForCurrentTune || isAudioOnlyReady) {
                         failoverManager.cancelBufferingMonitor()
-                        if (!isCastMode && !isArchiveMode) {
-                            failoverManager.markActiveUrlWorking()
-                            if (autoQualityController.onPlaybackSmooth(SystemClock.elapsedRealtime())) {
-                                applyTrackParameters(clearAudioOverride = false)
-                            }
-                            mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
-                            mainHandler.postDelayed(sustainedPlaybackResetRunnable, SUSTAINED_PLAYBACK_RESET_MS)
-                            if (autoQualityController.currentTier != AutoQualityController.Tier.NORMAL) {
-                                mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
-                                mainHandler.postDelayed(autoQualityRecoveryRunnable, AUTO_QUALITY_RECOVERY_POLL_MS)
-                            }
+                        if (!isCastMode && !isArchiveMode && ::playbackController.isInitialized) {
+                            playbackController.onSmoothLivePlayback()
                         }
                         cancelStallWatchdog()
                         setTopLoaderActive(false)
@@ -847,16 +693,13 @@ class MainActivity : AppCompatActivity() {
                 Player.STATE_ENDED -> {
                     if (::logoLoader.isInitialized) logoLoader.setVideoBuffering(false)
                     mainHandler.removeCallbacks(sustainedStallCheckRunnable)
-                    mainHandler.removeCallbacks(midPlaybackStallRunnable)
-                    mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
-                    mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
+                    if (::playbackController.isInitialized) playbackController.onPlaybackEndedCleanup()
                     midPlaybackBufferingRebufferCounted = false
                     autoStallGuard.cancelActiveBuffering()
                     isPlayerPlayingSnapshot = false
                     playbackStateSnapshot = "paused"
                     watchStatsManager.onPlaybackPausedOrStopped()
                     failoverManager.cancelBufferingMonitor()
-                    cancelStallWatchdog()
                     saveActiveVodProgressIfNeeded(forceCompletedCheck = true)
                     setTopLoaderActive(false)
                     dissolveSwitchFadeVeil()
@@ -902,20 +745,11 @@ class MainActivity : AppCompatActivity() {
         override fun onRenderedFirstFrame() {
             hasRenderedFrameForCurrentTune = true
             midPlaybackBufferingRebufferCounted = false
-            mainHandler.removeCallbacks(midPlaybackStallRunnable)
+            if (::playbackController.isInitialized) playbackController.cancelMidPlaybackStallCheck()
             failoverManager.cancelBufferingMonitor()
             cancelStallWatchdog()
-            if (!isCastMode && !isArchiveMode) {
-                failoverManager.markActiveUrlWorking()
-                if (autoQualityController.onPlaybackSmooth(SystemClock.elapsedRealtime())) {
-                    applyTrackParameters(clearAudioOverride = false)
-                }
-                mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
-                mainHandler.postDelayed(sustainedPlaybackResetRunnable, SUSTAINED_PLAYBACK_RESET_MS)
-                if (autoQualityController.currentTier != AutoQualityController.Tier.NORMAL) {
-                    mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
-                    mainHandler.postDelayed(autoQualityRecoveryRunnable, AUTO_QUALITY_RECOVERY_POLL_MS)
-                }
+            if (!isCastMode && !isArchiveMode && ::playbackController.isInitialized) {
+                playbackController.onSmoothLivePlayback()
             }
             hideUnavailableOverlay(immediate = false)
             setTopLoaderActive(false)
@@ -952,8 +786,8 @@ class MainActivity : AppCompatActivity() {
                 updateDvrUi()
                 if (isPlaying) {
                     scheduleDvrAutoHide()
-                } else {
-                    mainHandler.removeCallbacks(hideDvrRunnable)
+                } else if (::overlayCoordinator.isInitialized) {
+                    overlayCoordinator.cancelQuickControlsAutoHide()
                 }
             }
             if (isTimeshiftVisible) {
@@ -1021,7 +855,8 @@ class MainActivity : AppCompatActivity() {
                 !isCastMode &&
                 !isArchiveMode &&
                 !isCurrentPlaybackVod &&
-                isRecoverableLiveError(error) &&
+                ::playbackController.isInitialized &&
+                playbackController.isRecoverableLiveError(error, hasRenderedFrameForCurrentTune) &&
                 trySilentLiveSelfHeal()
             ) {
                 return
@@ -1668,32 +1503,30 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun buildUpdateStatusJson(): JSONObject {
-            val latest = latestAvailableUpdate
-            return JSONObject()
-                .put("ok", true)
-                .put("currentVersion", BuildConfig.VERSION_NAME)
-                .put("currentVersionCode", BuildConfig.VERSION_CODE)
-                .put("updateAvailable", latest != null)
-                .put("latestVersion", latest?.versionName ?: BuildConfig.VERSION_NAME)
-                .put("latestVersionCode", latest?.versionCode ?: BuildConfig.VERSION_CODE)
-                .put("notes", latest?.notes.orEmpty())
-                .put("downloadState", updateDownloadState)
-                .put("progress", updateDownloadProgress)
+            return if (::updateFlowController.isInitialized) {
+                updateFlowController.buildUpdateStatusJson()
+            } else {
+                JSONObject()
+                    .put("ok", true)
+                    .put("currentVersion", BuildConfig.VERSION_NAME)
+                    .put("currentVersionCode", BuildConfig.VERSION_CODE)
+                    .put("updateAvailable", false)
+                    .put("latestVersion", BuildConfig.VERSION_NAME)
+                    .put("latestVersionCode", BuildConfig.VERSION_CODE)
+                    .put("notes", "")
+                    .put("downloadState", "idle")
+                    .put("progress", 0)
+            }
         }
 
         override fun onTriggerAppUpdateInstall(): JSONObject {
-            val latest = latestAvailableUpdate ?: return JSONObject()
-                .put("ok", false)
-                .put("message", getString(R.string.update_up_to_date, "v${BuildConfig.VERSION_NAME}"))
-            if (updateDownloadState == "downloading") {
-                return JSONObject()
-                    .put("ok", true)
-                    .put("message", getString(R.string.update_downloading, updateDownloadProgress))
+            return if (::updateFlowController.isInitialized) {
+                updateFlowController.onTriggerAppUpdateInstall()
+            } else {
+                JSONObject()
+                    .put("ok", false)
+                    .put("message", getString(R.string.update_up_to_date, "v${BuildConfig.VERSION_NAME}"))
             }
-            startDirectUpdateDownloadAndInstall(latest)
-            return JSONObject()
-                .put("ok", true)
-                .put("message", getString(R.string.update_downloading, 0))
         }
     }
 
@@ -1733,7 +1566,7 @@ class MainActivity : AppCompatActivity() {
             onSwitchToBackupUrl = { channel, _, url ->
                 if (!isFinishing && !isDestroyed && !wasPausedByLifecycle && currentChannel?.url == channel.url) {
                     retryCount = 0
-                    silentReconnectAttempts = 0
+                    if (::playbackController.isInitialized) playbackController.resetSilentReconnectAttempts()
                     isRetryPending = false
                     stallReconnectAttempted = false
                     updateBackupSourcePill()
@@ -1765,11 +1598,7 @@ class MainActivity : AppCompatActivity() {
             onNetworkLost = {
                 if (!isFinishing && !isDestroyed) {
                     failoverManager.cancelBufferingMonitor()
-                    cancelStallWatchdog()
-                    mainHandler.removeCallbacks(silentReconnectRunnable)
-                    mainHandler.removeCallbacks(midPlaybackStallRunnable)
-                    mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
-                    mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
+                    if (::playbackController.isInitialized) playbackController.onPauseOrOffline()
                     mainHandler.removeCallbacks(sustainedStallCheckRunnable)
                     autoStallGuard.cancelActiveBuffering()
                     mainHandler.removeCallbacks(retryPlaybackRunnable)
@@ -1792,7 +1621,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     currentChannel?.let { ch ->
                         retryCount = 0
-                        silentReconnectAttempts = 0
+                        if (::playbackController.isInitialized) playbackController.resetSilentReconnectAttempts()
                         stallReconnectAttempted = false
                         hasTerminalPlaybackError = false
                         prepareAndPlay(ch, failoverManager.streamUrlIndex, isRecovery = true)
@@ -1805,6 +1634,73 @@ class MainActivity : AppCompatActivity() {
                             notifyUser = false
                         )
                     }
+                }
+            }
+        )
+
+        playbackController = PlaybackController(
+            appContext = applicationContext,
+            mainHandler = mainHandler,
+            deviceProfile = deviceProfile,
+            preferencesManager = preferencesManager,
+            playerConfigHelper = playerConfigHelper,
+            avSyncAudioProcessor = avSyncAudioProcessor,
+            failoverManager = failoverManager,
+            host = object : PlaybackController.Host {
+                override fun isPlaybackActiveSession(): Boolean =
+                    !isFinishing && !isDestroyed && !wasPausedByLifecycle
+                override fun isNetworkOffline(): Boolean = networkWatchdog.isOffline()
+                override fun isCastMode(): Boolean = isCastMode
+                override fun isArchiveMode(): Boolean = isArchiveMode
+                override fun isCurrentPlaybackVod(): Boolean = isCurrentPlaybackVod
+                override fun hasRenderedFrameForCurrentTune(): Boolean = hasRenderedFrameForCurrentTune
+                override fun getCurrentChannel(): Channel? = currentChannel
+                override fun getActiveStreamUrl(): String = activeStreamUrl
+                override fun applyTrackParameters(clearAudioOverride: Boolean) {
+                    this@MainActivity.applyTrackParameters(clearAudioOverride)
+                }
+                override fun onPlayerInitialized(player: ExoPlayer) {
+                    val sessionId = player.audioSessionId
+                    if (sessionId != C.AUDIO_SESSION_ID_UNSET && sessionId != 0) {
+                        currentAudioSessionId = sessionId
+                    }
+                    applyChannelAudioSettings(currentChannel?.url)
+                    applyAspectRatioMode(preferencesManager.getEffectiveAspectRatioMode(currentChannel?.url))
+                    applySubtitleStyle()
+                }
+                override fun onBeforePlayerRelease() {
+                    isPlayerPlayingSnapshot = false
+                    playbackStateSnapshot = "paused"
+                    setTopLoaderActive(false)
+                    dissolveSwitchFadeVeil(immediate = true)
+                    releaseAudioBoost()
+                    nightAudioController.release()
+                }
+                override fun onSilentReconnectStarting() {
+                    isRetryPending = true
+                    playbackStateSnapshot = "buffering"
+                }
+                override fun onRetryCountersResetForSustainedPlayback() {
+                    retryCount = 0
+                }
+                override fun onPrepareFallbackUrl(channel: Channel, url: String) {
+                    prepareUrl(channel, url, isRecovery = true)
+                }
+                override fun onArchiveStallFallbackToLive(channel: Channel) {
+                    isArchiveMode = false
+                    archiveTitle = null
+                    prepareAndPlay(channel, 0)
+                }
+                override fun onTerminalStallFailure(channel: Channel) {
+                    isRetryPending = false
+                    hasTerminalPlaybackError = true
+                    playbackStateSnapshot = "paused"
+                    setTopLoaderActive(false)
+                    dissolveSwitchFadeVeil()
+                    dismissFastSplashOverlay()
+                    markIntroContentReady()
+                    updateKeepScreenOn(false)
+                    showUnavailableOverlay(channel)
                 }
             }
         )
@@ -1893,7 +1789,9 @@ class MainActivity : AppCompatActivity() {
             mainHandler.removeCallbacks(deferredStage3Runnable)
             mainHandler.postDelayed(deferredStage3Runnable, STAGE3_POST_FRAME_DELAY_MS)
         }
-        handlePendingUpdateResumeIfNeeded()
+        if (::updateFlowController.isInitialized) {
+            updateFlowController.handlePendingResumeIfNeeded()
+        }
     }
 
     override fun onPause() {
@@ -1912,11 +1810,7 @@ class MainActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(clearUserSeekingRunnable)
         isUserSeeking = false
         mainHandler.removeCallbacks(retryPlaybackRunnable)
-        mainHandler.removeCallbacks(stallWatchdogRunnable)
-        mainHandler.removeCallbacks(silentReconnectRunnable)
-        mainHandler.removeCallbacks(midPlaybackStallRunnable)
-        mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
-        mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
+        if (::playbackController.isInitialized) playbackController.onPauseOrOffline()
         mainHandler.removeCallbacks(periodicPlaylistHealthSyncRunnable)
         mainHandler.removeCallbacks(epgRetryRunnable)
         mainHandler.removeCallbacks(epgPeriodicRefreshRunnable)
@@ -1926,20 +1820,15 @@ class MainActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(sustainedStallCheckRunnable)
         mainHandler.removeCallbacks(showTopLoaderDelayedRunnable)
         mainHandler.removeCallbacks(statsTickRunnable)
-        mainHandler.removeCallbacks(dvrProgressTickRunnable)
         mainHandler.removeCallbacks(timeshiftProgressTickRunnable)
         mainHandler.removeCallbacks(ambientShiftRunnable)
         mainHandler.removeCallbacks(fastSplashDismissRunnable)
         mainHandler.removeCallbacks(hideTouchAdjustPillRunnable)
-        mainHandler.removeCallbacks(hideOfflineRecoveredRunnable)
-        mainHandler.removeCallbacks(resetOfflineSubtitleRunnable)
-        mainHandler.removeCallbacks(hideUpdateBannerRunnable)
+        if (::overlayCoordinator.isInitialized) overlayCoordinator.onPause()
+        if (::updateFlowController.isInitialized) updateFlowController.onPause()
         if (::pillTouchAdjust.isInitialized) pillTouchAdjust.visibility = View.GONE
         splashBeamAnimator?.cancel()
         splashBeamAnimator = null
-        offlineShimmerAnimator?.cancel()
-        offlineShimmerAnimator = null
-        if (::signalPulseView.isInitialized) signalPulseView.stopPulse()
         fastSplashOverlay.animate().cancel()
         fastSplashOverlay.visibility = View.GONE
         fastSplashOverlay.scaleX = 1f
@@ -1969,12 +1858,8 @@ class MainActivity : AppCompatActivity() {
         if (::uiSoundEngine.isInitialized) uiSoundEngine.release()
         splashBeamAnimator?.cancel()
         splashBeamAnimator = null
-        offlineShimmerAnimator?.cancel()
-        offlineShimmerAnimator = null
-        if (::signalPulseView.isInitialized) signalPulseView.stopPulse()
-        if (::layoutUpdateBanner.isInitialized) layoutUpdateBanner.animate().cancel()
-        if (::layoutOfflineOverlay.isInitialized) layoutOfflineOverlay.animate().cancel()
-        if (::layoutUnavailableOverlay.isInitialized) layoutUnavailableOverlay.animate().cancel()
+        if (::overlayCoordinator.isInitialized) overlayCoordinator.onDestroy()
+        if (::updateFlowController.isInitialized) updateFlowController.onDestroy()
         MenuDialogs.onDialogShortcutKey = null
         MenuDialogs.dismissAllDialogs()
         settingsHubController?.dismiss()
@@ -2353,13 +2238,19 @@ class MainActivity : AppCompatActivity() {
                 override fun scheduleTimeshiftAutoHide() = this@MainActivity.scheduleTimeshiftAutoHide()
                 override fun isSeekablePlayback(): Boolean = this@MainActivity.isSeekablePlaybackActive()
                 override fun isUpdateBannerVisible(): Boolean =
-                    ::layoutUpdateBanner.isInitialized &&
-                        layoutUpdateBanner.visibility == View.VISIBLE &&
+                    ::updateFlowController.isInitialized &&
+                        updateFlowController.isBannerViewVisible() &&
                         !isOfflineOverlayShown &&
                         !MenuDialogs.hasAnyDialogShowing()
-                override fun onUpdateBannerMoveFocus(delta: Int) = moveUpdateBannerFocus(delta)
-                override fun onUpdateBannerActivateFocused() = activateUpdateBannerFocused()
-                override fun hideUpdateBanner() = this@MainActivity.hideUpdateBanner()
+                override fun onUpdateBannerMoveFocus(delta: Int) {
+                    if (::updateFlowController.isInitialized) updateFlowController.moveBannerFocus(delta)
+                }
+                override fun onUpdateBannerActivateFocused() {
+                    if (::updateFlowController.isInitialized) updateFlowController.activateBannerFocused()
+                }
+                override fun hideUpdateBanner() {
+                    if (::updateFlowController.isInitialized) updateFlowController.hideUpdateBanner()
+                }
                 override fun onVolumeStep(delta: Int) =
                     adjustVolume(if (delta > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER)
                 override fun isDvrVisible(): Boolean = isDvrVisible
@@ -2866,68 +2757,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun initializePlayer() {
-        releasePlayer()
-
-        val adaptiveFactory = AdaptiveTrackSelection.Factory(15_000, 5_000, 15_000, 0.70f)
-        val selector = DefaultTrackSelector(this, adaptiveFactory)
-        trackSelector = selector
-        val bm = DefaultBandwidthMeter.Builder(this).build()
-        bm.addEventListener(mainHandler, bandwidthListener)
-        bandwidthMeter = bm
-        playerConfigHelper.resetChannelTrackState()
-        applyTrackParameters(clearAudioOverride = false)
-
-        val loadControl = playerConfigHelper.buildLoadControl(
-            bufferMode = preferencesManager.getBufferMode(),
-            deviceProfile = deviceProfile
-        )
-        val renderersFactory = object : DefaultRenderersFactory(this) {
-            override fun buildAudioSink(
-                context: Context,
-                enableFloatOutput: Boolean,
-                enableAudioTrackPlaybackParams: Boolean
-            ): AudioSink {
-                val allowTrackParams = enableAudioTrackPlaybackParams &&
-                    playerConfigHelper.shouldEnableAudioTrackPlaybackParams(deviceProfile, Build.VERSION.SDK_INT)
-                return DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioTrackPlaybackParams(allowTrackParams)
-                    .setAudioProcessors(arrayOf(avSyncAudioProcessor))
-                    .build()
-            }
-        }.setEnableDecoderFallback(true)
-
-        val player = ExoPlayer.Builder(this, renderersFactory)
-            .setTrackSelector(selector)
-            .setLoadControl(loadControl)
-            .setBandwidthMeter(bm)
-            .setAudioAttributes(playerConfigHelper.buildMediaAudioAttributes(), true)
-            .setHandleAudioBecomingNoisy(true)
-            .build()
-        player.setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
-
-        player.addListener(playerListener)
-        playerView.player = player
-        exoPlayer = player
-
-        val sessionId = player.audioSessionId
-        if (sessionId != C.AUDIO_SESSION_ID_UNSET && sessionId != 0) {
-            currentAudioSessionId = sessionId
+        if (::playbackController.isInitialized) {
+            playbackController.initializePlayer(playerView, playerListener)
         }
-        applyChannelAudioSettings(currentChannel?.url)
-        applyAspectRatioMode(preferencesManager.getEffectiveAspectRatioMode(currentChannel?.url))
-        applySubtitleStyle()
     }
 
     private fun scheduleStallWatchdog() {
-        mainHandler.removeCallbacks(stallWatchdogRunnable)
-        if (exoPlayer?.playWhenReady == true && !wasPausedByLifecycle && !networkWatchdog.isOffline()) {
-            mainHandler.postDelayed(stallWatchdogRunnable, STALL_WATCHDOG_MS)
-        }
+        if (::playbackController.isInitialized) playbackController.scheduleStallWatchdog()
     }
 
     private fun cancelStallWatchdog() {
-        mainHandler.removeCallbacks(stallWatchdogRunnable)
+        if (::playbackController.isInitialized) playbackController.cancelStallWatchdog()
     }
 
     private fun startFastSplashIfColdStart(savedInstanceState: Bundle?) {
@@ -3020,279 +2860,126 @@ class MainActivity : AppCompatActivity() {
                     showOfflineOverlay()
                 }
                 updateBackupSourcePill()
-                flushDeferredUpdateBannerIfReady()
+                if (::updateFlowController.isInitialized) {
+                    updateFlowController.flushDeferredUpdateBannerIfReady()
+                }
             }
             .start()
     }
 
     private fun setupOfflineAndUpdateOverlays() {
-        TvFocusAnimator.attach(btnOfflineRetry, scale = 1.0f)
-        TvFocusAnimator.attach(btnUnavailableNext, scale = 1.0f)
-        TvFocusAnimator.attach(btnUnavailableRetry, scale = 1.0f)
-        TvFocusAnimator.attach(btnUpdateBannerNow, scale = 1.0f)
-        TvFocusAnimator.attach(btnUpdateBannerLater, scale = 1.0f)
-
-        btnOfflineRetry.setOnClickListener {
-            mainHandler.removeCallbacks(resetOfflineSubtitleRunnable)
-            val recovered = networkWatchdog.checkNowAndRecoverIfOnline()
-            if (!recovered && isOfflineOverlayShown) {
-                tvOfflineSubtitle.text = getString(R.string.offline_still_offline)
-                mainHandler.postDelayed(resetOfflineSubtitleRunnable, 1_800L)
+        overlayCoordinator = OverlayCoordinator(
+            appContext = applicationContext,
+            mainHandler = mainHandler,
+            hasTouchscreen = deviceProfile.hasTouchscreen,
+            layoutOfflineOverlay = layoutOfflineOverlay,
+            signalPulseView = signalPulseView,
+            tvOfflineTitle = tvOfflineTitle,
+            tvOfflineSubtitle = tvOfflineSubtitle,
+            offlineShimmerTrack = offlineShimmerTrack,
+            vOfflineShimmerBeam = vOfflineShimmerBeam,
+            btnOfflineRetry = btnOfflineRetry,
+            layoutUnavailableOverlay = layoutUnavailableOverlay,
+            tvUnavailableTitle = tvUnavailableTitle,
+            tvUnavailableChannel = tvUnavailableChannel,
+            btnUnavailableNext = btnUnavailableNext,
+            btnUnavailableRetry = btnUnavailableRetry,
+            dvrOverlay = dvrOverlay,
+            bottomScrim = bottomScrim,
+            btnQuickTouchMenu = btnQuickTouchMenu,
+            btnQuickRecall = btnQuickRecall,
+            btnDvrPlayPause = btnDvrPlayPause,
+            host = object : OverlayCoordinator.Host {
+                override fun isActivityAlive(): Boolean = !isFinishing && !isDestroyed
+                override fun isNetworkOffline(): Boolean = networkWatchdog.isOffline()
+                override fun checkNetworkNowAndRecoverIfOnline(): Boolean = networkWatchdog.checkNowAndRecoverIfOnline()
+                override fun isAmbientMode(): Boolean = isAmbientMode
+                override fun isDrawerOpen(): Boolean = isDrawerOpen
+                override fun isRecentStripVisible(): Boolean = isRecentStripVisible
+                override fun isTimeshiftVisible(): Boolean = isTimeshiftVisible
+                override fun isAvSyncVisible(): Boolean = isAvSyncVisible
+                override fun isUpdateBannerViewVisible(): Boolean =
+                    ::updateFlowController.isInitialized && updateFlowController.isBannerViewVisible()
+                override fun isChannelBannerVisible(): Boolean = channelBanner.visibility == View.VISIBLE
+                override fun hasCurrentChannel(): Boolean = currentChannel != null
+                override fun isPlayerPlaying(): Boolean = exoPlayer?.isPlaying == true
+                override fun clearActivityFocus() {
+                    currentFocus?.clearFocus()
+                }
+                override fun closeDrawer() = this@MainActivity.closeDrawer()
+                override fun hideRecentStrip() = this@MainActivity.hideRecentStrip()
+                override fun hideTimeshiftOverlay() = this@MainActivity.hideTimeshiftOverlay()
+                override fun hideAvSyncOverlay() = this@MainActivity.hideAvSyncOverlay()
+                override fun hideBannerImmediate() = this@MainActivity.hideBannerImmediate()
+                override fun updateDvrUi() = this@MainActivity.updateDvrUi()
+                override fun updateQuickChipsUi() = this@MainActivity.updateQuickChipsUi()
+                override fun onUnavailableNextClicked() = switchChannel(delta = 1, immediate = true)
+                override fun onUnavailableRetryClicked() {
+                    val ch = currentChannel ?: return
+                    playChannel(ch, recordPrevious = false, showBanner = true)
+                }
             }
-        }
+        )
+        overlayCoordinator.bindOverlayButtons()
 
-        btnUnavailableNext.setOnClickListener {
-            hideUnavailableOverlay(immediate = true)
-            switchChannel(delta = 1, immediate = true)
-        }
-
-        btnUnavailableRetry.setOnClickListener {
-            hideUnavailableOverlay(immediate = true)
-            val ch = currentChannel ?: return@setOnClickListener
-            playChannel(ch, recordPrevious = false, showBanner = true)
-        }
-
-        btnUpdateBannerNow.setOnClickListener {
-            val info = latestAvailableUpdate ?: return@setOnClickListener
-            hideUpdateBanner()
-            openUpdateDialogFor(info, autoStartDownload = true)
-        }
-
-        btnUpdateBannerLater.setOnClickListener {
-            latestAvailableUpdate?.let { info ->
-                preferencesManager.setDismissedUpdateVersionCode(info.versionCode)
+        updateFlowController = UpdateFlowController(
+            appContext = applicationContext,
+            mainHandler = mainHandler,
+            backgroundExecutor = backgroundExecutor,
+            updateManager = updateManager,
+            preferencesManager = preferencesManager,
+            layoutUpdateBanner = layoutUpdateBanner,
+            tvUpdateBannerText = tvUpdateBannerText,
+            btnUpdateBannerNow = btnUpdateBannerNow,
+            btnUpdateBannerLater = btnUpdateBannerLater,
+            host = object : UpdateFlowController.Host {
+                override fun isActivityAlive(): Boolean = !isFinishing && !isDestroyed
+                override fun getActivity(): Activity = this@MainActivity
+                override fun getCurrentAccentColor(): Int = currentAccentColor
+                override fun getCurrentFocusView(): View? = currentFocus
+                override fun isSplashOrIntroVisible(): Boolean = isIntroVisible || isFastSplashVisible
+                override fun isAmbientMode(): Boolean = isAmbientMode
+                override fun canFocusUpdateBanner(): Boolean =
+                    !isDrawerOpen && !MenuDialogs.hasAnyDialogShowing() &&
+                        !isDvrVisible && !isRecentStripVisible && !isTimeshiftVisible &&
+                        !isAvSyncVisible && !isOfflineOverlayShown
+                override fun isBlockedFromDeferredBanner(): Boolean =
+                    isDrawerOpen || MenuDialogs.hasAnyDialogShowing() || isOfflineOverlayShown
+                override fun getBannerAutoHideMs(): Long = bannerAutoHideMs()
+                override fun showBannerMessage(message: String, isError: Boolean, autoHideMs: Long?) {
+                    this@MainActivity.showBannerMessage(message, isError, autoHideMs)
+                }
+                override fun refreshSettingsHubIfOpen() {
+                    if (settingsHubController?.isShowing() == true) {
+                        settingsHubController?.refreshLive(restoreOptionFocus = false)
+                    }
+                }
+                override fun requestStoragePermissionAndRun(action: () -> Unit) {
+                    this@MainActivity.requestStoragePermissionAndRun(action)
+                }
             }
-            hideUpdateBanner()
-        }
+        )
+        updateFlowController.bindBannerViews()
     }
 
     private fun showOfflineOverlay() {
-        if (isFinishing || isDestroyed) return
-        hideUnavailableOverlay(immediate = true)
-        mainHandler.removeCallbacks(hideOfflineRecoveredRunnable)
-        mainHandler.removeCallbacks(resetOfflineSubtitleRunnable)
-        isOfflineOverlayShown = true
-        tvOfflineTitle.text = getString(R.string.offline_title)
-        tvOfflineTitle.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
-        tvOfflineSubtitle.text = getString(R.string.offline_subtitle_reconnecting)
-        tvOfflineSubtitle.visibility = View.VISIBLE
-        offlineShimmerTrack.visibility = View.VISIBLE
-        btnOfflineRetry.visibility = View.VISIBLE
-        signalPulseView.startOfflinePulse()
-
-        val density = resources.displayMetrics.density
-        offlineShimmerAnimator?.cancel()
-        val beamW = 52f * density
-        val trackW = 168f * density
-        vOfflineShimmerBeam.translationX = -beamW
-        offlineShimmerAnimator = ObjectAnimator.ofFloat(vOfflineShimmerBeam, View.TRANSLATION_X, -beamW, trackW).apply {
-            duration = 1_300L
-            interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
-            repeatCount = ValueAnimator.INFINITE
-            repeatMode = ValueAnimator.RESTART
-            start()
-        }
-
-        layoutOfflineOverlay.animate().cancel()
-        if (layoutOfflineOverlay.visibility != View.VISIBLE) {
-            layoutOfflineOverlay.alpha = 0f
-            layoutOfflineOverlay.translationY = 18f * density
-            layoutOfflineOverlay.visibility = View.VISIBLE
-            layoutOfflineOverlay.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setDuration(240L)
-                .setInterpolator(PathInterpolator(0.22f, 1f, 0.36f, 1f))
-                .setListener(null)
-                .start()
-        } else {
-            layoutOfflineOverlay.alpha = 1f
-            layoutOfflineOverlay.translationY = 0f
-        }
-        if (!isDrawerOpen && !MenuDialogs.hasOpenSurface(MenuDialogs.ActiveToggleSurface.SETTINGS_HUB)) {
-            btnOfflineRetry.post {
-                if (layoutOfflineOverlay.visibility == View.VISIBLE) {
-                    btnOfflineRetry.requestFocus()
-                }
-            }
-        }
+        if (::overlayCoordinator.isInitialized) overlayCoordinator.showOfflineOverlay()
     }
 
     private fun showOfflineRecoveredAndHide() {
-        if (isFinishing || isDestroyed) return
-        mainHandler.removeCallbacks(hideOfflineRecoveredRunnable)
-        mainHandler.removeCallbacks(resetOfflineSubtitleRunnable)
-        offlineShimmerAnimator?.cancel()
-        offlineShimmerAnimator = null
-        offlineShimmerTrack.visibility = View.GONE
-        btnOfflineRetry.visibility = View.GONE
-        tvOfflineTitle.text = getString(R.string.offline_reconnected)
-        tvOfflineTitle.setTextColor(0xFF34D399.toInt())
-        tvOfflineSubtitle.visibility = View.GONE
-        signalPulseView.showReconnected()
-        mainHandler.postDelayed(hideOfflineRecoveredRunnable, 1_200L)
+        if (::overlayCoordinator.isInitialized) overlayCoordinator.showOfflineRecoveredAndHide()
     }
 
     private fun hideOfflineOverlay(immediate: Boolean) {
-        mainHandler.removeCallbacks(hideOfflineRecoveredRunnable)
-        mainHandler.removeCallbacks(resetOfflineSubtitleRunnable)
-        isOfflineOverlayShown = false
-        offlineShimmerAnimator?.cancel()
-        offlineShimmerAnimator = null
-        signalPulseView.stopPulse()
-        layoutOfflineOverlay.animate().cancel()
-        if (immediate || layoutOfflineOverlay.visibility != View.VISIBLE) {
-            layoutOfflineOverlay.visibility = View.GONE
-            layoutOfflineOverlay.alpha = 1f
-            layoutOfflineOverlay.translationY = 0f
-            return
-        }
-        val density = resources.displayMetrics.density
-        layoutOfflineOverlay.animate()
-            .alpha(0f)
-            .translationY(14f * density)
-            .setDuration(220L)
-            .setListener(null)
-            .withEndAction {
-                layoutOfflineOverlay.visibility = View.GONE
-                layoutOfflineOverlay.alpha = 1f
-                layoutOfflineOverlay.translationY = 0f
-            }
-            .start()
+        if (::overlayCoordinator.isInitialized) overlayCoordinator.hideOfflineOverlay(immediate)
     }
 
     private fun showUnavailableOverlay(channel: Channel) {
-        if (isFinishing || isDestroyed || isOfflineOverlayShown || isAmbientMode) return
-        tvUnavailableTitle.text = getString(R.string.channel_unavailable_title)
-        tvUnavailableChannel.text = if (channel.number > 0) {
-            "#${channel.number}  ${channel.name}"
-        } else {
-            channel.name
-        }
-        val density = resources.displayMetrics.density
-        layoutUnavailableOverlay.animate().cancel()
-        if (layoutUnavailableOverlay.visibility != View.VISIBLE) {
-            layoutUnavailableOverlay.alpha = 0f
-            layoutUnavailableOverlay.translationY = 14f * density
-            layoutUnavailableOverlay.visibility = View.VISIBLE
-            layoutUnavailableOverlay.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setDuration(220L)
-                .setInterpolator(PathInterpolator(0.22f, 1f, 0.36f, 1f))
-                .setListener(null)
-                .start()
-        } else {
-            layoutUnavailableOverlay.alpha = 1f
-            layoutUnavailableOverlay.translationY = 0f
-        }
-        // Never steal remote focus so CH+/CH-, DPAD_UP/DOWN, OK (Drawer), and 0-9 stay 100% instant
+        if (::overlayCoordinator.isInitialized) overlayCoordinator.showUnavailableOverlay(channel)
     }
 
     private fun hideUnavailableOverlay(immediate: Boolean) {
-        if (!::layoutUnavailableOverlay.isInitialized) return
-        layoutUnavailableOverlay.animate().cancel()
-        if (immediate || layoutUnavailableOverlay.visibility != View.VISIBLE) {
-            layoutUnavailableOverlay.visibility = View.GONE
-            layoutUnavailableOverlay.alpha = 1f
-            layoutUnavailableOverlay.translationY = 0f
-            return
-        }
-        layoutUnavailableOverlay.animate()
-            .alpha(0f)
-            .setDuration(180L)
-            .setListener(null)
-            .withEndAction {
-                layoutUnavailableOverlay.visibility = View.GONE
-                layoutUnavailableOverlay.alpha = 1f
-                layoutUnavailableOverlay.translationY = 0f
-            }
-            .start()
-    }
-
-    private fun showUpdateBanner(updateInfo: AppUpdateInfo) {
-        if (isFinishing || isDestroyed || isAmbientMode) return
-        if (isIntroVisible || isFastSplashVisible) {
-            pendingDeferredUpdateBanner = updateInfo
-            return
-        }
-        pendingDeferredUpdateBanner = null
-        mainHandler.removeCallbacks(hideUpdateBannerRunnable)
-        tvUpdateBannerText.text = getString(R.string.update_banner_text, updateInfo.versionName)
-        layoutUpdateBanner.animate().cancel()
-        val density = resources.displayMetrics.density
-        layoutUpdateBanner.alpha = 0f
-        layoutUpdateBanner.translationY = -14f * density
-        layoutUpdateBanner.visibility = View.VISIBLE
-        layoutUpdateBanner.bringToFront()
-        layoutUpdateBanner.animate()
-            .alpha(1f)
-            .translationY(0f)
-            .setDuration(240L)
-            .setInterpolator(PathInterpolator(0.22f, 1f, 0.36f, 1f))
-            .setListener(null)
-            .start()
-        btnUpdateBannerNow.post {
-            if (!isFinishing && !isDestroyed &&
-                layoutUpdateBanner.visibility == View.VISIBLE &&
-                !isDrawerOpen && !MenuDialogs.hasAnyDialogShowing() &&
-                !isDvrVisible && !isRecentStripVisible && !isTimeshiftVisible &&
-                !isAvSyncVisible && !isOfflineOverlayShown
-            ) {
-                btnUpdateBannerNow.requestFocus()
-            }
-        }
-        mainHandler.postDelayed(hideUpdateBannerRunnable, 14_000L)
-    }
-
-    private fun flushDeferredUpdateBannerIfReady() {
-        val deferred = pendingDeferredUpdateBanner ?: return
-        if (isFinishing || isDestroyed || isFastSplashVisible || isIntroVisible) return
-        pendingDeferredUpdateBanner = null
-        mainHandler.postDelayed({
-            if (!isFinishing && !isDestroyed &&
-                !isDrawerOpen && !MenuDialogs.hasAnyDialogShowing() &&
-                !isOfflineOverlayShown &&
-                preferencesManager.getDismissedUpdateVersionCode() != deferred.versionCode
-            ) {
-                showUpdateBanner(deferred)
-            }
-        }, 350L)
-    }
-
-    private fun moveUpdateBannerFocus(delta: Int) {
-        if (!::layoutUpdateBanner.isInitialized || layoutUpdateBanner.visibility != View.VISIBLE) return
-        mainHandler.removeCallbacks(hideUpdateBannerRunnable)
-        mainHandler.postDelayed(hideUpdateBannerRunnable, 14_000L)
-        val focused = currentFocus
-        val target = when {
-            focused === btnUpdateBannerNow -> if (delta > 0) btnUpdateBannerLater else btnUpdateBannerNow
-            focused === btnUpdateBannerLater -> if (delta < 0) btnUpdateBannerNow else btnUpdateBannerLater
-            else -> btnUpdateBannerNow
-        }
-        target.requestFocus()
-    }
-
-    private fun activateUpdateBannerFocused() {
-        if (!::layoutUpdateBanner.isInitialized || layoutUpdateBanner.visibility != View.VISIBLE) return
-        val target = if (currentFocus === btnUpdateBannerLater) btnUpdateBannerLater else btnUpdateBannerNow
-        target.performClick()
-    }
-
-    private fun hideUpdateBanner() {
-        mainHandler.removeCallbacks(hideUpdateBannerRunnable)
-        layoutUpdateBanner.animate().cancel()
-        if (layoutUpdateBanner.visibility != View.VISIBLE) return
-        layoutUpdateBanner.animate()
-            .alpha(0f)
-            .setDuration(180L)
-            .setListener(null)
-            .withEndAction {
-                layoutUpdateBanner.visibility = View.GONE
-                layoutUpdateBanner.alpha = 1f
-                layoutUpdateBanner.translationY = 0f
-            }
-            .start()
+        if (::overlayCoordinator.isInitialized) overlayCoordinator.hideUnavailableOverlay(immediate)
     }
 
     private fun scheduleDeferredStage3PostFrame() {
@@ -3317,7 +3004,9 @@ class MainActivity : AppCompatActivity() {
             updateManager.cleanupStaleApks()
             logoLoader.trimDiskCacheIfNeeded()
         }
-        checkAppUpdate(manual = false)
+        if (::updateFlowController.isInitialized) {
+            updateFlowController.checkAppUpdate(manual = false)
+        }
     }
 
     private fun scheduleIdleScreensaverIfPaused() {
@@ -3426,7 +3115,9 @@ class MainActivity : AppCompatActivity() {
                     if (currentChannel != null && !isDrawerOpen && !isAmbientMode) {
                         showChannelInfoBanner(errorMessage = null, autoHideMs = bannerAutoHideMs())
                     }
-                    flushDeferredUpdateBannerIfReady()
+                    if (::updateFlowController.isInitialized) {
+                        updateFlowController.flushDeferredUpdateBannerIfReady()
+                    }
                 }
             })
             .start()
@@ -3523,19 +3214,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun releasePlayer() {
-        isPlayerPlayingSnapshot = false
-        playbackStateSnapshot = "paused"
-        setTopLoaderActive(false)
-        dissolveSwitchFadeVeil(immediate = true)
-        releaseAudioBoost()
-        nightAudioController.release()
-        exoPlayer?.removeListener(playerListener)
-        playerView.player = null
-        exoPlayer?.release()
-        exoPlayer = null
-        bandwidthMeter?.removeEventListener(bandwidthListener)
-        bandwidthMeter = null
-        trackSelector = null
+        if (::playbackController.isInitialized) {
+            playbackController.releasePlayer(playerView, playerListener)
+        }
     }
 
     private fun applyChannelAudioSettings(channelUrl: String?) {
@@ -4248,57 +3929,17 @@ class MainActivity : AppCompatActivity() {
         focusQuickChips: Boolean = false,
         fromTouch: Boolean = false
     ) {
-        if (currentChannel == null) return
-        closeDrawer()
-        hideRecentStrip()
-        hideTimeshiftOverlay()
-        hideAvSyncOverlay()
-        hideBannerImmediate()
-        isDvrVisible = true
-        isDvrOpenedByTouch = fromTouch && deviceProfile.hasTouchscreen
-        btnQuickTouchMenu.visibility = if (isDvrOpenedByTouch) View.VISIBLE else View.GONE
-        btnQuickRecall.nextFocusLeftId = if (isDvrOpenedByTouch) R.id.btnQuickTouchMenu else R.id.btnQuickRecall
-        TvFocusAnimator.animateGlideUpIn(dvrOverlay, bottomScrim)
-        updateDvrUi()
-        updateQuickChipsUi()
-
-        mainHandler.removeCallbacks(dvrProgressTickRunnable)
-        mainHandler.postDelayed(dvrProgressTickRunnable, 500L)
-
-        if (exoPlayer?.isPlaying == true) {
-            scheduleDvrAutoHide()
-        } else {
-            mainHandler.removeCallbacks(hideDvrRunnable)
-        }
-
-        if (focusQuickChips) {
-            btnQuickRecall.post { btnQuickRecall.requestFocus() }
-        } else if (focusPlayPause) {
-            btnDvrPlayPause.post { btnDvrPlayPause.requestFocus() }
+        if (::overlayCoordinator.isInitialized) {
+            overlayCoordinator.showQuickControlsBar(focusPlayPause, focusQuickChips, fromTouch)
         }
     }
 
     private fun hideDvrOverlay() {
-        if (!isDvrVisible) return
-        isDvrVisible = false
-        isDvrOpenedByTouch = false
-        btnQuickTouchMenu.visibility = View.GONE
-        btnQuickRecall.nextFocusLeftId = R.id.btnQuickRecall
-        mainHandler.removeCallbacks(hideDvrRunnable)
-        mainHandler.removeCallbacks(dvrProgressTickRunnable)
-        currentFocus?.clearFocus()
-        TvFocusAnimator.animateGlideDownOut(
-            view = dvrOverlay,
-            scrim = bottomScrim,
-            keepScrimVisible = isAvSyncVisible || isRecentStripVisible || isTimeshiftVisible || channelBanner.visibility == View.VISIBLE
-        )
+        if (::overlayCoordinator.isInitialized) overlayCoordinator.hideQuickControlsBar()
     }
 
     private fun scheduleDvrAutoHide() {
-        mainHandler.removeCallbacks(hideDvrRunnable)
-        if (exoPlayer?.isPlaying == true) {
-            mainHandler.postDelayed(hideDvrRunnable, DVR_HIDE_DELAY_MS)
-        }
+        if (::overlayCoordinator.isInitialized) overlayCoordinator.scheduleQuickControlsAutoHide()
     }
 
     private fun updateDvrUi() {
@@ -4704,6 +4345,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyTrackParameters(clearAudioOverride: Boolean = false) {
+        val qualityTier = if (::playbackController.isInitialized) {
+            playbackController.autoQualityController.currentTier
+        } else {
+            AutoQualityController.Tier.NORMAL
+        }
         playerConfigHelper.applyTrackSelectionParameters(
             selector = trackSelector,
             maxHeight = preferencesManager.getMaxVideoHeight(),
@@ -4712,7 +4358,7 @@ class MainActivity : AppCompatActivity() {
             clearAudioOverride = clearAudioOverride,
             sessionStallCap720p = autoStallGuard.isSessionCapped,
             isLowRamDevice = deviceProfile.isLowRamTier,
-            autoQualityTier = autoQualityController.currentTier
+            autoQualityTier = qualityTier
         )
     }
 
@@ -5047,16 +4693,11 @@ class MainActivity : AppCompatActivity() {
         recallManager.onChannelCommitted(resolvedChannel, recordPrevious, wasCast)
 
         currentChannel = resolvedChannel
-        autoQualityController.resetForChannel(resolvedChannel.url, SystemClock.elapsedRealtime())
+        if (::playbackController.isInitialized) playbackController.resetForNewChannel(resolvedChannel.url)
         autoStallGuard.resetForChannel(resolvedChannel.url)
         if (::freezeWatchdog.isInitialized) freezeWatchdog.resetForChannel()
         hasRenderedFrameForCurrentTune = false
-        silentReconnectAttempts = 0
         midPlaybackBufferingRebufferCounted = false
-        mainHandler.removeCallbacks(silentReconnectRunnable)
-        mainHandler.removeCallbacks(midPlaybackStallRunnable)
-        mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
-        mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
         watchStatsManager.onPlaybackPausedOrStopped()
         val initialStreamUrl = failoverManager.resetForChannel(resolvedChannel)
         stallReconnectAttempted = false
@@ -5138,16 +4779,11 @@ class MainActivity : AppCompatActivity() {
         pendingSubtitleResumePosMs = 0L
 
         currentChannel = tempChannel
-        autoQualityController.resetForChannel(null, SystemClock.elapsedRealtime())
+        if (::playbackController.isInitialized) playbackController.resetForNewChannel(null)
         autoStallGuard.resetForChannel(null)
         if (::freezeWatchdog.isInitialized) freezeWatchdog.resetForChannel()
         hasRenderedFrameForCurrentTune = false
-        silentReconnectAttempts = 0
         midPlaybackBufferingRebufferCounted = false
-        mainHandler.removeCallbacks(silentReconnectRunnable)
-        mainHandler.removeCallbacks(midPlaybackStallRunnable)
-        mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
-        mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
         watchStatsManager.onPlaybackPausedOrStopped()
         failoverManager.clear()
         stallReconnectAttempted = false
@@ -5228,16 +4864,11 @@ class MainActivity : AppCompatActivity() {
         saveActiveVodProgressIfNeeded()
         cancelPendingZap()
         currentChannel = channel
-        autoQualityController.resetForChannel(null, SystemClock.elapsedRealtime())
+        if (::playbackController.isInitialized) playbackController.resetForNewChannel(null)
         autoStallGuard.resetForChannel(null)
         if (::freezeWatchdog.isInitialized) freezeWatchdog.resetForChannel()
         hasRenderedFrameForCurrentTune = false
-        silentReconnectAttempts = 0
         midPlaybackBufferingRebufferCounted = false
-        mainHandler.removeCallbacks(silentReconnectRunnable)
-        mainHandler.removeCallbacks(midPlaybackStallRunnable)
-        mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
-        mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
         watchStatsManager.onPlaybackPausedOrStopped()
         failoverManager.clear()
         isArchiveMode = true
@@ -5279,7 +4910,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun prepareUrl(channel: Channel, streamUrl: String, isRecovery: Boolean = false) {
-        val player = exoPlayer ?: return
+        if (exoPlayer == null) return
         activeStreamUrl = streamUrl
         hideUnavailableOverlay(immediate = true)
         mainHandler.removeCallbacks(hideVodResumePillRunnable)
@@ -5294,10 +4925,7 @@ class MainActivity : AppCompatActivity() {
             pendingVodResumePositionMs = 0L
             vodResumeAppliedForUrl = null
         }
-        cancelStallWatchdog()
-        mainHandler.removeCallbacks(silentReconnectRunnable)
-        mainHandler.removeCallbacks(midPlaybackStallRunnable)
-        mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
+        if (::playbackController.isInitialized) playbackController.cancelTimersForPrepare()
         mainHandler.removeCallbacks(sustainedStallCheckRunnable)
         autoStallGuard.cancelActiveBuffering()
         if (::freezeWatchdog.isInitialized) freezeWatchdog.resetCounterOnly()
@@ -5308,116 +4936,23 @@ class MainActivity : AppCompatActivity() {
         updateKeepScreenOn(true)
 
         try {
-            val ua = channel.userAgent?.takeIf { it.isNotBlank() } ?: PlayerConfigHelper.IPTV_USER_AGENT
-            val httpDataSourceFactory = playerConfigHelper.buildHttpDataSourceFactory(ua, channel.referer)
-            val loadErrorPolicy = playerConfigHelper.buildLoadErrorHandlingPolicy()
-
-            val uri = Uri.parse(streamUrl)
-            val explicitMime = PlayerConfigHelper.resolveExplicitMimeType(streamUrl)
-            val isHls = explicitMime == MimeTypes.APPLICATION_M3U8
-
-            val mediaItemBuilder = MediaItem.Builder().setUri(uri)
-            if (explicitMime != null) {
-                mediaItemBuilder.setMimeType(explicitMime)
-            }
-            if (!isArchiveMode && !isCastMode && !isCurrentPlaybackVod) {
-                mediaItemBuilder.setLiveConfiguration(
-                    playerConfigHelper.buildLiveConfiguration(preferencesManager.getBufferMode())
-                )
-            }
-            val customSubFile = activeCustomSubtitleFile?.takeIf { it.exists() && it.isFile }
-            if (customSubFile != null) {
-                val subConfig = MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(customSubFile))
-                    .setMimeType(MimeTypes.APPLICATION_SUBRIP)
-                    .setLanguage("ka")
-                    .setLabel(activeCustomSubtitleLabel ?: customSubFile.name)
-                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                    .build()
-                mediaItemBuilder.setSubtitleConfigurations(listOf(subConfig))
-            }
-            val mediaItem = mediaItemBuilder.build()
-
-            val mediaSource = if (customSubFile != null) {
-                val mixedDataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
-                DefaultMediaSourceFactory(mixedDataSourceFactory, playerConfigHelper.buildExtractorsFactory())
-                    .setLoadErrorHandlingPolicy(loadErrorPolicy)
-                    .createMediaSource(mediaItem)
-            } else if (isHls) {
-                HlsMediaSource.Factory(httpDataSourceFactory)
-                    .setExtractorFactory(playerConfigHelper.buildHlsExtractorFactory())
-                    .setAllowChunklessPreparation(false)
-                    .setLoadErrorHandlingPolicy(loadErrorPolicy)
-                    .createMediaSource(mediaItem)
-            } else {
-                DefaultMediaSourceFactory(httpDataSourceFactory, playerConfigHelper.buildExtractorsFactory())
-                    .setLoadErrorHandlingPolicy(loadErrorPolicy)
-                    .createMediaSource(mediaItem)
-            }
-
-            player.stop()
-            player.setMediaSource(mediaSource)
-            player.prepare()
-            player.playWhenReady = true
-            scheduleStallWatchdog()
+            val mediaSource = playbackController.buildMediaSource(
+                streamUrl = streamUrl,
+                userAgent = channel.userAgent,
+                referer = channel.referer,
+                isLiveTv = !isArchiveMode && !isCastMode && !isCurrentPlaybackVod,
+                bufferMode = preferencesManager.getBufferMode(),
+                customSubFile = activeCustomSubtitleFile,
+                customSubLabel = activeCustomSubtitleLabel
+            )
+            playbackController.startMediaSource(mediaSource)
         } catch (_: Exception) {
             handlePlaybackFailure()
         }
     }
 
-    private fun isRecoverableLiveError(error: PlaybackException): Boolean {
-        when (error.errorCode) {
-            PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW,
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
-            PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
-            PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
-            PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
-            PlaybackException.ERROR_CODE_IO_UNSPECIFIED -> return true
-            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> {
-                // Recover from transient 5xx or expired live-window 404 after playback had started
-                return hasRenderedFrameForCurrentTune
-            }
-        }
-        var cause: Throwable? = error.cause
-        var depth = 0
-        while (cause != null && depth < 5) {
-            val clsName = cause.javaClass.simpleName
-            if (clsName.contains("BehindLiveWindow", ignoreCase = true)) return true
-            cause = cause.cause
-            depth++
-        }
-        return false
-    }
-
-    /**
-     * Silently recovers live TV streams from BehindLiveWindow, transient TCP/IO drops,
-     * unexpected STATE_ENDED, or >= 6s mid-playback stalls without showing any error popup
-     * or black fade veil. Performs up to 2 silent in-place reconnects (600ms backoff), then
-     * silently rolls over to the next backupUrl in FailoverManager.
-     */
-    private fun trySilentLiveSelfHeal(): Boolean {
-        if (isFinishing || isDestroyed || wasPausedByLifecycle || networkWatchdog.isOffline()) return false
-        if (isCastMode || isArchiveMode || isCurrentPlaybackVod) return false
-        if (currentChannel == null || exoPlayer == null) return false
-
-        mainHandler.removeCallbacks(midPlaybackStallRunnable)
-        mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
-
-        if (silentReconnectAttempts < MAX_SILENT_RECONNECTS) {
-            silentReconnectAttempts++
-            isRetryPending = true
-            playbackStateSnapshot = "buffering"
-            mainHandler.removeCallbacks(silentReconnectRunnable)
-            mainHandler.postDelayed(silentReconnectRunnable, SILENT_RECONNECT_BACKOFF_MS)
-            return true
-        }
-
-        if (failoverManager.tryImmediateFailover()) {
-            silentReconnectAttempts = 0
-            return true
-        }
-        return false
-    }
+    private fun trySilentLiveSelfHeal(): Boolean =
+        ::playbackController.isInitialized && playbackController.trySilentLiveSelfHeal()
 
     private fun handlePlaybackFailure() {
         if (isFinishing || isDestroyed || wasPausedByLifecycle) return
@@ -6211,7 +5746,11 @@ class MainActivity : AppCompatActivity() {
                 )
             }
             SettingsHubController.CAT_REMOTE_UPDATE -> {
-                val pendingUpdate = latestAvailableUpdate
+                val pendingUpdate = if (::updateFlowController.isInitialized) {
+                    updateFlowController.latestAvailableUpdate
+                } else {
+                    null
+                }
                 val updateBadge = if (pendingUpdate != null) {
                     getString(R.string.settings_update_available_badge, pendingUpdate.versionName)
                 } else {
@@ -6235,12 +5774,14 @@ class MainActivity : AppCompatActivity() {
                         highlightValue = pendingUpdate != null,
                         dismissHubOnClick = true,
                         onClick = {
-                            val latest = latestAvailableUpdate
-                            if (latest != null) {
-                                hideUpdateBanner()
-                                openUpdateDialogFor(latest, autoStartDownload = false)
-                            } else {
-                                checkAppUpdate(manual = true)
+                            if (::updateFlowController.isInitialized) {
+                                val latest = updateFlowController.latestAvailableUpdate
+                                if (latest != null) {
+                                    updateFlowController.hideUpdateBanner()
+                                    updateFlowController.openUpdateDialogFor(latest, autoStartDownload = false)
+                                } else {
+                                    updateFlowController.checkAppUpdate(manual = true)
+                                }
                             }
                         }
                     ),
@@ -8206,221 +7747,6 @@ class MainActivity : AppCompatActivity() {
         settingsHubController?.refreshLive()
     }
 
-    private fun exportVerifiedApkAndNotify(
-        cachedApk: File,
-        onResult: ((String, Boolean) -> Unit)? = null
-    ) {
-        requestStoragePermissionAndRun {
-            backgroundExecutor.execute {
-                val exported = updateManager.exportVerifiedApkToDownloads(
-                    this@MainActivity,
-                    cachedApk
-                )
-                mainHandler.post {
-                    if (isFinishing || isDestroyed) return@post
-                    val msg = if (exported != null) {
-                        getString(R.string.update_saved_to_downloads)
-                    } else {
-                        getString(R.string.update_save_failed)
-                    }
-                    val isErr = exported == null
-                    if (onResult != null) {
-                        onResult(msg, isErr)
-                    } else {
-                        showBannerMessage(msg, isErr, bannerAutoHideMs())
-                    }
-                    if (exported != null) {
-                        updateManager.openDownloadsViewer(this@MainActivity)
-                    }
-                }
-            }
-        }
-    }
-
-    private fun handlePendingUpdateResumeIfNeeded() {
-        val pendingApk = pendingUpdateApkFile ?: return
-        if (!pendingApk.exists()) {
-            pendingUpdateApkFile = null
-            pendingInstallLaunchedAtMs = 0L
-            awaitingInstallPermissionReturn = false
-            return
-        }
-        if (awaitingInstallPermissionReturn) {
-            awaitingInstallPermissionReturn = false
-            if (updateManager.canRequestPackageInstallsSafe()) {
-                pendingUpdateApkFile = null
-                pendingInstallLaunchedAtMs = 0L
-                updateManager.installApk(this, pendingApk)
-            } else {
-                pendingUpdateApkFile = null
-                pendingInstallLaunchedAtMs = 0L
-            }
-            return
-        }
-        if (pendingInstallLaunchedAtMs > 0L) {
-            val elapsed = SystemClock.elapsedRealtime() - pendingInstallLaunchedAtMs
-            pendingInstallLaunchedAtMs = 0L
-            if (elapsed in 100L..6_000L &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                !updateManager.canRequestPackageInstallsSafe()
-            ) {
-                MenuDialogs.showInstallPermissionHelperDialog(
-                    activity = this,
-                    accentColor = currentAccentColor,
-                    onOpenSettings = {
-                        awaitingInstallPermissionReturn = true
-                        val opened = updateManager.openHiddenInstallSettings(this)
-                        if (!opened) {
-                            awaitingInstallPermissionReturn = false
-                            showBannerMessage(
-                                message = getString(R.string.update_settings_unavailable),
-                                isError = true,
-                                autoHideMs = bannerAutoHideMs()
-                            )
-                        }
-                    },
-                    onSaveToDownloads = if (pendingApk.exists()) {
-                        { exportVerifiedApkAndNotify(pendingApk) }
-                    } else {
-                        null
-                    }
-                )
-            } else if (elapsed > 6_000L) {
-                pendingUpdateApkFile = null
-            }
-        }
-    }
-
-    private fun onApkInstallAttempted(apkFile: File, launched: Boolean) {
-        pendingUpdateApkFile = apkFile
-        if (launched) {
-            pendingInstallLaunchedAtMs = SystemClock.elapsedRealtime()
-            awaitingInstallPermissionReturn = false
-            updateDownloadState = "launched"
-            updateDownloadProgress = 100
-        } else {
-            pendingInstallLaunchedAtMs = 0L
-            updateDownloadState = "error"
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !updateManager.canRequestPackageInstallsSafe()) {
-                MenuDialogs.showInstallPermissionHelperDialog(
-                    activity = this,
-                    accentColor = currentAccentColor,
-                    onOpenSettings = {
-                        awaitingInstallPermissionReturn = true
-                        val opened = updateManager.openHiddenInstallSettings(this)
-                        if (!opened) {
-                            awaitingInstallPermissionReturn = false
-                            showBannerMessage(
-                                message = getString(R.string.update_settings_unavailable),
-                                isError = true,
-                                autoHideMs = bannerAutoHideMs()
-                            )
-                        }
-                    },
-                    onSaveToDownloads = if (apkFile.exists()) {
-                        { exportVerifiedApkAndNotify(apkFile) }
-                    } else {
-                        null
-                    }
-                )
-            }
-        }
-    }
-
-    private fun startDirectUpdateDownloadAndInstall(updateInfo: AppUpdateInfo) {
-        updateDownloadState = "downloading"
-        updateDownloadProgress = 0
-        backgroundExecutor.execute {
-            val result = updateManager.downloadApk(updateInfo.apkUrl, updateInfo.sha256) { pct ->
-                updateDownloadProgress = pct
-            }
-            mainHandler.post {
-                if (isFinishing || isDestroyed) return@post
-                if (result.status == UpdateManager.DownloadStatus.SUCCESS && result.file != null) {
-                    val launched = updateManager.installApk(this, result.file) == UpdateManager.InstallResult.LAUNCHED
-                    onApkInstallAttempted(result.file, launched)
-                    showBannerMessage(
-                        message = getString(
-                            if (launched) R.string.update_installer_launched else R.string.update_install_blocked
-                        ),
-                        isError = !launched,
-                        autoHideMs = bannerAutoHideMs()
-                    )
-                } else {
-                    updateDownloadState = "error"
-                    val errRes = when (result.status) {
-                        UpdateManager.DownloadStatus.CHECKSUM_MISMATCH -> R.string.update_checksum_mismatch
-                        UpdateManager.DownloadStatus.SIGNATURE_MISMATCH -> R.string.update_signature_mismatch
-                        UpdateManager.DownloadStatus.INVALID_URL -> R.string.update_invalid_url
-                        UpdateManager.DownloadStatus.INVALID_APK -> R.string.update_invalid_apk
-                        else -> R.string.update_download_failed
-                    }
-                    showBannerMessage(
-                        message = getString(errRes),
-                        isError = true,
-                        autoHideMs = bannerAutoHideMs()
-                    )
-                }
-            }
-        }
-    }
-
-    private fun openUpdateDialogFor(updateInfo: AppUpdateInfo, autoStartDownload: Boolean) {
-        MenuDialogs.showUpdateDialog(
-            activity = this,
-            updateInfo = updateInfo,
-            updateManager = updateManager,
-            executor = backgroundExecutor,
-            mainHandler = mainHandler,
-            accentColor = currentAccentColor,
-            autoStartDownload = autoStartDownload,
-            onInstallAttempted = { apkFile, launched ->
-                onApkInstallAttempted(apkFile, launched)
-            },
-            onSaveToDownloadsRequested = { cachedApk, callback ->
-                exportVerifiedApkAndNotify(cachedApk, onResult = callback)
-            },
-            onMessage = { msg, isErr ->
-                showBannerMessage(msg, isErr, bannerAutoHideMs())
-            }
-        )
-    }
-
-    private fun checkAppUpdate(manual: Boolean) {
-        if (manual) {
-            showBannerMessage(
-                message = getString(R.string.update_checking),
-                isError = false,
-                autoHideMs = bannerAutoHideMs()
-            )
-        }
-
-        backgroundExecutor.execute {
-            val updateInfo = updateManager.checkForUpdate()
-            mainHandler.post {
-                if (isFinishing || isDestroyed) return@post
-                latestAvailableUpdate = updateInfo
-                if (settingsHubController?.isShowing() == true) {
-                    settingsHubController?.refreshLive(restoreOptionFocus = false)
-                }
-                if (updateInfo != null) {
-                    if (manual) {
-                        hideUpdateBanner()
-                        openUpdateDialogFor(updateInfo, autoStartDownload = false)
-                    } else if (preferencesManager.getDismissedUpdateVersionCode() != updateInfo.versionCode) {
-                        showUpdateBanner(updateInfo)
-                    }
-                } else if (manual) {
-                    showBannerMessage(
-                        message = getString(R.string.update_up_to_date, "v${BuildConfig.VERSION_NAME}"),
-                        isError = false,
-                        autoHideMs = bannerAutoHideMs()
-                    )
-                }
-            }
-        }
-    }
-
     private fun aspectRatioLabel(mode: Int): String = when (mode) {
         PreferencesManager.ASPECT_FILL -> getString(R.string.aspect_fill)
         PreferencesManager.ASPECT_ZOOM -> getString(R.string.aspect_zoom)
@@ -8446,7 +7772,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openDrawer(preferredCategoryKey: String? = null) {
         hideUnavailableOverlay(immediate = true)
-        hideUpdateBanner()
+        if (::updateFlowController.isInitialized) updateFlowController.hideUpdateBanner()
         drawerController.openDrawer(preferredCategoryKey)
     }
 
@@ -8458,9 +7784,11 @@ class MainActivity : AppCompatActivity() {
         if (event.action == KeyEvent.ACTION_DOWN) {
             cancelIdleScreensaverTimer()
             if (event.repeatCount == 0 && ::uiSoundEngine.isInitialized) {
-                val hasActiveOverlay = isDrawerOpen || isDvrVisible ||
-                    isRecentStripVisible || isTimeshiftVisible || isAvSyncVisible ||
-                    (::layoutUpdateBanner.isInitialized && layoutUpdateBanner.visibility == View.VISIBLE)
+                val hasActiveOverlay = if (::overlayCoordinator.isInitialized) {
+                    overlayCoordinator.isAnyInteractiveOverlayOpen()
+                } else {
+                    false
+                }
                 if (hasActiveOverlay) {
                     when (event.keyCode) {
                         KeyEvent.KEYCODE_DPAD_CENTER,
@@ -8484,12 +7812,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleBackAction() {
-        if (::layoutUnavailableOverlay.isInitialized && layoutUnavailableOverlay.visibility == View.VISIBLE) {
-            hideUnavailableOverlay(immediate = false)
+        if (::overlayCoordinator.isInitialized && overlayCoordinator.isUnavailableOverlayVisible()) {
+            overlayCoordinator.hideUnavailableOverlay(immediate = false)
             return
         }
-        if (::layoutUpdateBanner.isInitialized && layoutUpdateBanner.visibility == View.VISIBLE) {
-            hideUpdateBanner()
+        if (::updateFlowController.isInitialized && updateFlowController.isBannerViewVisible()) {
+            updateFlowController.hideUpdateBanner()
             return
         }
         if (::keyInputHandler.isInitialized) {
@@ -8757,12 +8085,6 @@ class MainActivity : AppCompatActivity() {
 
         private const val MAX_RETRIES = 2
         private const val RETRY_DELAY_MS = 2_000L
-        private const val MAX_SILENT_RECONNECTS = 2
-        private const val SILENT_RECONNECT_BACKOFF_MS = 600L
-        private const val MID_PLAYBACK_STALL_MS = 6_000L
-        private const val SUSTAINED_PLAYBACK_RESET_MS = 20_000L
-        private const val AUTO_QUALITY_RECOVERY_POLL_MS = 15_000L
-        private const val STALL_WATCHDOG_MS = FailoverManager.BUFFERING_STALL_THRESHOLD_MS
         private const val FAST_SPLASH_MAX_MS = 4_500L
         private const val SPLASH_CROSSFADE_MS = 280L
         private const val TOP_LOADER_DEBOUNCE_MS = 750L
@@ -8774,7 +8096,6 @@ class MainActivity : AppCompatActivity() {
         private const val SWITCH_VEIL_FADE_OUT_MS = 180L
         private const val SWITCH_VEIL_FALLBACK_MS = 1_500L
         private const val ZAP_DEBOUNCE_MS = 350L
-        private const val DVR_HIDE_DELAY_MS = 5_000L
         private const val RECENT_STRIP_HIDE_DELAY_MS = 5_000L
         private const val TIMESHIFT_HIDE_DELAY_MS = 3_500L
         private const val VOD_RESUME_PILL_MS = 4_500L

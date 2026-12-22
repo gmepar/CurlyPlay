@@ -11,6 +11,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.7.1] — 2026-12-22 (`versionCode = 33`)
+
+### Changed
+- **Centralized Build & HTTP User-Agent Configuration (`AppConfig.kt`)**:
+  - Added `AppConfig` deriving `VERSION_NAME`, `VERSION_CODE`, `GITHUB_USER_AGENT`, and `XTREAM_USER_AGENT` directly from `BuildConfig` alongside `IPTV_STREAM_USER_AGENT` (referenced by `PlayerConfigHelper.IPTV_USER_AGENT`).
+  - Replaced all hardcoded `CurlyPlay/1.x.x` User-Agent strings across `UpdateManager`, `EpgManager`, `HealthStatusManager`, `LogoLoader`, `PlaylistRepository`, and `XtreamClient` so future releases only bump `app/build.gradle.kts` and `version.json`.
+- **Modular Controller Extractions from `MainActivity.kt` (Zero UI or Behavioral Changes)**:
+  - **`ui/UpdateFlowController.kt`**: Extracted manifest checking, post-splash deferred update banner presentation & D-pad focus routing, verified APK download/install via `UpdateManager`, AOSP 9 installer bounce-back recovery (`handlePendingResumeIfNeeded`), Downloads export, and WebRemote update status/trigger payloads behind an explicit `Host` interface.
+  - **`ui/OverlayCoordinator.kt`**: Extracted Quick Controls / DVR Bar show/hide/auto-hide, animated offline/reconnecting overlay (`SignalPulseView` + shimmer), unavailable-channel overlay, conflicting-overlay dismissal, unified `isAnyOverlayOpen()` / `isAnyInteractiveOverlayOpen()` queries, and `onPause()` / `onDestroy()` animator cleanup.
+  - **`player/PlaybackController.kt`**: Extracted Media3 ExoPlayer creation/release, `MediaItem` / `MediaSource` construction via `PlayerConfigHelper`, `BandwidthMeter` + `AutoQualityController` adaptation, `FailoverManager` rollover hooks, `isRecoverableLiveError()`, silent live self-healing reconnects (`trySilentLiveSelfHeal()`), and stall/recovery timers using `applicationContext` only.
+
+### Added
+- **Centralized Config & Upgrade Unit Tests (`SecurityValidationTest.kt`)**: Added JUnit4 tests verifying `AppConfig` User-Agent formatting against `BuildConfig.VERSION_NAME`, `PlayerConfigHelper.IPTV_USER_AGENT` alignment, and `1.7.0 (32) → 1.7.1 (33)` numeric `versionCode` detection.
+
+---
+
 ## [1.7.0] — 2026-12-22 (`versionCode = 32`)
 
 ### Security

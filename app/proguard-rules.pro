@@ -3,6 +3,7 @@
 -dontwarn androidx.media3.**
 
 # Keep Android entry points, custom Views, UI helpers, and receivers
+-keep class io.github.gmepar.curlyplay.AppConfig { *; }
 -keep class io.github.gmepar.curlyplay.MainActivity { *; }
 -keep class io.github.gmepar.curlyplay.BootReceiver { *; }
 -keep class io.github.gmepar.curlyplay.ui.CurlyPlayIntroView { *; }
@@ -23,6 +24,8 @@
 -keep class io.github.gmepar.curlyplay.ui.VerticalFocusStepper { *; }
 -keep class io.github.gmepar.curlyplay.ui.DrawerController { *; }
 -keep class io.github.gmepar.curlyplay.ui.KeyInputHandler { *; }
+-keep class io.github.gmepar.curlyplay.ui.OverlayCoordinator { *; }
+-keep class io.github.gmepar.curlyplay.ui.UpdateFlowController { *; }
 -keep class io.github.gmepar.curlyplay.ui.TouchGestureHelper { *; }
 -keep class io.github.gmepar.curlyplay.ui.UiSoundEngine { *; }
 -keep class io.github.gmepar.curlyplay.ui.MonogramDrawable { *; }

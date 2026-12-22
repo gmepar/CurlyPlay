@@ -30,6 +30,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
+import io.github.gmepar.curlyplay.AppConfig
 import io.github.gmepar.curlyplay.data.DeviceProfile
 import io.github.gmepar.curlyplay.data.PreferencesManager
 import java.util.Locale
@@ -561,8 +562,7 @@ class PlayerConfigHelper {
     }
 
     companion object {
-        const val IPTV_USER_AGENT =
-            "Mozilla/5.0 (Linux; Android 9; Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        const val IPTV_USER_AGENT = AppConfig.IPTV_STREAM_USER_AGENT
         const val LOW_INTERNET_MAX_BITRATE_BPS = 3_000_000
         const val LOW_RAM_MAX_VIDEO_BITRATE_BPS = 3_800_000
         const val TRANSIENT_MAX_RETRIES = 4

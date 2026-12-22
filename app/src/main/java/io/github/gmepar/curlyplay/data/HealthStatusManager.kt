@@ -1,5 +1,6 @@
 package io.github.gmepar.curlyplay.data
 
+import io.github.gmepar.curlyplay.AppConfig
 import io.github.gmepar.curlyplay.model.Channel
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -82,7 +83,7 @@ class HealthStatusManager {
                     readTimeout = READ_TIMEOUT_MS
                     useCaches = false
                     instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", USER_AGENT)
+                    setRequestProperty("User-Agent", AppConfig.GITHUB_USER_AGENT)
                     setRequestProperty("Accept", "application/json")
                 }
                 if (connection.responseCode != HttpURLConnection.HTTP_OK) continue
@@ -172,7 +173,6 @@ class HealthStatusManager {
             HEALTH_MIRROR_PAGES_URL
         )
 
-        private const val USER_AGENT = "CurlyPlay/1.7.0 (Android TV)"
         private const val CONNECT_TIMEOUT_MS = 8_000
         private const val READ_TIMEOUT_MS = 10_000
         private const val MAX_RESPONSE_BYTES = 512 * 1024

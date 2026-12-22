@@ -1,6 +1,6 @@
 {
-  "versionCode": 32,
-  "versionName": "1.7.0",
+  "versionCode": 33,
+  "versionName": "1.7.1",
   "apkUrl": "https://github.com/gmepar/CurlyPlay/releases/download/latest/CurlyPlay-release.apk",
-  "notes": "CurlyPlay 1.7.0: უსაფრთხოების გამაგრება, მეხსიერების ავტომატური გაწმენდა და სტაბილურობის გაუმჯობესება"
+  "notes": "CurlyPlay 1.7.1: კოდის შიდა სტრუქტურის მოდულარიზაცია და კონფიგურაციის ცენტრალიზაცია"
 }

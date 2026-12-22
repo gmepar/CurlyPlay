@@ -289,9 +289,11 @@ class SecurityValidationTest {
         assertTrue(UpdateManager.isUpdateNewer(remoteVersionCode = 31, currentVersionCode = 30))
         // v1.7.0 (versionCode = 32) MUST be detected as newer than v1.6.2 (versionCode = 31)
         assertTrue(UpdateManager.isUpdateNewer(remoteVersionCode = 32, currentVersionCode = 31))
-        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 32, currentVersionCode = 32))
-        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 31, currentVersionCode = 32))
-        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 0, currentVersionCode = 32))
+        // v1.7.1 (versionCode = 33) MUST be detected as newer than v1.7.0 (versionCode = 32)
+        assertTrue(UpdateManager.isUpdateNewer(remoteVersionCode = 33, currentVersionCode = 32))
+        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 33, currentVersionCode = 33))
+        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 32, currentVersionCode = 33))
+        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 0, currentVersionCode = 33))
     }
 
     @Test
@@ -535,5 +537,17 @@ class SecurityValidationTest {
         assertFalse(WebRemoteServer.verifyPinConstantTime("", "4829"))
         assertFalse(WebRemoteServer.verifyPinConstantTime(null, "4829"))
         assertFalse(WebRemoteServer.verifyPinConstantTime("4829", ""))
+    }
+
+    @Test
+    fun appConfig_userAgentsContainBuildVersionAndAreNonBlank() {
+        assertTrue(AppConfig.VERSION_NAME.isNotBlank())
+        assertTrue(AppConfig.VERSION_CODE > 0)
+        assertTrue(AppConfig.GITHUB_USER_AGENT.isNotBlank())
+        assertTrue(AppConfig.GITHUB_USER_AGENT.contains(BuildConfig.VERSION_NAME))
+        assertTrue(AppConfig.XTREAM_USER_AGENT.isNotBlank())
+        assertTrue(AppConfig.XTREAM_USER_AGENT.contains(BuildConfig.VERSION_NAME))
+        assertTrue(AppConfig.IPTV_STREAM_USER_AGENT.isNotBlank())
+        assertEquals(AppConfig.IPTV_STREAM_USER_AGENT, PlayerConfigHelper.IPTV_USER_AGENT)
     }
 }
