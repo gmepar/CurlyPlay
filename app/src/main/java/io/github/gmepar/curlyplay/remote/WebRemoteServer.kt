@@ -1,5 +1,6 @@
 package io.github.gmepar.curlyplay.remote
 
+import io.github.gmepar.curlyplay.data.UrlSecurityValidator
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -101,6 +102,7 @@ class WebRemoteServer(
 
     private val activeSessions = ConcurrentHashMap<String, Long>()
     private val rateLimits = ConcurrentHashMap<String, RateWindow>()
+    private val mutationRateLimits = ConcurrentHashMap<String, RateWindow>()
     private val pinFailures = ConcurrentHashMap<String, PinFailWindow>()
     private val running = AtomicBoolean(false)
 
@@ -210,21 +212,41 @@ class WebRemoteServer(
         acceptThread = null
         activeSessions.clear()
         rateLimits.clear()
+        mutationRateLimits.clear()
         pinFailures.clear()
     }
 
     private fun checkRateLimitRetryAfterSeconds(remoteIp: String): Int {
+        return checkWindowRateLimit(rateLimits, remoteIp, RATE_WINDOW_MS, RATE_MAX_REQUESTS)
+    }
+
+    private fun checkMutationRateLimitRetryAfterSeconds(remoteIp: String): Int {
+        return checkWindowRateLimit(mutationRateLimits, remoteIp, RATE_WINDOW_MS, MUTATION_RATE_MAX_REQUESTS)
+    }
+
+    private fun checkWindowRateLimit(
+        bucketMap: ConcurrentHashMap<String, RateWindow>,
+        remoteIp: String,
+        windowMs: Long,
+        maxRequests: Int
+    ): Int {
         val now = System.currentTimeMillis()
-        val entry = rateLimits.getOrPut(remoteIp) { RateWindow(now, 0) }
+        if (bucketMap.size > MAX_TRACKED_RATE_IPS) {
+            val iter = bucketMap.entries.iterator()
+            while (iter.hasNext()) {
+                if (now - iter.next().value.windowStartMs > windowMs) iter.remove()
+            }
+        }
+        val entry = bucketMap.getOrPut(remoteIp) { RateWindow(now, 0) }
         synchronized(entry) {
-            if (now - entry.windowStartMs > RATE_WINDOW_MS) {
+            if (now - entry.windowStartMs > windowMs) {
                 entry.windowStartMs = now
                 entry.count = 1
                 return 0
             }
             entry.count++
-            if (entry.count <= RATE_MAX_REQUESTS) return 0
-            val remainingMs = (entry.windowStartMs + RATE_WINDOW_MS) - now
+            if (entry.count <= maxRequests) return 0
+            val remainingMs = (entry.windowStartMs + windowMs) - now
             return ((remainingMs + 999L) / 1000L).toInt().coerceAtLeast(1)
         }
     }
@@ -296,12 +318,7 @@ class WebRemoteServer(
     }
 
     private fun isValidPin(providedPin: String?): Boolean {
-        val clean = providedPin?.trim() ?: return false
-        if (clean.isEmpty()) return false
-        return MessageDigest.isEqual(
-            clean.toByteArray(Charsets.UTF_8),
-            sessionPin.toByteArray(Charsets.UTF_8)
-        )
+        return verifyPinConstantTime(providedPin, sessionPin)
     }
 
     private fun writeRateLimitResponse(output: BufferedOutputStream, retryAfterSeconds: Int) {
@@ -363,6 +380,7 @@ class WebRemoteServer(
 
             var contentLength = 0
             var contentTypeHeader = ""
+            var transferEncodingHeader = ""
             var hostHeader: String? = null
             var originHeader: String? = null
             var authTokenHeader: String? = null
@@ -393,6 +411,7 @@ class WebRemoteServer(
                             contentLength = parsedLen
                         }
                         "content-type" -> contentTypeHeader = value
+                        "transfer-encoding" -> transferEncodingHeader = value
                         "host" -> hostHeader = value
                         "origin" -> originHeader = value
                         "x-auth-token" -> authTokenHeader = value
@@ -404,6 +423,20 @@ class WebRemoteServer(
                         }
                     }
                 }
+            }
+
+            // Reject unbounded chunked uploads on state-changing requests before reading into memory
+            if ((method == "POST" || method == "PUT") &&
+                transferEncodingHeader.contains("chunked", ignoreCase = true)
+            ) {
+                writeResponse(
+                    output,
+                    413,
+                    "application/json; charset=utf-8",
+                    """{"ok":false,"error":"payload_too_large"}""".toByteArray(Charsets.UTF_8)
+                )
+                output.flush()
+                return
             }
 
             val queryToken = extractQueryParam(queryString, "token")
@@ -436,8 +469,8 @@ class WebRemoteServer(
                 return
             }
 
-            // DNS Rebinding & CSRF guard on all state-changing API requests
-            if ((method == "POST" || method == "DELETE") && rawPath.startsWith("/api/")) {
+            // DNS Rebinding, CSRF & mutation rate-limit guard on all state-changing API requests
+            if ((method == "POST" || method == "PUT" || method == "DELETE") && rawPath.startsWith("/api/")) {
                 if (!isAllowedHostHeader(hostHeader) || !isAllowedOriginHeader(originHeader)) {
                     writeResponse(
                         output,
@@ -445,6 +478,12 @@ class WebRemoteServer(
                         "application/json; charset=utf-8",
                         """{"ok":false,"error":"forbidden_origin"}""".toByteArray(Charsets.UTF_8)
                     )
+                    output.flush()
+                    return
+                }
+                val mutationRetrySecs = checkMutationRateLimitRetryAfterSeconds(clientIp)
+                if (mutationRetrySecs > 0) {
+                    writeRateLimitResponse(output, mutationRetrySecs)
                     output.flush()
                     return
                 }
@@ -553,6 +592,20 @@ class WebRemoteServer(
                     method == "GET" && rawPath == "/api/last-crash" -> {
                         val report = controller.getLastCrashReport() ?: "No crash recorded.\n"
                         writeResponse(output, 200, "text/plain; charset=utf-8", report.toByteArray(Charsets.UTF_8))
+                    }
+                    method == "GET" && rawPath == "/api/crash-log" -> {
+                        val report = controller.getLastCrashReport()?.takeIf { it.isNotBlank() }
+                        if (report == null) {
+                            writeResponse(output, 204, "text/plain; charset=utf-8", ByteArray(0))
+                        } else {
+                            writeResponse(
+                                output = output,
+                                status = 200,
+                                contentType = "text/plain; charset=utf-8",
+                                body = report.toByteArray(Charsets.UTF_8),
+                                extraHeaders = "Content-Disposition: attachment; filename=\"curlyplay-last-crash.txt\"\r\n"
+                            )
+                        }
                     }
                     method == "GET" && rawPath == "/api/backup" -> {
                         val dateStamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
@@ -1007,7 +1060,7 @@ class WebRemoteServer(
         private const val MAX_SOCKET_QUEUE = 16
         internal const val MAX_TOTAL_HEADER_BYTES = 16 * 1024
         private const val STRICT_CSP =
-            "default-src 'self'; img-src 'self' data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+            "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
         internal const val MAX_BODY_BYTES = 16 * 1024
         internal const val MAX_ORDER_BODY_BYTES = 64 * 1024
         internal const val MAX_RESTORE_BODY_BYTES = 128 * 1024
@@ -1024,11 +1077,23 @@ class WebRemoteServer(
         }
         private const val RATE_WINDOW_MS = 10_000L
         private const val RATE_MAX_REQUESTS = 60
+        private const val MUTATION_RATE_MAX_REQUESTS = 25
+        private const val MAX_TRACKED_RATE_IPS = 64
         private const val PIN_FAIL_WINDOW_MS = 60_000L
         private const val PIN_MAX_FAILED_ATTEMPTS = 5
         private const val PIN_COOLDOWN_MS = 60_000L
         private const val SESSION_TTL_MS = 24L * 60L * 60L * 1000L
         private const val MAX_ACTIVE_SESSIONS = 10
+
+        internal fun verifyPinConstantTime(providedPin: String?, expectedPin: String): Boolean {
+            val clean = providedPin?.trim() ?: return false
+            val target = expectedPin.trim()
+            if (clean.isEmpty() || target.isEmpty()) return false
+            return MessageDigest.isEqual(
+                clean.toByteArray(Charsets.UTF_8),
+                target.toByteArray(Charsets.UTF_8)
+            )
+        }
 
         private fun isPrivateLanInetAddress(addr: InetAddress?): Boolean {
             if (addr == null) return false
@@ -1160,30 +1225,7 @@ class WebRemoteServer(
         }
 
         fun isSafeExternalStreamUrl(rawUrl: String): Boolean {
-            val trimmed = rawUrl.trim()
-            if (trimmed.isEmpty() || trimmed.length > 2048) return false
-            val lower = trimmed.lowercase(Locale.ROOT)
-            if (lower.startsWith("file:") || lower.startsWith("content:") ||
-                lower.startsWith("javascript:") || lower.startsWith("data:")
-            ) {
-                return false
-            }
-            return try {
-                val uri = URI(trimmed)
-                val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
-                if (scheme != "http" && scheme != "https") return false
-                val host = uri.host?.lowercase(Locale.ROOT)?.trim('[', ']') ?: return false
-                if (host.isEmpty()) return false
-                if (host == "localhost" || host.endsWith(".localhost") || host == "::1" || host == "0.0.0.0") {
-                    return false
-                }
-                if (host.startsWith("127.") || host.startsWith("169.254.")) {
-                    return false
-                }
-                true
-            } catch (_: Exception) {
-                false
-            }
+            return UrlSecurityValidator.isSafeExternalPlaylistUrl(rawUrl)
         }
 
         /**
@@ -1718,6 +1760,9 @@ svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-l
         <input id="restoreFile" type="file" accept=".json,application/json" style="width:100%;font-size:12px;color:var(--sub);margin-bottom:8px">
         <button class="full-btn primary" onclick="uploadRestore()">ასლის აღდგენა TV-ზე</button>
       </div>
+      <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+        <button class="full-btn" onclick="downloadCrashLog()">ბოლო ქრაშ-ლოგი (.txt)</button>
+      </div>
     </div>
 
     <details>
@@ -1743,6 +1788,7 @@ svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-l
 
 <div class="toast" id="toast"></div>
 <script>
+function escapeHtml(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 const params=new URLSearchParams(location.search);
 let authToken=params.get('token')||sessionStorage.getItem('cp_token')||'';
 if(params.get('token')){sessionStorage.setItem('cp_token',authToken);history.replaceState({},'',location.pathname);}
@@ -2494,10 +2540,28 @@ async function downloadBackup(){
     const pad=n=>String(n).padStart(2,'0');
     const fname='curlyplay-backup-'+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'.json';
     const blob=new Blob([text],{type:'application/json'});
+    const objUrl=URL.createObjectURL(blob);
     const a=document.createElement('a');
-    a.href=URL.createObjectURL(blob);a.download=fname;document.body.appendChild(a);a.click();a.remove();
+    a.href=objUrl;a.download=fname;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(objUrl),1000);
     showToast('სარეზერვო ასლი ჩამოიტვირთა');
   }catch(e){showToast('ჩამოტვირთვა ვერ მოხერხდა');}
+}
+async function downloadCrashLog(){
+  try{
+    const r=await fetch('/api/crash-log',{headers:{'X-Auth-Token':authToken}});
+    if(r.status===401){authToken='';sessionStorage.removeItem('cp_token');showPin('სესია ამოიწურა — შეიყვანეთ PIN კოდი');return;}
+    if(r.status===429){let d={};try{d=await r.json();}catch(e){}showToast('ძალიან ბევრი მცდელობა — სცადეთ '+(d.retryAfterSeconds||10)+' წამში');return;}
+    if(r.status===204){showToast('ქრაშ-ლოგი არ მოიძებნა');return;}
+    if(!r.ok){showToast('ქრაშ-ლოგის ჩამოტვირთვა ვერ მოხერხდა');return;}
+    const text=await r.text();
+    const blob=new Blob([text],{type:'text/plain;charset=utf-8'});
+    const objUrl=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=objUrl;a.download='curlyplay-last-crash.txt';document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(objUrl),1000);
+    showToast('ქრაშ-ლოგი ჩამოიტვირთა');
+  }catch(e){showToast('ქრაშ-ლოგის ჩამოტვირთვა ვერ მოხერხდა');}
 }
 async function uploadRestore(){
   const inp=document.getElementById('restoreFile');

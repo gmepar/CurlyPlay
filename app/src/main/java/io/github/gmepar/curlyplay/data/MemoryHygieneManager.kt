@@ -7,7 +7,8 @@ import java.util.Locale
 
 class MemoryHygieneManager(
     context: Context,
-    private val logoLoader: LogoLoader
+    private val logoLoader: LogoLoader,
+    private val epgManager: EpgManager? = null
 ) {
     private val appContext: Context = context.applicationContext
 
@@ -21,11 +22,13 @@ class MemoryHygieneManager(
             ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW,
             ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL,
             ComponentCallbacks2.TRIM_MEMORY_MODERATE,
+            ComponentCallbacks2.TRIM_MEMORY_BACKGROUND,
             ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> true
             else -> level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
         }
         if (shouldEvictLogos) {
             logoLoader.evictMemoryCache()
+            epgManager?.pruneExpiredPrograms()
         }
         if (level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
             level == ComponentCallbacks2.TRIM_MEMORY_COMPLETE

@@ -1,7 +1,6 @@
 package io.github.gmepar.curlyplay.data
 
 import io.github.gmepar.curlyplay.model.Channel
-import io.github.gmepar.curlyplay.remote.WebRemoteServer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -149,43 +148,60 @@ class PlaylistRepository {
     }
 
     private fun fetchText(requestUrl: String, maxChars: Int): String? {
-        if (!WebRemoteServer.isSafeExternalStreamUrl(requestUrl)) return null
-        var connection: HttpURLConnection? = null
-        return try {
-            val url = URL(requestUrl)
-            connection = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                useCaches = false
-                instanceFollowRedirects = true
-                setRequestProperty("Cache-Control", "no-cache, no-store")
-                setRequestProperty("Pragma", "no-cache")
-                setRequestProperty("User-Agent", USER_AGENT)
-            }
-
-            if (connection.responseCode !in 200..299) {
-                return null
-            }
-
-            BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8)).use { reader ->
-                val sb = StringBuilder()
-                val buf = CharArray(4096)
-                var total = 0
-                while (true) {
-                    val n = reader.read(buf)
-                    if (n <= 0) break
-                    total += n
-                    if (total > maxChars) return null
-                    sb.append(buf, 0, n)
+        var currentUrl = requestUrl.trim()
+        for (hop in 0..MAX_REDIRECT_HOPS) {
+            if (!UrlSecurityValidator.isSafeExternalPlaylistUrl(currentUrl)) return null
+            var connection: HttpURLConnection? = null
+            try {
+                val url = URL(currentUrl)
+                connection = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = CONNECT_TIMEOUT_MS
+                    readTimeout = READ_TIMEOUT_MS
+                    useCaches = false
+                    instanceFollowRedirects = false
+                    setRequestProperty("Cache-Control", "no-cache, no-store")
+                    setRequestProperty("Pragma", "no-cache")
+                    setRequestProperty("User-Agent", USER_AGENT)
                 }
-                sb.toString()
+
+                val code = connection.responseCode
+                if (code == HttpURLConnection.HTTP_MOVED_PERM ||
+                    code == HttpURLConnection.HTTP_MOVED_TEMP ||
+                    code == HttpURLConnection.HTTP_SEE_OTHER ||
+                    code == 307 ||
+                    code == 308
+                ) {
+                    val location = connection.getHeaderField("Location")?.trim()
+                    if (location.isNullOrEmpty() || hop == MAX_REDIRECT_HOPS) return null
+                    currentUrl = URL(url, location).toString()
+                    continue
+                }
+
+                if (code !in 200..299) {
+                    return null
+                }
+
+                return BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8)).use { reader ->
+                    val sb = StringBuilder()
+                    val buf = CharArray(4096)
+                    var total = 0
+                    while (true) {
+                        val n = reader.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (total > maxChars) return null
+                        sb.append(buf, 0, n)
+                    }
+                    sb.toString()
+                }
+            } catch (_: Exception) {
+                return null
+            } finally {
+                connection?.disconnect()
             }
-        } catch (_: Exception) {
-            null
-        } finally {
-            connection?.disconnect()
         }
+        return null
     }
 
     private fun parseChannelsJson(rawJson: String): ParsedJsonPlaylist {
@@ -334,19 +350,21 @@ class PlaylistRepository {
                         }
                     }
 
-                    if (streamUrl.startsWith("http://", ignoreCase = true) ||
-                        streamUrl.startsWith("https://", ignoreCase = true)
-                    ) {
+                    if (UrlSecurityValidator.isSafeExternalPlaylistUrl(streamUrl)) {
                         val name = pendingName?.takeIf { it.isNotBlank() } ?: streamUrl
                         val category = pendingCategory?.takeIf { it.isNotBlank() } ?: DEFAULT_M3U_CATEGORY
+                        val safeLogo = pendingLogo?.takeIf {
+                            it.isNotBlank() && UrlSecurityValidator.isSafeExternalPlaylistUrl(it)
+                        }
+                        val safeReferer = ref?.takeIf { UrlSecurityValidator.isSafeExternalPlaylistUrl(it) }
                         channels.add(
                             Channel(
                                 name = name,
                                 category = category,
                                 url = streamUrl,
                                 userAgent = ua,
-                                referer = ref,
-                                logo = pendingLogo?.takeIf { it.isNotBlank() },
+                                referer = safeReferer,
+                                logo = safeLogo,
                                 epgId = pendingEpgId?.takeIf { it.isNotBlank() },
                                 catchupType = pendingCatchupType,
                                 catchupSource = pendingCatchupSource,
@@ -392,7 +410,8 @@ class PlaylistRepository {
     }
 
     companion object {
-        private const val USER_AGENT = "CurlyPlay/1.6.2 (Android TV)"
+        private const val USER_AGENT = "CurlyPlay/1.7.0 (Android TV)"
+        private const val MAX_REDIRECT_HOPS = 4
         const val PRIMARY_CHANNELS_URL =
             "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/channels.json"
         const val MIRROR_CHANNELS_JSDELIVR_URL =

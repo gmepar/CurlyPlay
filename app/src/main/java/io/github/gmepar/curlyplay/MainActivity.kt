@@ -67,6 +67,7 @@ import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.RecyclerView
 import io.github.gmepar.curlyplay.data.CrashGuard
+import io.github.gmepar.curlyplay.data.CrashLogManager
 import io.github.gmepar.curlyplay.data.DeviceProfile
 import io.github.gmepar.curlyplay.data.EpgManager
 import io.github.gmepar.curlyplay.data.HealthStatusManager
@@ -1662,7 +1663,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun getLastCrashReport(): String? {
-            return CrashGuard.getLastCrash(this@MainActivity)
+            return CrashLogManager.readLastCrash(this@MainActivity)
+                ?: CrashGuard.getLastCrash(this@MainActivity)
         }
 
         override fun buildUpdateStatusJson(): JSONObject {
@@ -1700,6 +1702,7 @@ class MainActivity : AppCompatActivity() {
         setTheme(R.style.Theme_CurlyPlay)
         super.onCreate(savedInstanceState)
         CrashGuard.install(this)
+        CrashLogManager.install(this)
         setContentView(R.layout.activity_main)
 
         deviceProfile = DeviceProfile.detect(this)
@@ -1721,7 +1724,7 @@ class MainActivity : AppCompatActivity() {
         watchStatsManager = WatchStatsManager(preferencesManager)
         vodResumeManager = VodResumeManager(preferencesManager)
         logoLoader = LogoLoader(this, deviceProfile)
-        memoryHygieneManager = MemoryHygieneManager(this, logoLoader)
+        memoryHygieneManager = MemoryHygieneManager(this, logoLoader, epgManager)
         updateManager = UpdateManager(this)
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
@@ -1884,7 +1887,11 @@ class MainActivity : AppCompatActivity() {
             mainHandler.postDelayed(ambientShiftRunnable, AMBIENT_SHIFT_INTERVAL_MS)
         }
         if (stage3Initialized) {
+            schedulePeriodicEpgRefresh()
             schedulePeriodicPlaylistHealthSync()
+        } else {
+            mainHandler.removeCallbacks(deferredStage3Runnable)
+            mainHandler.postDelayed(deferredStage3Runnable, STAGE3_POST_FRAME_DELAY_MS)
         }
         handlePendingUpdateResumeIfNeeded()
     }
@@ -1911,6 +1918,11 @@ class MainActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(sustainedPlaybackResetRunnable)
         mainHandler.removeCallbacks(autoQualityRecoveryRunnable)
         mainHandler.removeCallbacks(periodicPlaylistHealthSyncRunnable)
+        mainHandler.removeCallbacks(epgRetryRunnable)
+        mainHandler.removeCallbacks(epgPeriodicRefreshRunnable)
+        mainHandler.removeCallbacks(deferredStage3Runnable)
+        mainHandler.removeCallbacks(hideVodResumePillRunnable)
+        mainHandler.removeCallbacks(switchFadeFallbackRunnable)
         mainHandler.removeCallbacks(sustainedStallCheckRunnable)
         mainHandler.removeCallbacks(showTopLoaderDelayedRunnable)
         mainHandler.removeCallbacks(statsTickRunnable)
@@ -1960,6 +1972,9 @@ class MainActivity : AppCompatActivity() {
         offlineShimmerAnimator?.cancel()
         offlineShimmerAnimator = null
         if (::signalPulseView.isInitialized) signalPulseView.stopPulse()
+        if (::layoutUpdateBanner.isInitialized) layoutUpdateBanner.animate().cancel()
+        if (::layoutOfflineOverlay.isInitialized) layoutOfflineOverlay.animate().cancel()
+        if (::layoutUnavailableOverlay.isInitialized) layoutUnavailableOverlay.animate().cancel()
         MenuDialogs.onDialogShortcutKey = null
         MenuDialogs.dismissAllDialogs()
         settingsHubController?.dismiss()
@@ -3298,6 +3313,10 @@ class MainActivity : AppCompatActivity() {
         syncWebRemoteServer()
         refreshHealthStatusInBackground()
         schedulePeriodicPlaylistHealthSync()
+        backgroundExecutor.execute {
+            updateManager.cleanupStaleApks()
+            logoLoader.trimDiskCacheIfNeeded()
+        }
         checkAppUpdate(manual = false)
     }
 
@@ -6392,7 +6411,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             getString(R.string.health_remote_off)
         }
-        val crashText = if (CrashGuard.getLastCrash(this) == null) {
+        val crashText = if (!CrashLogManager.hasCrashLog(this) && CrashGuard.getLastCrash(this) == null) {
             getString(R.string.health_crash_ok)
         } else {
             getString(R.string.health_crash_logged)

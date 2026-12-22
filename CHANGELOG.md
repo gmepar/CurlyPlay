@@ -11,6 +11,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.7.0] — 2026-12-22 (`versionCode = 32`)
+
+### Security
+- **Unified SSRF & Scheme Validator (`UrlSecurityValidator.kt`, `PlaylistRepository.kt`, `XtreamClient.kt`, `LogoLoader.kt`, `EpgManager.kt`, `WebRemoteServer.kt`)**:
+  - Consolidated URL validation into pure-Kotlin `UrlSecurityValidator.isSafeExternalPlaylistUrl()` allowing only `http://`/`https://` and intentionally preserving RFC1918 LAN proxies (`192.168.x.x`, `10.x.x.x`, `172.16–31.x.x`), while rejecting `file://`, `content://`, `javascript:`, `data:`, `gopher:`, `ftp:`, `localhost`, `*.localhost`, `127.0.0.0/8`, `0.0.0.0/8`, `169.254.0.0/16`, `::1`, `::`, `fe80::/10`, IPv4-mapped IPv6 (`::ffff:127.0.0.1`, `::ffff:7f00:1`), and obfuscated integer/hex/octal loopback/metadata hosts.
+  - Closed redirect-based SSRF in `PlaylistRepository` and `XtreamClient` by replacing automatic `instanceFollowRedirects = true` with a manual 4-hop redirect loop that re-validates every hop through `UrlSecurityValidator`.
+- **LAN Phone PWA Remote Hardening (`WebRemoteServer.kt`)**:
+  - Added dedicated per-IP state-changing mutation rate limiting (`25` `POST`/`PUT`/`DELETE` requests per `10 s` → `429` + `Retry-After`) with bounded IP tracker eviction (`MAX_TRACKED_RATE_IPS = 64`), extracted testable constant-time PIN verification (`verifyPinConstantTime` via `MessageDigest.isEqual`), extended DNS Rebinding/CSRF `Host`/`Origin` enforcement to `PUT`, rejected `Transfer-Encoding: chunked` on `POST`/`PUT` with `413 Payload Too Large` prior to memory buffering, tightened `Content-Security-Policy` (`img-src 'self' data: blob: https:`), added defensive `escapeHtml()` (maintaining zero `innerHTML` usage), and fixed `URL.revokeObjectURL()` cleanup in backup downloads.
+- **Android Manifest & CI Least-Privilege Hardening (`AndroidManifest.xml`, `res/xml/data_extraction_rules.xml`, `.github/workflows/*.yml`)**:
+  - Added Android 12–14 `data_extraction_rules.xml` disabling cloud backup & device transfer across all storage domains, and required `android.permission.RECEIVE_BOOT_COMPLETED` on `BootReceiver` to prevent unprivileged `QUICKBOOT_POWERON` spoofing.
+  - Restricted top-level GitHub Actions workflow permissions to `contents: read` (scoping write permissions strictly to individual publishing jobs) and added explicit job timeouts (`timeout-minutes: 20` on `health-check.yml`, `15` on `update-epg.yml`).
+
+### Fixed
+- **1 GB RAM & 8 GB Storage Stability (`UpdateManager.kt`, `LogoLoader.kt`, `EpgManager.kt`, `MemoryHygieneManager.kt`, `MainActivity.kt`)**:
+  - Added automatic startup cleanup (`UpdateManager.cleanupStaleApks()`) deleting leftover `.tmp`/`.part` files, corrupt downloads, already-installed APKs (`versionCode <= installed`), and abandoned updates older than 7 days from `cacheDir/updates` and `filesDir/updates`.
+  - Enforced a strict `<= 25 MB` LRU disk cache cap in `LogoLoader` (trimming oldest cached logos down to `20 MB` and touching accessed files hourly) and fixed `LogoLoader.shutdown()` to remove pending `mainHandler` callbacks.
+  - Added `EpgManager.pruneExpiredPrograms()` wired into `MemoryHygieneManager` (`TRIM_MEMORY_BACKGROUND` / moderate / critical trims) to keep in-memory EPG heap flat across multi-hour viewing sessions.
+  - Fixed `MainActivity.onPause()` to cancel background EPG retry/periodic refresh, Stage-3 init, VOD pill, and switch-fade runnables (re-arming periodic EPG refresh cleanly in `onResume()`), and cancelled banner/overlay view animators in `onDestroy()`.
+
+### Added
+- **Privacy-First Local Crash Diagnostics (`CrashLogManager.kt`, `WebRemoteServer.kt`, `MainActivity.kt`)**:
+  - Added zero-telemetry local crash recording to `filesDir/last_crash.txt` (single latest crash, hard-capped at `<= 32 KB` with UTF-8-safe truncation) storing UTC timestamp, app version, Android API level, device model, JVM heap stats, thread name, and stack trace after stripping URL userinfo/queries, Xtream path credentials, auth headers, and PINs.
+  - Added authenticated `GET /api/crash-log` (`200 OK` `.txt` attachment or `204 No Content`) and a subtle `"ბოლო ქრაშ-ლოგი (.txt)"` download button strictly inside the Phone PWA Remote (`მედია და მართვა` tab) — zero TV UI changes.
+- **v1.7.0 JUnit4 Unit Tests (`SecurityValidationTest.kt`, `EpgParserTest.kt`)**:
+  - Added pure-JVM unit tests covering `UrlSecurityValidator` allow/block matrices & `redactUrl()`, `CrashLogManager.sanitize()`, `WebRemoteServer.verifyPinConstantTime()`, `EpgManager.pruneExpiredPrograms()`, and `1.6.2 (31) → 1.7.0 (32)` numeric `versionCode` progression.
+
+---
+
 ## [1.6.2] — 2026-12-16 (`versionCode = 31`)
 
 ### Fixed

@@ -1,7 +1,6 @@
 package io.github.gmepar.curlyplay.data
 
 import io.github.gmepar.curlyplay.model.Channel
-import io.github.gmepar.curlyplay.remote.WebRemoteServer
 import org.json.JSONArray
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -18,7 +17,7 @@ class XtreamClient {
 
     fun fetchProfileChannels(profile: PlaylistProfileManager.PlaylistProfile): List<Channel> {
         val base = profile.url.trim().trimEnd('/')
-        if (!WebRemoteServer.isSafeExternalStreamUrl(base)) return emptyList()
+        if (!UrlSecurityValidator.isSafeExternalPlaylistUrl(base)) return emptyList()
         if (profile.username.isBlank() || profile.password.isBlank()) return emptyList()
 
         val encUser = encodeParam(profile.username)
@@ -48,7 +47,7 @@ class XtreamClient {
                 if (!seenUrls.add(hlsUrl)) continue
 
                 val logo = obj.optString("stream_icon", "").trim().takeIf {
-                    it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
+                    UrlSecurityValidator.isSafeExternalPlaylistUrl(it)
                 }
                 val epgId = obj.optString("epg_channel_id", "").trim().ifEmpty { null }
                 val hasArchive = obj.optInt("tv_archive", 0) == 1
@@ -92,7 +91,7 @@ class XtreamClient {
                 if (!seenUrls.add(movieUrl)) continue
 
                 val logo = obj.optString("stream_icon", "").trim().takeIf {
-                    it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
+                    UrlSecurityValidator.isSafeExternalPlaylistUrl(it)
                 }
 
                 results.add(
@@ -124,36 +123,54 @@ class XtreamClient {
     }
 
     private fun fetchJsonArray(requestUrl: String): JSONArray? {
-        var conn: HttpURLConnection? = null
-        return try {
-            conn = (URL(requestUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                useCaches = false
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "CurlyPlay/3.2 (Android TV)")
-            }
-            if (conn.responseCode !in 200..299) return null
-            val text = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
-                val sb = StringBuilder()
-                val buf = CharArray(4096)
-                var total = 0
-                while (true) {
-                    val n = reader.read(buf)
-                    if (n <= 0) break
-                    total += n
-                    if (total > MAX_RESPONSE_CHARS) return null
-                    sb.append(buf, 0, n)
+        var currentUrl = requestUrl
+        for (hop in 0..MAX_REDIRECT_HOPS) {
+            if (!UrlSecurityValidator.isSafeExternalPlaylistUrl(currentUrl)) return null
+            var conn: HttpURLConnection? = null
+            try {
+                val parsed = URL(currentUrl)
+                conn = (parsed.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = CONNECT_TIMEOUT_MS
+                    readTimeout = READ_TIMEOUT_MS
+                    useCaches = false
+                    instanceFollowRedirects = false
+                    setRequestProperty("User-Agent", USER_AGENT)
                 }
-                sb.toString().trim()
+                val code = conn.responseCode
+                if (code == HttpURLConnection.HTTP_MOVED_PERM ||
+                    code == HttpURLConnection.HTTP_MOVED_TEMP ||
+                    code == HttpURLConnection.HTTP_SEE_OTHER ||
+                    code == 307 ||
+                    code == 308
+                ) {
+                    val location = conn.getHeaderField("Location")?.trim()
+                    if (location.isNullOrEmpty() || hop == MAX_REDIRECT_HOPS) return null
+                    currentUrl = URL(parsed, location).toString()
+                    continue
+                }
+                if (code !in 200..299) return null
+                val text = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
+                    val sb = StringBuilder()
+                    val buf = CharArray(4096)
+                    var total = 0
+                    while (true) {
+                        val n = reader.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (total > MAX_RESPONSE_CHARS) return null
+                        sb.append(buf, 0, n)
+                    }
+                    sb.toString().trim()
+                }
+                return if (text.startsWith("[")) JSONArray(text) else null
+            } catch (_: Exception) {
+                return null
+            } finally {
+                conn?.disconnect()
             }
-            if (text.startsWith("[")) JSONArray(text) else null
-        } catch (_: Exception) {
-            null
-        } finally {
-            conn?.disconnect()
         }
+        return null
     }
 
     private fun encodeParam(raw: String): String {
@@ -165,8 +182,10 @@ class XtreamClient {
     }
 
     companion object {
+        private const val USER_AGENT = "CurlyPlay/1.7.0 (Android TV)"
         private const val CONNECT_TIMEOUT_MS = 6_000
         private const val READ_TIMEOUT_MS = 10_000
+        private const val MAX_REDIRECT_HOPS = 4
         private const val MAX_RESPONSE_CHARS = 5 * 1024 * 1024
         private const val MAX_LIVE_STREAMS = 400
         private const val MAX_VOD_STREAMS = 200

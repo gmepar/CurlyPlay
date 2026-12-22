@@ -154,4 +154,39 @@ class EpgParserTest {
         assertTrue(mirrors.contains(EpgManager.MIRROR_PAGES_URL))
         assertEquals(4, mirrors.size)
     }
+
+    @Test
+    fun pruneExpiredPrograms_dropsOldEntriesAndRetainsActiveAndFuture() {
+        val nowMs = utcMillis(2026, 12, 10, 14, 30, 0)
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <tv>
+              <programme start="20261210130000 +0000" stop="20261210140000 +0000" channel="1TV.ge">
+                <title>ძველი გადაცემა</title>
+              </programme>
+              <programme start="20261210140000 +0000" stop="20261210150000 +0000" channel="1TV.ge">
+                <title>მიმდინარე გადაცემა</title>
+              </programme>
+              <programme start="20261210180000 +0000" stop="20261210190000 +0000" channel="1TV.ge">
+                <title>მომავალი გადაცემა</title>
+              </programme>
+            </tv>
+        """.trimIndent()
+
+        val mgr = EpgManager()
+        mgr.loadFromStreamForTest(
+            inputStream = ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)),
+            allowedEpgIds = setOf("1TV.ge"),
+            nowMs = nowMs
+        )
+        assertEquals(3, mgr.getProgramsForChannel("1TV.ge").size)
+
+        // Advance clock by 3 hours -> programmes ended >2h ago (14:00 and 15:00) are pruned
+        val laterMs = utcMillis(2026, 12, 10, 17, 30, 0)
+        val removed = mgr.pruneExpiredPrograms(nowMs = laterMs)
+        assertEquals(2, removed)
+        val remaining = mgr.getProgramsForChannel("1TV.ge")
+        assertEquals(1, remaining.size)
+        assertEquals("მომავალი გადაცემა", remaining[0].title)
+    }
 }

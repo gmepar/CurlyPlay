@@ -6,7 +6,7 @@
 
 **Open-source, 60fps native Android TV IPTV & Media Hub engineered to fly on 1GB RAM hardware, paired with an install-free PWA phone remote and automated CI/CD.**
 
-[![Latest Release](https://img.shields.io/badge/release-v1.6.2-111827?style=for-the-badge&logo=github)](https://github.com/gmepar/CurlyPlay/releases/latest)
+[![Latest Release](https://img.shields.io/badge/release-v1.7.0-111827?style=for-the-badge&logo=github)](https://github.com/gmepar/CurlyPlay/releases/latest)
 [![MIT License](https://img.shields.io/badge/license-MIT-64748b?style=for-the-badge)](LICENSE)
 [![Signed APK Build](https://img.shields.io/github/actions/workflow/status/gmepar/CurlyPlay/build.yml?branch=main&style=for-the-badge&label=build%20%26%20tests&logo=githubactions)](https://github.com/gmepar/CurlyPlay/actions/workflows/build.yml)
 [![CI Validator](https://img.shields.io/github/actions/workflow/status/gmepar/CurlyPlay/ci-validate.yml?branch=main&style=for-the-badge&label=ci%20validate&logo=githubactions)](https://github.com/gmepar/CurlyPlay/actions/workflows/ci-validate.yml)
@@ -56,7 +56,7 @@ Most Android TV IPTV apps either hide basic controls behind paywalls, flood low-
 
 ### Self-Healing Automation & Security
 - **Always-On Auto-Updating EPG & 6-Hourly 24/7 Health Monitoring**: Twice-daily GitHub Actions XMLTV pipeline (`15 2,14 * * *` UTC, 60-hour window, 26 feeds, resilient cache merge) AND **every-6-hour** live stream, stub-loop & `ffmpeg` SMPTE color-bar verifier (`20 */6 * * *` UTC, auto-promoting live backups, syncing `docs/channels.json`, `docs/health-status.json`, and `docs/epg.xml.gz`) paired with 3-mirror HTTPS failover + silent 3-hour playlist/health refresh and automatic offline-channel hiding in-app.
-- **Defense-in-Depth Security**: Strict HTTPS enforcement in `network_security_config.xml`, Android Keystore `AES/GCM/NoPadding` for Xtream passwords, LAN-only peer checks + DNS Rebinding & CSRF `Host`/`Origin` guards (`403`) + 256-bit `24 h` sessions + `60 s` PIN lockout (`429`) + zero `innerHTML` on `:8787`, XXE-safe XMLTV parsing, and mandatory HTTPS + constant-time SHA-256 + cross-API signing certificate verification on self-updates. See [`SECURITY.md`](SECURITY.md).
+- **Defense-in-Depth Security & 8 GB Storage Hygiene**: Strict HTTPS enforcement in `network_security_config.xml`, shared per-hop SSRF validator (`UrlSecurityValidator`), Android Keystore `AES/GCM/NoPadding` for Xtream passwords, Android 12–14 `data_extraction_rules.xml`, LAN-only peer checks + DNS Rebinding/CSRF `Host`/`Origin` guards (`403`) + 256-bit `24 h` sessions + mutation rate limiting & `60 s` PIN lockout (`429`) + zero `innerHTML` on `:8787`, XXE-safe XMLTV parsing, mandatory HTTPS + constant-time SHA-256 + cross-API signing certificate verification on self-updates, automatic stale APK cleanup + `<= 25 MB` LRU logo disk cache cap + EPG memory pruning, and privacy-first `<= 32 KB` local sanitized crash logs (`GET /api/crash-log`). See [`SECURITY.md`](SECURITY.md).
 
 ---
 
@@ -104,7 +104,8 @@ CurlyPlay/
 │       ├── main/java/io/github/gmepar/curlyplay/
 │       │   ├── MainActivity.kt           # 3-stage async startup & live playback coordinator
 │       │   ├── data/                     # EpgManager, PlaylistRepository, UpdateManager, LogoLoader,
-│       │   │                             # DeviceProfile, SecureCredentialStore, XtreamClient, CrashGuard
+│       │   │                             # DeviceProfile, SecureCredentialStore, UrlSecurityValidator,
+│       │   │                             # XtreamClient, CrashLogManager, CrashGuard, MemoryHygieneManager
 │       │   ├── model/                    # Channel, ChannelNumbering, EpgProgram, AppUpdateInfo
 │       │   ├── player/                   # PlayerConfigHelper, FailoverManager, AutoStallGuard,
 │       │   │                             # FreezeWatchdog, NetworkWatchdog, AvSync, NightAudio, SubtitleSync

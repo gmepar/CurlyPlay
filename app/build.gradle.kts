@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.gmepar.curlyplay"
         minSdk = 24
         targetSdk = 34
-        versionCode = 31
-        versionName = "1.6.2"
+        versionCode = 32
+        versionName = "1.7.0"
     }
 
     val releaseKeystorePath = System.getenv("KEYSTORE_FILE")

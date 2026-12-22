@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.Signature
+import androidx.core.content.pm.PackageInfoCompat
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -532,8 +533,66 @@ class UpdateManager(private val context: Context) {
         }
     }
 
+    /**
+     * Deletes stale or already-installed CurlyPlay APK / temporary update files inside
+     * app-owned update directories (`cacheDir/updates` and `filesDir/updates`) so 8 GB TVs
+     * never retain obsolete installer binaries after upgrading.
+     */
+    fun cleanupStaleApks(): Int {
+        var deletedCount = 0
+        val nowMs = System.currentTimeMillis()
+        val dirs = listOf(
+            File(context.cacheDir, "updates"),
+            File(context.filesDir, "updates")
+        )
+        val pm = context.packageManager
+        for (dir in dirs) {
+            if (!dir.exists() || !dir.isDirectory) continue
+            val files = try {
+                dir.listFiles()
+            } catch (_: Throwable) {
+                null
+            } ?: continue
+            for (file in files) {
+                if (!file.isFile) continue
+                val lower = file.name.lowercase(Locale.ROOT)
+                val shouldDelete = when {
+                    lower.endsWith(".tmp") || lower.endsWith(".part") -> true
+                    lower.endsWith(".apk") -> shouldDeleteCachedApk(pm, file, nowMs)
+                    else -> false
+                }
+                if (shouldDelete) {
+                    try {
+                        if (file.delete()) deletedCount++
+                    } catch (_: Throwable) {
+                        // Best-effort cleanup
+                    }
+                }
+            }
+        }
+        return deletedCount
+    }
+
+    private fun shouldDeleteCachedApk(pm: PackageManager, apkFile: File, nowMs: Long): Boolean {
+        if (apkFile.length() < MIN_APK_BYTES || !isValidZipMagic(apkFile)) return true
+        val archiveInfo = try {
+            pm.getPackageArchiveInfo(apkFile.absolutePath, 0)
+        } catch (_: Throwable) {
+            null
+        }
+        if (archiveInfo != null) {
+            val archiveCode = PackageInfoCompat.getLongVersionCode(archiveInfo)
+            if (archiveCode <= BuildConfig.VERSION_CODE.toLong()) {
+                return true
+            }
+        }
+        // Also prune abandoned newer APK files older than 7 days
+        return (nowMs - apkFile.lastModified()) > STALE_PENDING_APK_MS
+    }
+
     companion object {
-        private const val USER_AGENT = "CurlyPlay/1.6.2 (Android TV)"
+        private const val USER_AGENT = "CurlyPlay/1.7.0 (Android TV)"
+        private const val STALE_PENDING_APK_MS = 7L * 24L * 60L * 60L * 1000L
         private const val ALLOWED_PREFIX = "https://github.com/gmepar/CurlyPlay/"
         const val MANIFEST_URL =
             "https://github.com/gmepar/CurlyPlay/releases/download/latest/update-manifest.json"

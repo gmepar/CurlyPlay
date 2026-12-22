@@ -8,7 +8,6 @@ import android.os.Looper
 import android.util.LruCache
 import android.view.View
 import android.widget.ImageView
-import io.github.gmepar.curlyplay.remote.WebRemoteServer
 import io.github.gmepar.curlyplay.ui.MonogramDrawable
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -22,6 +21,7 @@ import java.util.Locale
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class LogoLoader(
     context: Context,
@@ -46,6 +46,8 @@ class LogoLoader(
     private var videoBuffering: Boolean = false
     private val deferredLock = Any()
     private val deferredRequests = ArrayDeque<DeferredLogoRequest>(MAX_DEFERRED_REQUESTS)
+    private val diskTrimLock = Any()
+    private val diskWriteCounter = AtomicInteger(0)
 
     // Bounded pool: drops oldest queued off-screen logo requests on rapid TV scrolling
     private val executor = ThreadPoolExecutor(
@@ -97,7 +99,7 @@ class LogoLoader(
         val bundledAsset = explicitAsset ?: resolveBundledGeorgianAsset(channelName)
         val hasSafeRemote = explicitAsset == null &&
             trimmed.isNotEmpty() &&
-            WebRemoteServer.isSafeExternalStreamUrl(trimmed)
+            UrlSecurityValidator.isSafeExternalPlaylistUrl(trimmed)
 
         val cacheKey = when {
             explicitAsset != null -> "asset://$explicitAsset"
@@ -235,8 +237,40 @@ class LogoLoader(
         synchronized(deferredLock) {
             deferredRequests.clear()
         }
+        mainHandler.removeCallbacksAndMessages(null)
         executor.shutdownNow()
         memoryCache.evictAll()
+    }
+
+    /**
+     * Enforces a strict 25 MB LRU disk cache ceiling in `cacheDir/logos/` by deleting the
+     * oldest files (ascending `lastModified`) down to 20 MB whenever the cap is exceeded.
+     */
+    fun trimDiskCacheIfNeeded(): Long {
+        synchronized(diskTrimLock) {
+            return try {
+                val files = cacheDir.listFiles()?.filter { it.isFile } ?: return 0L
+                var totalBytes = 0L
+                for (f in files) {
+                    totalBytes += f.length().coerceAtLeast(0L)
+                }
+                if (totalBytes <= MAX_DISK_CACHE_BYTES) return 0L
+
+                val sortedOldestFirst = files.sortedBy { it.lastModified() }
+                var freed = 0L
+                for (f in sortedOldestFirst) {
+                    if (totalBytes <= DISK_CACHE_TRIM_TARGET_BYTES) break
+                    val len = f.length().coerceAtLeast(0L)
+                    if (f.delete()) {
+                        totalBytes -= len
+                        freed += len
+                    }
+                }
+                freed
+            } catch (_: Throwable) {
+                0L
+            }
+        }
     }
 
     private fun parseAssetLogoPath(url: String): String? {
@@ -281,7 +315,17 @@ class LogoLoader(
     private fun loadFromDiskOnly(url: String): Bitmap? {
         val diskFile = File(cacheDir, hashUrl(url))
         if (diskFile.exists() && diskFile.length() > 0) {
-            decodeSampledFile(diskFile)?.let { return it }
+            decodeSampledFile(diskFile)?.let { bmp ->
+                val now = System.currentTimeMillis()
+                if (now - diskFile.lastModified() > DISK_TOUCH_INTERVAL_MS) {
+                    try {
+                        diskFile.setLastModified(now)
+                    } catch (_: Throwable) {
+                        // Best-effort LRU touch
+                    }
+                }
+                return bmp
+            }
             try {
                 diskFile.delete()
             } catch (_: Throwable) {
@@ -302,6 +346,9 @@ class LogoLoader(
             FileOutputStream(diskFile).use { fos ->
                 fos.write(bytes)
             }
+            if (diskWriteCounter.incrementAndGet() % DISK_TRIM_CHECK_INTERVAL == 0) {
+                trimDiskCacheIfNeeded()
+            }
         } catch (_: Throwable) {
             // Disk write is best-effort
         }
@@ -311,7 +358,7 @@ class LogoLoader(
     private fun fetchRemoteImageBytes(initialUrl: String): ByteArray? {
         var currentUrl = initialUrl
         for (hop in 0..MAX_REDIRECT_HOPS) {
-            if (!WebRemoteServer.isSafeExternalStreamUrl(currentUrl)) return null
+            if (!UrlSecurityValidator.isSafeExternalPlaylistUrl(currentUrl)) return null
             var connection: HttpURLConnection? = null
             try {
                 val parsed = URL(currentUrl)
@@ -455,8 +502,12 @@ class LogoLoader(
 
     companion object {
         private const val ASSET_URL_PREFIX = "asset://"
-        private const val LOGO_USER_AGENT = "CurlyPlay/1.6.2 (Android TV)"
+        private const val LOGO_USER_AGENT = "CurlyPlay/1.7.0 (Android TV)"
         private const val MAX_MEMORY_BYTES = 3 * 1024 * 1024
+        private const val MAX_DISK_CACHE_BYTES = 25L * 1024L * 1024L
+        private const val DISK_CACHE_TRIM_TARGET_BYTES = 20L * 1024L * 1024L
+        private const val DISK_TRIM_CHECK_INTERVAL = 12
+        private const val DISK_TOUCH_INTERVAL_MS = 60L * 60L * 1000L
         private const val MAX_QUEUED_REQUESTS = 24
         private const val MAX_DEFERRED_REQUESTS = 8
         private const val MAX_DOWNLOAD_BYTES = 512 * 1024

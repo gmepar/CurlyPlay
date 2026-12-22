@@ -27,6 +27,8 @@
 -keep class io.github.gmepar.curlyplay.ui.UiSoundEngine { *; }
 -keep class io.github.gmepar.curlyplay.ui.MonogramDrawable { *; }
 -keep class io.github.gmepar.curlyplay.data.CrashGuard { *; }
+-keep class io.github.gmepar.curlyplay.data.CrashLogManager { *; }
+-keep class io.github.gmepar.curlyplay.data.UrlSecurityValidator { *; }
 -keep class io.github.gmepar.curlyplay.data.DeviceProfile { *; }
 -keep class io.github.gmepar.curlyplay.data.SecureCredentialStore { *; }
 -keep class io.github.gmepar.curlyplay.data.MemoryHygieneManager { *; }

@@ -3,8 +3,10 @@ package io.github.gmepar.curlyplay
 import android.view.KeyEvent
 import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
+import io.github.gmepar.curlyplay.data.CrashLogManager
 import io.github.gmepar.curlyplay.data.PreferencesManager
 import io.github.gmepar.curlyplay.data.UpdateManager
+import io.github.gmepar.curlyplay.data.UrlSecurityValidator
 import io.github.gmepar.curlyplay.player.AutoQualityController
 import io.github.gmepar.curlyplay.player.PlayerConfigHelper
 import io.github.gmepar.curlyplay.remote.WebRemoteServer
@@ -285,9 +287,11 @@ class SecurityValidationTest {
         assertTrue(UpdateManager.isUpdateNewer(remoteVersionCode = 30, currentVersionCode = 29))
         // v1.6.2 (versionCode = 31) MUST be detected as newer than v1.6.1 (versionCode = 30)
         assertTrue(UpdateManager.isUpdateNewer(remoteVersionCode = 31, currentVersionCode = 30))
-        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 31, currentVersionCode = 31))
-        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 30, currentVersionCode = 31))
-        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 0, currentVersionCode = 31))
+        // v1.7.0 (versionCode = 32) MUST be detected as newer than v1.6.2 (versionCode = 31)
+        assertTrue(UpdateManager.isUpdateNewer(remoteVersionCode = 32, currentVersionCode = 31))
+        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 32, currentVersionCode = 32))
+        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 31, currentVersionCode = 32))
+        assertFalse(UpdateManager.isUpdateNewer(remoteVersionCode = 0, currentVersionCode = 32))
     }
 
     @Test
@@ -428,5 +432,108 @@ class SecurityValidationTest {
             KeyInputHandler.LiveKeyAction.CHANNEL_DOWN,
             KeyInputHandler.resolveLiveKeyAction(KeyEvent.KEYCODE_DPAD_DOWN, isSeekable = false, isUpdateBannerVisible = true)
         )
+    }
+
+    @Test
+    fun urlSecurityValidator_allowsPublicAndLanAndBlocksLoopbackMetadataAndSchemes() {
+        val allowed = listOf(
+            "https://tv.cdn.xsg.ge/gpb-1tv/index.m3u8",
+            "http://example.com:8080/live/playlist.m3u",
+            // RFC1918 LAN IPTV proxies (NAS / TVHeadend / xTeVe) are intentionally permitted
+            "http://192.168.1.50:9981/playlist/channels",
+            "http://10.0.0.12:34400/m3u/xteve.m3u",
+            "http://172.16.4.8:8080/live.m3u8"
+        )
+        for (url in allowed) {
+            assertTrue("Expected safe playlist URL: $url", UrlSecurityValidator.isSafeExternalPlaylistUrl(url))
+        }
+
+        val blocked = listOf(
+            "",
+            "   ",
+            "file:///etc/passwd",
+            "content://com.android.providers/settings",
+            "javascript:alert(1)",
+            "data:text/plain;base64,SGVsbG8=",
+            "gopher://127.0.0.1:6379/_INFO",
+            "ftp://example.com/playlist.m3u",
+            "http://localhost/playlist.m3u",
+            "http://localhost:8787/api/state",
+            "https://sub.localhost/secret.m3u",
+            "http://127.0.0.1/playlist.m3u",
+            "http://127.255.255.254:8080/live",
+            "http://0.0.0.0/stream.m3u8",
+            "http://0.1.2.3/stream.m3u8",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://[::1]:8787/api/state",
+            "http://[::]/live.m3u8",
+            "http://[0:0:0:0:0:0:0:1]/live.m3u8",
+            "http://[fe80::1]/live.m3u8",
+            "http://[::ffff:127.0.0.1]/live.m3u8",
+            "http://[::ffff:7f00:1]/live.m3u8",
+            "http://[::ffff:169.254.169.254]/meta",
+            "http://2130706433/live.m3u8",
+            "http://0x7f000001/live.m3u8",
+            "http://0177.0.0.1/live.m3u8",
+            "https://example.com/has space.m3u8"
+        )
+        for (url in blocked) {
+            assertFalse("Expected unsafe URL to be blocked: $url", UrlSecurityValidator.isSafeExternalPlaylistUrl(url))
+        }
+    }
+
+    @Test
+    fun urlSecurityValidator_redactUrlStripsCredentialsAndQueries() {
+        val redacted = UrlSecurityValidator.redactUrl(
+            "https://alice:hunter2@iptv.example.com/live/alice/hunter2/105.ts?token=supersecret&key=99"
+        )
+        assertFalse(redacted.contains("alice"))
+        assertFalse(redacted.contains("hunter2"))
+        assertFalse(redacted.contains("supersecret"))
+        assertTrue(redacted.startsWith("https://[REDACTED]@iptv.example.com/live/[REDACTED]/[REDACTED]/105.ts?[REDACTED]"))
+    }
+
+    @Test
+    fun crashLogManager_sanitizeRedactsSecretsAndPreservesStackTrace() {
+        val raw = """
+            java.lang.IllegalStateException: Fetch failed for https://user1:myPass99@portal.example.org/live/user1/myPass99/42.m3u8?token=tok_abc123&password=pw1
+            Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.secretpayload
+            X-Auth-Token: 9f86d081884c7d659a2feaa0c55ad015
+            Payload: {"pin":"4829","password":"xtreamSecret"} with PIN 4829 and pin=4829
+            	at io.github.gmepar.curlyplay.MainActivity.onCreate(MainActivity.kt:1702)
+            	at android.app.Activity.performCreate(Activity.java:7136)
+        """.trimIndent()
+
+        val sanitized = CrashLogManager.sanitize(raw)
+
+        // All sensitive values must be stripped
+        assertFalse(sanitized.contains("user1"))
+        assertFalse(sanitized.contains("myPass99"))
+        assertFalse(sanitized.contains("tok_abc123"))
+        assertFalse(sanitized.contains("pw1"))
+        assertFalse(sanitized.contains("secretpayload"))
+        assertFalse(sanitized.contains("9f86d081884c7d659a2feaa0c55ad015"))
+        assertFalse(sanitized.contains("xtreamSecret"))
+        assertFalse(sanitized.contains("4829"))
+        assertFalse(sanitized.contains("[REDACTED]]"))
+
+        // Stack trace lines must remain intact for debugging
+        assertTrue(sanitized.contains("java.lang.IllegalStateException"))
+        assertTrue(sanitized.contains("at io.github.gmepar.curlyplay.MainActivity.onCreate(MainActivity.kt:1702)"))
+        assertTrue(sanitized.contains("at android.app.Activity.performCreate(Activity.java:7136)"))
+        assertTrue(sanitized.contains("Authorization: [REDACTED]"))
+        assertTrue(sanitized.contains("X-Auth-Token: [REDACTED]"))
+    }
+
+    @Test
+    fun webRemotePinVerification_usesConstantTimeMatchAndRejectsMismatch() {
+        assertTrue(WebRemoteServer.verifyPinConstantTime("4829", "4829"))
+        assertTrue(WebRemoteServer.verifyPinConstantTime(" 4829 ", "4829"))
+        assertFalse(WebRemoteServer.verifyPinConstantTime("4820", "4829"))
+        assertFalse(WebRemoteServer.verifyPinConstantTime("482", "4829"))
+        assertFalse(WebRemoteServer.verifyPinConstantTime("48290", "4829"))
+        assertFalse(WebRemoteServer.verifyPinConstantTime("", "4829"))
+        assertFalse(WebRemoteServer.verifyPinConstantTime(null, "4829"))
+        assertFalse(WebRemoteServer.verifyPinConstantTime("4829", ""))
     }
 }

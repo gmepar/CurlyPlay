@@ -3,7 +3,6 @@ package io.github.gmepar.curlyplay.data
 import android.util.Xml
 import io.github.gmepar.curlyplay.model.Channel
 import io.github.gmepar.curlyplay.model.EpgProgram
-import io.github.gmepar.curlyplay.remote.WebRemoteServer
 import org.xml.sax.Attributes
 import org.xml.sax.helpers.DefaultHandler
 import org.xmlpull.v1.XmlPullParser
@@ -95,6 +94,43 @@ class EpgManager(private val cacheDir: File? = null) {
     ): Boolean {
         val active = countActiveOrFuturePrograms(programsByChannelLower, nowMs)
         return isCacheStale(lastUpdatedMs, active, nowMs, maxAgeMs)
+    }
+
+    /**
+     * Prunes expired programmes from in-memory EPG maps during long viewing sessions
+     * or low-memory trims so heap usage stays flat on 1 GB RAM TVs.
+     */
+    fun pruneExpiredPrograms(
+        nowMs: Long = System.currentTimeMillis(),
+        maxPastMs: Long = TWO_HOURS_MS
+    ): Int {
+        val current = programsByChannelLower
+        if (current.isEmpty()) return 0
+        val cutoff = nowMs - maxPastMs
+        var removed = 0
+        val pruned = HashMap<String, List<EpgProgram>>(current.size)
+        for ((chId, list) in current) {
+            var hasExpired = false
+            for (p in list) {
+                if (p.endMs < cutoff) {
+                    hasExpired = true
+                    break
+                }
+            }
+            if (!hasExpired) {
+                pruned[chId] = list
+            } else {
+                val kept = list.filter { it.endMs >= cutoff }
+                removed += (list.size - kept.size)
+                if (kept.isNotEmpty()) {
+                    pruned[chId] = kept
+                }
+            }
+        }
+        if (removed > 0) {
+            programsByChannelLower = pruned
+        }
+        return removed
     }
 
     /**
@@ -521,7 +557,7 @@ class EpgManager(private val cacheDir: File? = null) {
     private fun openConnectionWithRedirects(startUrl: String): HttpURLConnection? {
         var currentUrl = startUrl
         for (hop in 0 until MAX_REDIRECT_HOPS) {
-            if (!WebRemoteServer.isSafeExternalStreamUrl(currentUrl)) return null
+            if (!UrlSecurityValidator.isSafeExternalPlaylistUrl(currentUrl)) return null
             val parsed = URL(currentUrl)
             val conn = (parsed.openConnection() as? HttpURLConnection) ?: return null
             conn.requestMethod = "GET"
@@ -542,7 +578,7 @@ class EpgManager(private val cacheDir: File? = null) {
                 } catch (_: Throwable) {
                     return null
                 }
-                if (!WebRemoteServer.isSafeExternalStreamUrl(resolved)) return null
+                if (!UrlSecurityValidator.isSafeExternalPlaylistUrl(resolved)) return null
                 currentUrl = resolved
             } else {
                 return conn
@@ -1080,7 +1116,7 @@ class EpgManager(private val cacheDir: File? = null) {
         const val CACHE_MAX_AGE_MS = 4L * 60L * 60L * 1000L
         const val PERIODIC_REFRESH_INTERVAL_MS = 6L * 60L * 60L * 1000L
 
-        private const val USER_AGENT = "CurlyPlay/1.6.2 (Android TV)"
+        private const val USER_AGENT = "CurlyPlay/1.7.0 (Android TV)"
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 25_000
         private const val MAX_REDIRECT_HOPS = 4
@@ -1089,6 +1125,7 @@ class EpgManager(private val cacheDir: File? = null) {
         private const val MAX_EPG_COMPRESSED_BYTES = 4L * 1024L * 1024L
         private const val MAX_EPG_STREAM_BYTES = 25L * 1024L * 1024L
         private const val ONE_HOUR_MS = 60L * 60L * 1000L
+        private const val TWO_HOURS_MS = 2L * ONE_HOUR_MS
         private const val SEVENTY_TWO_HOURS_MS = 72L * 60L * 60L * 1000L
         private const val MAX_DESC_CHARS = 260
         private const val MAX_CATEGORY_CHARS = 48
