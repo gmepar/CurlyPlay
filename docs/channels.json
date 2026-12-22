@@ -1207,12 +1207,12 @@
     {
       "name": "Культура",
       "category": "რუსული",
-      "url": "https://live.smotrim.ru/vgtrk/0/kultura-hd/index.m3u8",
+      "url": "https://stream.smotrim.ru/hls2/russia_k_dubl1/playlist_5.m3u8",
       "epgId": "RussiaK.ru@HD",
       "logo": "https://cdn.smotrim.ru/static/front/favicon/android-chrome-192x192.png",
       "backupUrls": [
         "http://31.148.5.241/kanal_6/index.m3u8",
-        "https://stream.smotrim.ru/hls2/russia_k_dubl1/playlist_5.m3u8"
+        "https://live.smotrim.ru/vgtrk/0/kultura-hd/index.m3u8"
       ]
     },
     {
