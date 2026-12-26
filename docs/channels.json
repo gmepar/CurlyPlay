@@ -1603,9 +1603,9 @@
     {
       "name": "Карусель",
       "category": "ანიმაცია",
-      "url": "https://stream.russian-tv.com/stream?channel=karusel",
+      "url": "http://185.37.150.46/Karusel/index.m3u8",
       "backupUrls": [
-        "http://185.37.150.46/Karusel/index.m3u8"
+        "https://stream.russian-tv.com/stream?channel=karusel"
       ],
       "epgId": "Carousel.ru@SD",
       "logo": "https://i.imgur.com/4wmnx1W.png"
