@@ -36,6 +36,8 @@ Most Android TV IPTV apps either hide basic controls behind paywalls, flood low-
 | **Works with 5-Button Mini Remotes + Touchscreens** | Yes (Mi Box, Google TV, Fire TV, phones) | Often requires full numpad remote |
 | **Automated EPG & Stream Health Pipeline** | Yes (GitHub Actions CI/CD) | Manual playlist/EPG maintenance |
 
+<p align="center"><img src="docs/architecture.svg" alt="Architecture" width="800" /></p>
+
 ---
 
 ## Core Highlights
